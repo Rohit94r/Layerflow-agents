@@ -12,7 +12,7 @@ async function login(page: Page) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Home" }).first()).toBeVisible();
 }
 
 test.describe.serial("demo script", () => {
@@ -20,6 +20,9 @@ test.describe.serial("demo script", () => {
 
   test("dashboard renders live cards", async ({ page }) => {
     await login(page);
+    // The newsroom overview (former dashboard) lives at /newsroom; "/" is the workspace home.
+    await page.goto("/newsroom");
+    await expect(page.getByRole("heading", { name: "Newsroom" })).toBeVisible();
     for (const label of ["Candidates today", "Drafts in progress", "Awaiting review", "Scheduled", "Published (7d)", "Failed jobs"]) {
       await expect(page.getByText(label, { exact: true })).toBeVisible();
     }

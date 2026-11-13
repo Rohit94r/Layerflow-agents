@@ -2,55 +2,88 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Ink & paper, one accent. Editorial, not "AI tool". */
+/* LayerFlow: calm neutral surfaces, one accent (the active workspace's brand colour). */
 :root {
-  --bg: #f6f3ec;
-  --surface: #fffdf8;
-  --surface-2: #f0ebe1;
-  --surface-3: #e8e1d4;
-  --ink: #17191e;
-  --ink-2: #434852;
-  --muted: #7b7f88;
-  --line: #e1d9ca;
-  --line-strong: #cfc5b2;
-  --accent: #8a3b12;
-  --accent-2: #a9531f;
-  --accent-soft: #f3e4d8;
-  --accent-ink: #fffaf4;
-  --ok: #2f6b3a;
-  --ok-soft: #e3efe2;
-  --warn: #9a6210;
-  --warn-soft: #f6ead2;
-  --bad: #a3261f;
-  --bad-soft: #f6dfdb;
-  --info: #1f4f7a;
-  --info-soft: #e0eaf3;
+  --brand: #0f766e;
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --surface-2: #f3f4f6;
+  --surface-3: #e8e9ed;
+  --ink: #0e1116;
+  --ink-2: #4b5160;
+  --muted: #868b98;
+  --line: #e6e7eb;
+  --line-strong: #d4d6dc;
+  --ok: #15803d;
+  --ok-soft: #e7f5ec;
+  --warn: #b45309;
+  --warn-soft: #fdf3e2;
+  --bad: #c2362b;
+  --bad-soft: #fcebe9;
+  --info: #1d5fbf;
+  --info-soft: #e8f0fc;
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04);
+  --shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 12px -2px rgb(16 24 40 / 0.06);
+  --shadow-lg: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
+  /* agent categories */
+  --cat-collect: #0284c7;
+  --cat-create: #7c5cd6;
+  --cat-quality: #c27c0e;
+  --cat-deliver: #059669;
+  --cat-data: #4f5bd5;
+  --cat-assist: #d14d72;
+  --cat-approval: #b45309;
   color-scheme: light;
 }
 
 .dark {
-  --bg: #111215;
-  --surface: #18191d;
-  --surface-2: #202227;
-  --surface-3: #2a2c32;
-  --ink: #ece8e0;
-  --ink-2: #c2bdb4;
-  --muted: #8b8e96;
-  --line: #2c2e34;
-  --line-strong: #3b3e45;
-  --accent: #d48a58;
-  --accent-2: #e29d6c;
-  --accent-soft: #3a261a;
-  --accent-ink: #1a1009;
-  --ok: #73b580;
-  --ok-soft: #1c2b1f;
-  --warn: #e0a84e;
-  --warn-soft: #33281a;
-  --bad: #e66f63;
-  --bad-soft: #3a1d1b;
-  --info: #7fadd8;
-  --info-soft: #1a2633;
+  --bg: #0b0c0f;
+  --surface: #131418;
+  --surface-2: #1a1c21;
+  --surface-3: #24262d;
+  --ink: #ededf0;
+  --ink-2: #b4b8c2;
+  --muted: #7d828e;
+  --line: #24262c;
+  --line-strong: #33363e;
+  --ok: #4ade80;
+  --ok-soft: #12261a;
+  --warn: #f5b454;
+  --warn-soft: #2b2112;
+  --bad: #f87171;
+  --bad-soft: #2d1515;
+  --info: #7cb0ff;
+  --info-soft: #14213a;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 12px -2px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.6);
+  --cat-collect: #38bdf8;
+  --cat-create: #a78bfa;
+  --cat-quality: #fbbf24;
+  --cat-deliver: #34d399;
+  --cat-data: #818cf8;
+  --cat-assist: #f472b6;
+  --cat-approval: #f5b454;
   color-scheme: dark;
+}
+
+/* Accent is derived from --brand wherever it is (re)declared: :root and the app shell. */
+:root,
+.lf-accent {
+  --accent: var(--brand);
+  --accent-2: color-mix(in oklab, var(--brand) 86%, black);
+  --accent-soft: color-mix(in oklab, var(--brand) 10%, var(--surface));
+  --accent-solid: var(--brand);
+  --accent-ink: #ffffff;
+}
+.dark,
+.dark .lf-accent {
+  /* text/icons need a lighter tint on dark surfaces; buttons keep a saturated fill with white text */
+  --accent: color-mix(in oklab, var(--brand) 62%, white);
+  --accent-2: color-mix(in oklab, var(--brand) 88%, white);
+  --accent-solid: color-mix(in oklab, var(--brand) 92%, white);
+  --accent-soft: color-mix(in oklab, var(--brand) 22%, var(--surface));
+  --accent-ink: #ffffff;
 }
 
 @theme inline {
@@ -67,6 +100,7 @@
   --color-accent-2: var(--accent-2);
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-solid: var(--accent-solid);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -75,6 +109,15 @@
   --color-bad-soft: var(--bad-soft);
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
+  --color-cat-collect: var(--cat-collect);
+  --color-cat-create: var(--cat-create);
+  --color-cat-quality: var(--cat-quality);
+  --color-cat-deliver: var(--cat-deliver);
+  --color-cat-data: var(--cat-data);
+  --color-cat-assist: var(--cat-assist);
+  --shadow-sm: var(--shadow-sm);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --font-serif: "Source Serif 4", "Source Serif Pro", Georgia, Cambria, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
@@ -91,6 +134,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  font-feature-settings: "cv11", "ss01";
 }
 
 ::selection {
@@ -102,9 +146,10 @@ body {
   outline-offset: 2px;
 }
 
+/* Headings: UI sans with tight tracking. The serif is reserved for article previews (.font-serif / .prose-article). */
 .font-display {
-  font-family: var(--font-serif);
-  letter-spacing: -0.01em;
+  font-family: var(--font-sans);
+  letter-spacing: -0.02em;
 }
 
 .tabular {
@@ -155,4 +200,125 @@ body {
   background: var(--surface-2);
   border-radius: 4px;
   animation: lf-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes lf-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  80%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.live-dot {
+  position: relative;
+}
+.live-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: inherit;
+  animation: lf-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes lf-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-in {
+  animation: lf-in 0.24s ease-out both;
+}
+
+/* Rendered markdown (content previews, assistant answers) */
+.md {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.md > * + * {
+  margin-top: 0.7em;
+}
+.md h1,
+.md h2,
+.md h3 {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  margin-top: 1.2em;
+}
+.md h1 {
+  font-size: 22px;
+}
+.md h2 {
+  font-size: 18px;
+}
+.md h3 {
+  font-size: 15px;
+}
+.md ul,
+.md ol {
+  padding-left: 1.3em;
+}
+.md ul {
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li + li {
+  margin-top: 0.25em;
+}
+.md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.md code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+}
+.md blockquote {
+  border-left: 3px solid var(--line-strong);
+  padding-left: 0.9em;
+  color: var(--ink-2);
+}
+.md table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.md th,
+.md td {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+}
+.md.serif p,
+.md.serif li {
+  font-family: var(--font-serif);
+  font-size: 16.5px;
+  line-height: 1.7;
+}
+.md.serif h1,
+.md.serif h2 {
+  font-family: var(--font-serif);
+}
+
+.bg-grid {
+  background-image: radial-gradient(var(--line) 1px, transparent 1px);
+  background-size: 18px 18px;
 }

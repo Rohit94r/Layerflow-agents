@@ -1,4 +1,6 @@
 // Mirrors apps/api/app/serializers.py and the dict responses in apps/api/app/routers/*.py.
+import type { MeExtras } from "./platform-ops-types";
+import type { Module, WorkspaceLite } from "./platform-types";
 
 export type Category = "brief" | "thinking" | "room" | "playbook" | "decisions" | "deep_dive";
 export type Region = "global" | "us" | "eu" | "uk" | "india" | "mena" | "apac" | "africa" | "latam";
@@ -36,6 +38,8 @@ export interface User {
   email: string;
   name: string;
   role: Role;
+  /** Platform operator: may open every workspace (platform API). */
+  is_platform_admin?: boolean;
 }
 
 export interface TenantInfo {
@@ -45,13 +49,18 @@ export interface TenantInfo {
   domain: string | null;
   timezone: string;
   site_url: string | null;
+  modules?: Module[];
+  industry?: string;
+  brand_color?: string;
 }
 
-export interface Me {
+export interface Me extends MeExtras {
   user: User;
   tenant: TenantInfo;
   csrf_token: string | null;
   provider: string;
+  /** Every workspace this user may open (workspace switcher). */
+  workspaces?: WorkspaceLite[];
 }
 
 export interface Job {

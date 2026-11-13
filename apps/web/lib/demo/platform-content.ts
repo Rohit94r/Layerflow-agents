@@ -424,7 +424,7 @@ export function slugFor(t: TopicSpec): string {
     .trim()
     .replace(/[\s_]+/g, "-")
     .replace(/-+/g, "-")
-    .slice(0, 70)
+    .replace(/^(.{1,70})-.*$/, (m, a: string) => (m.length > 70 ? a : m))
     .replace(/-$/, "");
 }
 
@@ -467,8 +467,8 @@ function linkedin(t: TopicSpec, ctx: BrandContext, maxTags: number): string {
   const tags = t.hashtags.slice(0, Math.max(0, maxTags)).map((h) => `#${h}`).join(" ");
   const parts = [t.hook, t.intro, t.numbers.map((n) => `→ ${n}`).join("\n"), t.takeaway, t.question, tags].filter(Boolean);
   let body = parts.join("\n\n");
-  if (body.length < 900 && t.sections[0]) {
-    parts.splice(2, 0, t.sections[0][1]);
+  for (let i = 0; body.length < 900 && i < t.sections.length; i++) {
+    parts.splice(2 + i, 0, t.sections[i][1]);
     body = parts.join("\n\n");
   }
   if (body.length > 1300) {
@@ -566,11 +566,13 @@ export function buildVariant(t: TopicSpec, format: ContentFormat, ctx: BrandCont
 }
 
 export function buildSeo(t: TopicSpec, ctx: BrandContext, schemaType: string, publishedAt: string, slug: string): NonNullable<ContentItem["seo"]> {
-  const titleTag = clip(`${t.title.split(/[,:;]/)[0]} | ${ctx.brand}`, 60);
+  const head = t.title.split(/[,:;]/)[0];
+  const room = 60 - ctx.brand.length - 3;
+  const titleTag = room >= 30 ? `${clip(head, room)} | ${ctx.brand}` : clip(head, 60);
   return {
     title_tag: titleTag,
     meta_description: clip(t.summary, 155),
-    keywords: [...t.tags.map((x) => x.replace(/-/g, " ")), ...t.hashtags.slice(0, 2).map((h) => h.toLowerCase())],
+    keywords: [...new Set([...t.tags.map((x) => x.replace(/-/g, " ")), ...t.hashtags.slice(0, 2).map((h) => h.toLowerCase())])],
     json_ld: {
       "@context": "https://schema.org",
       "@type": schemaType,

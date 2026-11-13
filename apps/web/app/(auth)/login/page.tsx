@@ -1,10 +1,13 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Sparkles, WifiOff } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, Field, Input } from "@/components/ui";
 import { ApiError, api, errorMessage, get, post } from "@/lib/api";
+import { enterDemo, isDemoMode } from "@/lib/demo/mode";
 import type { Me } from "@/lib/types";
 
 function useAfterSignIn() {
@@ -122,7 +125,7 @@ function CreateAdminForm() {
   );
 }
 
-function AuthForm() {
+function AuthForm({ onUnreachable }: { onUnreachable: () => void }) {
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -131,16 +134,39 @@ function AuthForm() {
       .then((status) => {
         if (!cancelled) setNeedsSetup(status.needs_setup);
       })
-      .catch(() => {
-        if (!cancelled) setNeedsSetup(false);
+      .catch((err) => {
+        if (cancelled) return;
+        setNeedsSetup(false);
+        if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) onUnreachable();
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [onUnreachable]);
 
   if (needsSetup === null) return <p className="py-8 text-center text-[13px] text-muted">Loading…</p>;
   return needsSetup ? <CreateAdminForm /> : <SignInForm />;
+}
+
+function DemoCard({ unreachable }: { unreachable: boolean }) {
+  return (
+    <div className={`mt-4 rounded-2xl border p-4 ${unreachable ? "border-warn/40 bg-warn-soft" : "border-line bg-surface"}`}>
+      {unreachable ? (
+        <p className="mb-3 flex items-start gap-2 text-[13px] text-warn">
+          <WifiOff className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <strong className="font-semibold">The LayerFlow API isn&apos;t reachable.</strong> Start the backend to sign in, or explore the full product with sample data. No backend needed.
+          </span>
+        </p>
+      ) : (
+        <p className="mb-3 text-[13px] text-ink-2">See it in action with three sample clients: a news site, a college portal and a hackathon finder. No account needed.</p>
+      )}
+      <Button variant={unreachable ? "primary" : "secondary"} size="lg" className="w-full" icon={<Sparkles className="size-4" />} onClick={() => enterDemo("/")}>
+        Explore the live demo
+        <ArrowRight className="size-4" />
+      </Button>
+    </div>
+  );
 }
 
 export default function LoginPage() {
@@ -149,30 +175,48 @@ export default function LoginPage() {
 
   // If auth is already available (a real session or DISABLE_AUTH=true on the API), skip the
   // login screen and go straight to the dashboard.
+  const [unreachable, setUnreachable] = useState(false);
+  const markUnreachable = useCallback(() => setUnreachable(true), []);
+
   useEffect(() => {
+    if (isDemoMode()) {
+      router.replace("/");
+      return;
+    }
     api<Me>("/auth/me", { redirectOn401: false })
       .then((me) => {
         qc.setQueryData(["me"], me);
         router.replace("/");
       })
-      .catch(() => {
-        /* not signed in: show the form */
+      .catch((err) => {
+        if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) setUnreachable(true);
       });
   }, [qc, router]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <p className="font-display text-[30px] leading-tight font-semibold text-ink">The Executive Narrative</p>
-          <p className="mt-1 text-[11px] tracking-[0.2em] text-muted uppercase">Editorial engine · Powered by LayerFlow</p>
+    <div className="bg-grid flex min-h-screen items-center justify-center px-4 py-10">
+      <div className="w-full max-w-[400px]">
+        <div className="mb-7 flex flex-col items-center text-center">
+          <span className="mb-4 flex size-10 items-center justify-center rounded-xl bg-ink text-bg shadow-md">
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+              <path d="M4 7h10M4 12h16M4 17h7" />
+            </svg>
+          </span>
+          <h1 className="text-[22px] font-semibold tracking-tight text-ink">Sign in to LayerFlow</h1>
+          <p className="mt-1 text-[13.5px] text-ink-2">AI agents for every client: activate, chain and run.</p>
         </div>
-        <div className="rounded-lg border border-line bg-surface p-6 shadow-sm">
+        <div className="rounded-2xl border border-line bg-surface p-6 shadow-md">
           <Suspense fallback={null}>
-            <AuthForm />
+            <AuthForm onUnreachable={markUnreachable} />
           </Suspense>
         </div>
-        <p className="mt-6 text-center text-xs text-muted">Nothing publishes without human approval.</p>
+        <DemoCard unreachable={unreachable} />
+        <p className="mt-6 text-center text-[13px] text-muted">
+          New company?{" "}
+          <Link href="/register" className="font-medium text-accent hover:underline">
+            Create a workspace
+          </Link>
+        </p>
       </div>
     </div>
   );

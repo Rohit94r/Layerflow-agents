@@ -137,8 +137,11 @@ function joinAnd(xs: string[]): string {
 }
 
 function nounOf(ds: Dataset): string {
-  const n = ds.name.trim();
-  return n.length > 1 && n[1] === n[1].toUpperCase() && /[A-Z]/.test(n[1]) ? n : n.charAt(0).toLowerCase() + n.slice(1);
+  return ds.name
+    .trim()
+    .split(/\s+/)
+    .map((w) => (/^[A-Z]{2,}/.test(w) ? w : w.toLowerCase()))
+    .join(" ");
 }
 
 const nameOf = (ds: Dataset, r: DatasetRecord) => String(r.data[ds.key_field] ?? r.key);
@@ -250,6 +253,7 @@ interface Filter {
   test: (r: DatasetRecord) => boolean;
   field: DatasetField;
   kind: "text" | "list" | "number" | "date";
+  hidden?: boolean;
 }
 
 const GEO = /^(city|state|location|region|country)$/;
@@ -262,6 +266,7 @@ function detectFilters(ds: Dataset, records: DatasetRecord[], text: string): { f
   const msg = norm(text);
   const lower = text.toLowerCase();
   const filters: Filter[] = [];
+  const usedText = new Set<string>();
 
   // Text values ("Online", "Maharashtra", "IIT") and list elements ("AI", "JEE Main").
   for (const f of ds.fields) {
@@ -281,9 +286,12 @@ function detectFilters(ds: Dataset, records: DatasetRecord[], text: string): { f
       }
       if (hit.length) {
         const set = new Set(hit.map(norm));
+        const hidden = [...set].every((x) => usedText.has(x));
+        for (const x of set) usedText.add(x);
         filters.push({
           field: f,
           kind: "text",
+          hidden,
           label: GEO.test(f.key) ? `in ${joinAnd(hit)}` : `${plainLabel(f)}: ${hit.join(" or ")}`,
           test: (r) => typeof r.data[f.key] === "string" && set.has(norm(String(r.data[f.key]))),
         });
@@ -477,7 +485,7 @@ function insight(ds: Dataset, f: DatasetField, rows: DatasetRecord[]): string | 
     const diff = Math.abs(w.v - l.v);
     let gap: string;
     if (f.type === "currency") gap = f.higher_is_better === false ? `${moneyShort(diff, f.unit)} cheaper` : `${moneyShort(diff, f.unit)} more`;
-    else if (/rank/.test(f.key)) gap = `${diff} places higher`;
+    else if (/rank/.test(f.key)) gap = `${diff} place${diff === 1 ? "" : "s"} higher`;
     else if (f.unit === "%") gap = `${+diff.toFixed(1)} points ahead`;
     else if (f.type === "rating") gap = `${+diff.toFixed(1)} higher`;
     else gap = `ahead by ${+diff.toFixed(2)}${f.unit ? ` ${f.unit}` : ""}`;
@@ -503,8 +511,14 @@ function recommendation(ds: Dataset, rows: DatasetRecord[], table: ComparisonTab
   const by = (rk: string) => {
     if (!deadline) return "";
     const d = parseDate(byKey.get(rk)?.data[deadline.key]);
-    return d ? ` (register by ${fmtDate(d)})` : "";
+    return d ? ` (${/deadline|registration/.test(deadline.key) ? "register by" : "closes"} ${fmtDate(d)})` : "";
   };
+  if (winFields.length === 1) {
+    const [fk, rk] = winFields[0];
+    const f = ds.fields.find((x) => x.key === fk) as DatasetField;
+    const r = byKey.get(rk) as DatasetRecord;
+    return `**Recommendation:** go with **${nameOf(ds, r)}** for the best ${plainLabel(f)} (${fmtValue(f, r.data[fk])})${by(rk)}.`;
+  }
   if (focusWinner && focusWinner !== topKey && focus.length > 0) {
     const fw = nameOf(ds, byKey.get(focusWinner) as DatasetRecord);
     const fl = plainLabel(focus.find((f) => table.winners[f.key] === focusWinner) ?? focus[0]);
@@ -530,7 +544,7 @@ function contextBits(ds: Dataset, r: DatasetRecord, skip: Set<string>): string[]
   for (const f of ds.fields) {
     if (f.key === ds.key_field || skip.has(f.key) || f.compare || f.type !== "text") continue;
     const v = r.data[f.key];
-    if (typeof v === "string" && v && v.split(" ").length <= 4) out.push(v);
+    if (typeof v === "string" && v && v.split(" ").length <= 4 && !out.some((x) => norm(x) === norm(v))) out.push(v);
     if (out.length >= 3) break;
   }
   return out;
@@ -554,12 +568,13 @@ function suggestions(ds: Dataset, records: DatasetRecord[], shown: DatasetRecord
   if (cheap) {
     const vals = records.map((r) => num(r.data[cheap.key])).filter((v): v is number => v !== null).sort((a, b) => a - b);
     const med = vals[Math.floor(vals.length / 2)] ?? 0;
-    const lakh = med >= 1e5 ? `₹${Math.ceil(med / 1e5)} lakh` : `₹${inr(Math.ceil(med / 100) * 100)}`;
+    const l = med / 1e5;
+    const lakh = med >= 1e5 ? `₹${l <= 5 ? Math.ceil(l) : Math.ceil(l / 5) * 5} lakh` : `₹${inr(Math.ceil(med / 100) * 100)}`;
     out.push(`Which ${noun} cost under ${lakh}?`);
   }
   const big = ds.fields.find((f) => f.type === "currency" && f.higher_is_better === true);
   if (big) out.push(`Which ${noun} have the biggest ${plainLabel(big)}?`);
-  const geo = ds.fields.find((f) => /^(state|location|city)$/.test(f.key));
+  const geo = ["state", "location", "city"].map((k) => ds.fields.find((f) => f.key === k)).find(Boolean);
   if (geo) {
     const counts = new Map<string, number>();
     for (const r of records) {
@@ -600,7 +615,8 @@ export function runChat(input: ChatInput): ChatResult {
   const reverse = /most expensive|costliest|highest fee|lowest (package|placement|rating)|worst/.test(lower);
 
   // Follow-up questions ("which is cheaper?") reuse names from earlier turns.
-  if (named.length === 0 && filters.length === 0 && input.history?.length) {
+  const followUp = focusAll.length > 0 || /\b(which|it|its|they|them|those|these|both|either|cheaper|better|worse|more|less|vs|versus|compare|difference)\b/.test(lower);
+  if (named.length === 0 && filters.length === 0 && followUp && input.history?.length) {
     for (const h of [...input.history].reverse()) {
       if (h.role !== "user") continue;
       const prev = matchRecords(ds, records, h.content);
@@ -618,16 +634,14 @@ export function runChat(input: ChatInput): ChatResult {
     const compareLabels = ds.fields.filter((f) => f.compare).map(plainLabel);
     const filterLabels = ds.fields.filter((f) => (f.type === "text" || f.type === "list") && f.key !== ds.key_field && !/url|eligib/.test(f.key)).map(plainLabel);
     const examples = records.slice(0, 4).map((r) => nameOf(ds, r));
-    const answer = [
-      `I couldn't find a specific name or filter in that question. I answer from the **${ds.name}** dataset (${records.length} records), so try one of these:`,
-      "",
+    const intro = `I couldn't find a specific name or filter in that question. I answer from the **${ds.name}** dataset (${records.length} records), so try one of these:`;
+    const bullets = [
       examples.length >= 2 ? `- **Compare by name:** “Compare ${examples[0]} vs ${examples[1]}” (also: ${examples.slice(2).join(", ") || "any record"})` : "- **Compare by name:** mention two or more records",
       compareLabels.length ? `- **Rank by:** ${compareLabels.join(", ")}` : "",
       filterLabels.length ? `- **Filter by:** ${filterLabels.slice(0, 5).join(", ")}${ds.fields.some((f) => f.type === "date") ? ", or dates like “this week” / “this month”" : ""}` : "",
       ds.fields.some((f) => f.type === "currency") ? `- **Budget limits:** “under 10 lakh”, “over ₹2,00,000”` : "",
-    ]
-      .filter((l) => l !== "")
-      .join("\n");
+    ].filter((l) => l !== "");
+    const answer = [intro, "", ...bullets].join("\n");
     return { answer, records: [], table: null, suggestions: suggestions(ds, records, [], message) };
   }
 
@@ -651,7 +665,7 @@ export function runChat(input: ChatInput): ChatResult {
     rows = pool.slice(0, max);
     if (rows.length === 0) {
       const answer = [
-        `No ${noun} match ${joinAnd(filters.map((f) => f.label))}.`,
+        `No ${noun} match ${joinAnd(filters.filter((f) => !f.hidden).map((f) => f.label))}.`,
         "",
         `The dataset has ${records.length} records. Try widening the filter, for example drop ${filters.length > 1 ? "one of the conditions" : "the condition"} or pick a longer date range.`,
       ].join("\n");
@@ -678,7 +692,9 @@ export function runChat(input: ChatInput): ChatResult {
       })
       .filter((x): x is string => !!x);
     const intro = fromFilter
-      ? `Only one of the ${noun} matches ${joinAnd(filters.map((f) => f.label)) || "that"}: **${name}**${bits.length ? ` (${bits.join(" · ")})` : ""}.`
+      ? filters.some((f) => !f.hidden)
+        ? `Only one of the ${noun} matches ${joinAnd(filters.filter((f) => !f.hidden).map((f) => f.label))}: **${name}**${bits.length ? ` (${bits.join(" · ")})` : ""}.`
+        : `The best match is **${name}**${bits.length ? ` (${bits.join(" · ")})` : ""}${records.length === 1 ? ", the only record in the dataset so far" : ""}.`
       : `**${name}**${bits.length ? ` (${bits.join(" · ")})` : ""}: here's what the dataset says.`;
     const others = records.filter((x) => x.key !== r.key).map((x) => nameOf(ds, x));
     const answer = [
@@ -707,10 +723,10 @@ export function runChat(input: ChatInput): ChatResult {
   const focusText = focus.length ? ` on ${joinAnd(focus.map(plainLabel))}` : "";
   const parts: string[] = [];
   if (fromFilter) {
-    const what = filters.length ? `matching ${joinAnd(filters.map((f) => f.label))}` : "";
+    const what = filters.length ? `matching ${joinAnd(filters.filter((f) => !f.hidden).map((f) => f.label))}` : "";
     const sortNote = focus[0] ? `, ranked by ${plainLabel(focus[0])}` : dateField ? `, soonest first` : "";
     parts.push(
-      `I found **${matchedTotal} ${noun}** ${what}${matchedTotal > rows.length ? ` (showing the top ${rows.length}${sortNote})` : sortNote ? ` (${sortNote.slice(2)})` : ""}:`,
+      `I found **${matchedTotal} ${noun}**${what ? ` ${what}` : ""}${matchedTotal > rows.length ? ` (showing the top ${rows.length}${sortNote})` : sortNote}:`,
       "",
       ...rows.map((r, i) => {
         const bits = contextBits(ds, r, new Set());

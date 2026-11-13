@@ -40,6 +40,8 @@ export interface WorkspaceLite {
   industry: string;
   brand_color: string;
   modules: Module[];
+  role?: import("./platform-ops-types").Role; // your role in this workspace
+  member?: boolean; // false = platform-admin support access (read-only)
 }
 
 export interface WorkspaceCreate {
@@ -203,7 +205,12 @@ export interface AgentTestResult {
 
 export interface PipelineStep {
   id: string; // stable step id (uuid hex)
-  agent_id: string;
+  agent_id: string | null; // null for approval steps
+  type?: "agent" | "approval";
+  condition?: import("./platform-ops-types").StepCondition | null;
+  on_error?: "stop" | "continue" | "retry";
+  retries?: number;
+  label?: string | null;
   agent_name?: string; // read-only, filled by API
   kind?: AgentKind; // read-only, filled by API
   overrides?: Record<string, unknown>;
@@ -252,7 +259,10 @@ export interface RunStep {
   step_id: string;
   agent_id: string;
   agent_name: string;
-  kind: AgentKind;
+  kind: AgentKind | "approval";
+  type?: "agent" | "approval";
+  label?: string | null;
+  attempts?: number;
   status: StepStatus;
   started_at: string | null;
   finished_at: string | null;
@@ -266,7 +276,7 @@ export interface RunStep {
 export interface PipelineRunSummary {
   id: string;
   status: RunStatus;
-  trigger: "manual" | "schedule" | "webhook";
+  trigger: "manual" | "schedule" | "webhook" | "api";
   started_at: string | null;
   finished_at: string | null;
   duration_ms: number | null;
@@ -275,7 +285,8 @@ export interface PipelineRunSummary {
 }
 
 export interface PipelineRun extends PipelineRunSummary {
-  pipeline_id: string;
+  pipeline_id: string | null; // null = a single agent ran on its own
+  agent_id?: string | null;
   pipeline_name: string;
   error: string | null;
   steps: RunStep[];

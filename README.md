@@ -51,6 +51,21 @@ infra/            Postgres init, systemd units
 docs/             Everything else: product, setup, integrations, API, ops, decisions
 ```
 
+### Code map (where new things go)
+
+| Add… | Put it in | Registered by |
+| --- | --- | --- |
+| A new agent engine | `apps/api/app/platform/kinds/<kind>.py` | `kinds/__init__.py` registry + `platform/catalog.py` schema |
+| A catalogue agent (preset of an engine) | `apps/api/app/platform/catalog_agents.py` | no code: a data entry |
+| A tool agents can call | `apps/api/app/platform/tools/` | tool registry (`invoke()` enforces permissions, timeouts, audit) |
+| A connection type (CRM, channel) | `apps/api/app/platform/connections.py` | `CONNECTION_KINDS` |
+| A workflow package | `apps/api/app/platform/blueprints.py` | package list (versioned, never overwrites) |
+| Plans / limits | `apps/api/app/platform/plans.py` | enforced at enqueue |
+| Database change | `apps/api/alembic/versions/` | `python -m app.cli migrate` |
+| A dashboard screen | `apps/web/app/(app)/<route>/page.tsx` + `components/platform/` | add demo handler in `apps/web/lib/demo/` |
+
+Shared backend infrastructure lives in `core/` (auth, tenancy, permissions), `models/`, `providers/` (model gateway), `queue/` and `services/` (fetcher, extraction, SEO rules). The original TEN newsroom keeps its own `agents/`, `adapters/` and `routers/` and is untouched by platform changes.
+
 ## Local development
 
 See [docs/setup/local-dev.md](docs/setup/local-dev.md) for running API, worker and web with SQLite and Ollama (or the mock model). The backend tests run fully offline: `cd apps/api && .venv/Scripts/python -m pytest` (`.venv/bin/python` on macOS/Linux).

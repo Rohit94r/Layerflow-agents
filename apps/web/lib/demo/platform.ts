@@ -47,12 +47,12 @@ import type {
 import { DemoError, UNHANDLED, clone, daysAgo, minutesAgo, notFound, paginate, seeded, slugify, uid, type DemoHandler, type DemoRequest } from "./core";
 import { AGENT_TYPES, ALL_FORMATS, BLUEPRINTS, BLUEPRINT_SPECS, CONNECTION_KINDS, MODULES, agentType, configDefaults, connectionKind, parseBlueprintTrigger } from "./catalog";
 import { DATASET_TEMPLATES, PLATFORM_SEEDS, WORKSPACE_SEEDS, type DatasetTemplate } from "./platform-fixtures";
-import { TOPICS, TOPIC_POOLS, buildSeo, buildVariant, type BrandContext, type TopicSpec } from "./platform-content";
+import { TOPICS, TOPIC_POOLS, buildSeo, buildVariant, slugFor, type BrandContext, type TopicSpec } from "./platform-content";
 import { runChat } from "./chat";
 
 export const DEMO_DEFAULT_WORKSPACE = "marketpulse";
 
-const CHAT_MODEL = "qwen2.5:7b-instruct";
+const CHAT_MODEL = "qwen2.5:3b-instruct"; // fast model: the assistant is real-time
 const MODEL_TAGS: Record<string, string> = { writer: "qwen2.5:14b-instruct", fast: "qwen2.5:7b-instruct" };
 const MODELS: ModelInfo[] = [
   { name: "qwen2.5:14b-instruct", role: "writer", size_gb: 9.0, loaded: true },
@@ -483,14 +483,7 @@ function makeContent(
   },
 ): ContentItem {
   const ctx = brand(ws);
-  const base = topic.title
-    .toLowerCase()
-    .replace(/[^\w\s-]/g, "")
-    .trim()
-    .replace(/[\s_]+/g, "-")
-    .replace(/-+/g, "-")
-    .slice(0, 70)
-    .replace(/-$/, "");
+  const base = slugFor(topic);
   const slug = uniqueSlug(base, (s) => st.content.some((c) => c.slug === s));
   const createdAt = iso(o.createdMs);
   const variants: ContentVariant[] = o.formats.map((f) => buildVariant(topic, f, ctx, { maxTags: o.maxTags, slug }));
@@ -674,8 +667,8 @@ function createRun(st: Store, ws: WsBase, p: PipelineRec, trigger: LiveRun["trig
   }
   if (!o.counts && createsContent && contentIndex !== null && contentIndex >= 0) {
     outs[contentIndex] = contentCount;
-    for (let j = contentIndex - 1; j >= 0 && (kinds[j] === "multi_format" || kinds[j] === "seo_optimizer"); j--) outs[j] = contentCount;
-    if (kinds[contentIndex] === "multi_format" || kinds[contentIndex] === "seo_optimizer") {
+    // a quality gate does the dropping itself; otherwise the create steps already produce exactly the drafts
+    if (kinds[contentIndex] !== "quality_gate") {
       for (let j = contentIndex - 1; j >= 0 && CREATE_KINDS.concat("seo_optimizer").includes(kinds[j]); j--) outs[j] = contentCount;
     }
   }
@@ -694,7 +687,7 @@ function createRun(st: Store, ws: WsBase, p: PipelineRec, trigger: LiveRun["trig
       const existing = st.records[dsId] ?? [];
       const tpl = templateFor(ds);
       const available = tpl ? tpl.rows().filter((r) => !existing.some((e) => e.key.toLowerCase() === String(r[tpl.key_field]).toLowerCase())).length : 2;
-      const created = o.preset ? 0 : Math.min(available, itemsOut, 1 + (rng() < 0.5 ? 1 : 0));
+      const created = o.preset ? 0 : Math.min(available, itemsOut, existing.length < 3 ? 5 : 1 + (rng() < 0.5 ? 1 : 0));
       const updated = Math.min(existing.length, Math.max(0, itemsOut - created));
       upsert = { created, updated };
     }
@@ -1267,13 +1260,15 @@ function runsByDay(st: Store, views = allViews(st)): { day: string; succeeded: n
     rate += p.trigger.type === "schedule" && p.trigger.every_minutes ? Math.min(1440 / p.trigger.every_minutes, 8) : 0.5;
   }
   const today = new Date();
+  const createdMs = ms(wsBase(st.slug)?.created_at ?? null);
   const days: { day: string; succeeded: number; failed: number }[] = [];
   for (let i = 13; i >= 0; i--) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
     const key = dayKey(d);
     let succeeded = 0;
     let failed = 0;
-    if (i >= 2 && rate > 0) {
+    // synthetic history only for days the workspace already existed
+    if (i >= 2 && rate > 0 && d.getTime() >= createdMs) {
       succeeded = Math.max(0, Math.round(rate * (0.6 + rng() * 0.8)));
       failed = rng() < 0.12 + Math.min(0.2, rate / 60) ? 1 : 0;
     } else rng();
@@ -2507,7 +2502,7 @@ function handleApiKeys(req: DemoRequest, st: Store): unknown {
     if (req.method === "GET") return { items: clone(st.apiKeys) };
     if (req.method === "POST") {
       const name = requireName(body.name, "Name");
-      const allowed: ApiScope[] = ["content:read", "datasets:read", "assistant:chat"];
+      const allowed: ApiScope[] = ["content:read", "datasets:read", "assistant:chat", "runs:write", "runs:read"];
       const scopes = Array.isArray(body.scopes) && body.scopes.length ? (body.scopes as ApiScope[]) : (["content:read"] as ApiScope[]);
       const badScope = scopes.find((s) => !allowed.includes(s));
       if (badScope) bad(`Unknown scope “${badScope}”`);

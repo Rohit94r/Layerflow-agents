@@ -1,4 +1,7 @@
 // Same-origin JSON client for /api/v1. Session = HTTP-only cookie; CSRF = double-submit (lf_csrf cookie → header).
+// Active workspace = localStorage["lf-workspace"], sent as X-Workspace. In demo mode no request leaves the browser:
+// everything is answered by the in-memory mock backend in lib/demo/.
+import { isDemoMode, WORKSPACE_KEY } from "./demo/mode";
 
 export const API_BASE = "/api/v1";
 
@@ -48,11 +51,45 @@ interface Options {
 
 let redirecting = false;
 
+export function activeWorkspace(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(WORKSPACE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Switch the active workspace. Callers should then clear the query cache (see useSwitchWorkspace). */
+export function setActiveWorkspace(slug: string | null) {
+  try {
+    if (slug) window.localStorage.setItem(WORKSPACE_KEY, slug);
+    else window.localStorage.removeItem(WORKSPACE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+async function demoApi<T>(path: string, opts: Options): Promise<T> {
+  const { demoFetch, isDemoError } = await import("./demo");
+  const query: Record<string, string> = {};
+  for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== "") query[k] = String(v);
+  try {
+    return await demoFetch<T>(opts.method ?? "GET", path, query, opts.body, Boolean(opts.text));
+  } catch (e) {
+    if (isDemoError(e)) throw new ApiError(e.status, e.code, e.message);
+    throw e;
+  }
+}
+
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
+  if (isDemoMode()) return demoApi<T>(path, opts);
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Accept: opts.text ? "text/html" : "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = csrfToken();
+  const ws = activeWorkspace();
+  if (ws) headers["X-Workspace"] = ws;
   let res: Response;
   try {
     res = await fetch(apiUrl(path, opts.query), {
@@ -100,8 +137,21 @@ export const patch = <T>(path: string, body: unknown) => api<T>(path, { method: 
 export const put = <T>(path: string, body: unknown) => api<T>(path, { method: "PUT", body });
 export const del = <T>(path: string) => api<T>(path, { method: "DELETE" });
 
+const FRIENDLY: Record<string, (e: ApiError) => string> = {
+  quota_exceeded: (e) => {
+    const d = (e.details ?? {}) as { limit?: number; used?: number };
+    return `Plan limit reached${d.limit !== undefined ? ` (${d.used ?? d.limit}/${d.limit})` : ""}. Upgrade the plan or wait for the quota to reset.`;
+  },
+  upgrade_required: (e) => `${e.message.replace(/\.$/, "")}. Upgrade the plan to use this agent.`,
+  workspace_suspended: () => "This workspace is suspended, so nothing can run. Contact your LayerFlow admin.",
+  workspace_forbidden: () => "You don't have access to this workspace.",
+  network_error: () => "Cannot reach the LayerFlow API. Start the backend, or explore the live demo instead.",
+};
+
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
+    const friendly = FRIENDLY[e.code];
+    if (friendly) return friendly(e);
     if (Array.isArray(e.details) && e.details.length && typeof e.details[0] === "string") {
       return `${e.message}: ${(e.details as string[]).join("; ")}`;
     }

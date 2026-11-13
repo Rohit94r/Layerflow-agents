@@ -205,7 +205,7 @@ const daysAhead = (d: number) => iso(Date.now() + d * 86_400_000);
 export function demoUsers(tenant: DemoTenant): UserRow[] {
   const domain = tenant.domain ?? `${tenant.slug}.example`;
   return [
-    { id: DEMO_OWNER_ID, email: `priya.raman@${domain}`, name: "Priya Raman", role: "owner", active: true, last_login_at: minutesAgo(3) },
+    { id: DEMO_OWNER_ID, email: "rohit@layerflow.dev", name: "Rohit Mehra", role: "owner", active: true, last_login_at: minutesAgo(3) },
     { id: "usr-demo-editor", email: `daniel.okafor@${domain}`, name: "Daniel Okafor", role: "editor", active: true, last_login_at: hoursAgo(5) },
     { id: "usr-demo-reviewer", email: `mei.tanaka@${domain}`, name: "Mei Tanaka", role: "reviewer", active: true, last_login_at: hoursAgo(26) },
   ];

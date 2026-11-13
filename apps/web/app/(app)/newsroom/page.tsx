@@ -67,7 +67,7 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-[1400px]">
       <PageHeader
-        title="Dashboard"
+        title="Newsroom"
         subtitle={s ? `Live pipeline state · updated ${ago(s.generated_at)}` : "Live pipeline state"}
         actions={
           <Button
