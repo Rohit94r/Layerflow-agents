@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef } from "react";
 import { DangerZone } from "@/components/settings/danger";
+import { ApiKeysSettings } from "@/components/settings/api-keys";
 import { EvalsSettings } from "@/components/settings/evals";
 import { GeneralSettings } from "@/components/settings/general";
 import { IntegrationsSettings } from "@/components/settings/integrations";
@@ -18,6 +19,7 @@ const TABS = [
   { value: "general", label: "General" },
   { value: "sources", label: "Sources" },
   { value: "models", label: "Models" },
+  { value: "api-keys", label: "API keys" },
   { value: "prompts", label: "Prompts" },
   { value: "persona", label: "Persona & Style" },
   { value: "integrations", label: "Integrations" },
@@ -53,6 +55,7 @@ function SettingsInner() {
       {tab === "general" ? <GeneralSettings me={me.data} isOwner={isOwner} /> : null}
       {tab === "sources" ? <SourcesSettings isOwner={isOwner} canContent={canContent} /> : null}
       {tab === "models" ? <ModelsSettings isOwner={isOwner} canContent={canContent} /> : null}
+      {tab === "api-keys" ? <ApiKeysSettings isOwner={isOwner} /> : null}
       {tab === "prompts" ? <PromptsSettings isOwner={isOwner} /> : null}
       {tab === "persona" ? <PersonaSettings isOwner={isOwner} /> : null}
       {tab === "integrations" ? <IntegrationsSettings isOwner={isOwner} /> : null}

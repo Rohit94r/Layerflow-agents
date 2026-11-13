@@ -9,6 +9,7 @@ import json
 import httpx
 
 from app.adapters.base import AdapterError, PublishContext, PublishResult
+from app.services.egress import UnsafeDestination, validate_outbound_url
 
 
 class WebhookAdapter:
@@ -21,6 +22,11 @@ class WebhookAdapter:
         issues = []
         if not ctx.config.get("url"):
             issues.append("Webhook URL not configured")
+        elif self._transport is None:
+            try:
+                await validate_outbound_url(ctx.config["url"])
+            except UnsafeDestination as exc:
+                issues.append(f"Unsafe webhook URL: {exc}")
         if not ctx.secrets.get("webhook_secret"):
             issues.append("Webhook secret not configured")
         return issues

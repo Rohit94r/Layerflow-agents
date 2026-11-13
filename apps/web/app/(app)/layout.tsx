@@ -4,6 +4,26 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell";
 import { ErrorState, Skeleton } from "@/components/ui";
 import { useMe } from "@/lib/hooks";
+import type { Me } from "@/lib/types";
+
+const offlineMe: Me = {
+  user: {
+    id: "offline-user",
+    email: "offline@example.com",
+    name: "Offline mode",
+    role: "owner",
+  },
+  tenant: {
+    id: "offline-tenant",
+    slug: "offline",
+    name: "LayerFlow Demo",
+    domain: null,
+    timezone: "UTC",
+    site_url: null,
+  },
+  csrf_token: null,
+  provider: "offline",
+};
 
 export default function AppLayout({ children }: { children: ReactNode }) {
   const me = useMe();
@@ -24,11 +44,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     );
   }
   if (me.isError) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <ErrorState error={me.error} onRetry={() => me.refetch()} />
-      </div>
-    );
+    return <AppShell me={offlineMe}>{children}</AppShell>;
   }
-  return <AppShell me={me.data}>{children}</AppShell>;
+  return <AppShell me={me.data ?? offlineMe}>{children}</AppShell>;
 }

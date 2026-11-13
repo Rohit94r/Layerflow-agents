@@ -15,7 +15,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.agents import orchestrator
 from app.agents.base import AgentContext, InsufficientEvidence, TenantSnapshot
@@ -23,8 +23,9 @@ from app.agents.state import STAGE_ORDER, IllegalTransition
 from app.core.audit import audit
 from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
+from app.core.errors import ApiError
 from app.core.logging import configure_logging, job_id_var
-from app.models import Article, Job, KVState, Tenant, WorkerHeartbeat
+from app.models import Article, Job, KnowledgeDocument, KVState, Publication, RateLimitWindow, SocialPost, Source, Tenant, TenantWorkflow, WebhookDelivery, WebhookSubscription, WorkflowRun, WorkflowVersion, WorkerHeartbeat
 from app.providers.registry import GuardedProvider, get_provider
 from app.queue import jobs as q
 from app.services import alerts
@@ -89,6 +90,31 @@ async def _handle(ctx: AgentContext, job: Job) -> dict[str, Any]:
         from app.agents.maintenance import run_maintenance
 
         return await run_maintenance(p, ctx.tenant.id)
+    if t == "workflow_run":
+        from app.services.workflows import run_workflow
+
+        try:
+            run_id = uuid.UUID(str(p["run_id"]))
+        except (KeyError, ValueError, TypeError) as exc:
+            raise q.PermanentError("Workflow job is missing a valid run_id") from exc
+        status = await run_workflow(run_id, ctx.tenant.id, provider=ctx.provider)
+        return {"workflow_run_id": str(run_id), "status": status}
+    if t == "knowledge_ingest":
+        from app.services.knowledge import ingest_document
+
+        try:
+            document_id = uuid.UUID(str(p["document_id"]))
+        except (KeyError, ValueError, TypeError) as exc:
+            raise q.PermanentError("Knowledge job is missing a valid document_id") from exc
+        return await ingest_document(document_id, ctx.tenant.id, ctx.provider, ctx.fetcher)
+    if t == "webhook_delivery":
+        from app.services.webhooks import deliver_webhook
+
+        try:
+            delivery_id = uuid.UUID(str(p["delivery_id"]))
+        except (KeyError, ValueError, TypeError) as exc:
+            raise q.PermanentError("Webhook job is missing a valid delivery_id") from exc
+        return await deliver_webhook(delivery_id, ctx.tenant.id)
     raise q.PermanentError(f"No handler for job type {t}")
 
 
@@ -104,10 +130,87 @@ class Worker:
         self.model_ok: bool | None = None
 
     # ---------- job lifecycle ----------
+    async def _validate_job(self, db, job: Job) -> Tenant:
+        """Revalidate persisted ownership before any handler can call an external system."""
+        persisted = await db.get(Job, job.id, populate_existing=True)
+        if persisted is None or persisted.tenant_id != job.tenant_id:
+            raise q.PermanentError("Persisted job identity or workspace does not match the claimed job")
+        tenant = await db.get(Tenant, persisted.tenant_id)
+        if tenant is None or tenant.status != "active":
+            raise q.PermanentError("Job workspace is missing or suspended")
+        if persisted.article_id is not None:
+            article = await db.get(Article, persisted.article_id)
+            if article is None or article.tenant_id != tenant.id:
+                raise q.PermanentError("Job article does not belong to the job workspace")
+        payload = persisted.payload or {}
+        if persisted.type == "publish":
+            try:
+                row = await db.get(Publication, uuid.UUID(str(payload["publication_id"])))
+            except (KeyError, ValueError, TypeError):
+                row = None
+            article = await db.get(Article, row.article_id) if row else None
+            if row is None or row.tenant_id != tenant.id or article is None or article.tenant_id != tenant.id:
+                raise q.PermanentError("Publication does not belong to the job workspace")
+        elif persisted.type == "distribute":
+            try:
+                row = await db.get(SocialPost, uuid.UUID(str(payload["social_post_id"])))
+            except (KeyError, ValueError, TypeError):
+                row = None
+            article = await db.get(Article, row.article_id) if row else None
+            if row is None or row.tenant_id != tenant.id or article is None or article.tenant_id != tenant.id:
+                raise q.PermanentError("Social post does not belong to the job workspace")
+        elif persisted.type == "social":
+            try:
+                article = await db.get(Article, uuid.UUID(str(payload["article_id"])))
+            except (KeyError, ValueError, TypeError):
+                article = None
+            if article is None or article.tenant_id != tenant.id:
+                raise q.PermanentError("Social article does not belong to the job workspace")
+        elif persisted.type == "discover" and payload.get("source_id"):
+            try:
+                source = await db.get(Source, uuid.UUID(str(payload["source_id"])))
+            except (ValueError, TypeError):
+                source = None
+            if source is None or source.tenant_id != tenant.id:
+                raise q.PermanentError("Discovery source does not belong to the job workspace")
+        elif persisted.type == "workflow_run":
+            try:
+                run = await db.get(WorkflowRun, uuid.UUID(str(payload["run_id"])))
+            except (KeyError, ValueError, TypeError):
+                run = None
+            workflow = await db.get(TenantWorkflow, run.tenant_workflow_id) if run else None
+            version = await db.get(WorkflowVersion, run.workflow_version_id) if run else None
+            if run is None or run.tenant_id != tenant.id or workflow is None or workflow.tenant_id != tenant.id or version is None:
+                raise q.PermanentError("Workflow run does not belong to the job workspace")
+        elif persisted.type == "knowledge_ingest":
+            try:
+                document = await db.get(KnowledgeDocument, uuid.UUID(str(payload["document_id"])))
+            except (KeyError, ValueError, TypeError):
+                document = None
+            if document is None or document.tenant_id != tenant.id:
+                raise q.PermanentError("Knowledge document does not belong to the job workspace")
+        elif persisted.type == "webhook_delivery":
+            try:
+                delivery = await db.get(WebhookDelivery, uuid.UUID(str(payload["delivery_id"])))
+            except (KeyError, ValueError, TypeError):
+                delivery = None
+            subscription = await db.get(WebhookSubscription, delivery.subscription_id) if delivery else None
+            if (delivery is None or delivery.tenant_id != tenant.id or subscription is None
+                    or subscription.tenant_id != tenant.id or not subscription.enabled):
+                raise q.PermanentError("Webhook delivery does not belong to the active job workspace")
+        return tenant
+
     async def process(self, job: Job) -> str:
         job_id_var.set(str(job.id))
         async with session_factory()() as db:
-            tenant = await db.get(Tenant, job.tenant_id)
+            try:
+                tenant = await self._validate_job(db, job)
+            except q.PermanentError as exc:
+                row = await db.get(Job, job.id, populate_existing=True)
+                if row is not None and row.status == "running":
+                    await q.fail(db, row, str(exc), retryable=False)
+                    await q.log_event(row.tenant_id, f"Job rejected before execution: {exc}", job_id=row.id, level="error")
+                return "failed"
             snapshot = TenantSnapshot.of(tenant)
         ctx = AgentContext(
             tenant=snapshot, provider=self.provider, fetcher=self.fetcher, job_id=job.id, article_id=job.article_id, worker_id=self.worker_id
@@ -117,13 +220,20 @@ class Worker:
         await ctx.log(f"{job.type} started (attempt {job.attempts}/{job.max_attempts}) on {self.worker_id.split(':')[0]}")
         beat_task = asyncio.create_task(self._job_heartbeat(job.id))
         try:
-            result = await _handle(ctx, job)
+            result = await asyncio.wait_for(_handle(ctx, job), timeout=self.s.job_timeout_s)
+        except TimeoutError:
+            return await self._failed(ctx, job, f"Job exceeded the {self.s.job_timeout_s}s execution timeout", retryable=True, retry_after=None)
         except InsufficientEvidence as exc:
             await self._blocked(job, str(exc))
             await ctx.log(str(exc), level="warn")
             return "blocked"
         except q.JobError as exc:
             return await self._failed(ctx, job, str(exc), retryable=exc.retryable, retry_after=exc.retry_after_s)
+        except ApiError as exc:
+            retry_after = None
+            if isinstance(exc.details, dict):
+                retry_after = exc.details.get("retry_after_s")
+            return await self._failed(ctx, job, f"{exc.code}: {exc.message}", retryable=exc.retryable, retry_after=retry_after)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # unexpected bug: retry with backoff, keep the traceback in logs
@@ -147,10 +257,13 @@ class Worker:
 
     async def _succeeded(self, job: Job, result: dict[str, Any]) -> None:
         async with session_factory()() as db:
-            row = await db.get(Job, job.id)
+            row = await db.get(Job, job.id, populate_existing=True)
+            if row is None or row.tenant_id != job.tenant_id:
+                # The job was removed or reassigned while running. Never write under another workspace.
+                return
             if row.type in STAGE_ORDER and row.article_id:
                 article = await db.get(Article, row.article_id)
-                if article is not None:
+                if article is not None and article.tenant_id == row.tenant_id:
                     try:
                         nxt = await orchestrator.on_stage_success(db, article, row.type, row, result)
                     except IllegalTransition as exc:
@@ -159,27 +272,42 @@ class Worker:
                         nxt = None
                     if nxt is not None:
                         result = {**result, "next_job": str(nxt.id)}
+                elif article is not None:
+                    log.error("job %s finished but its article belongs to another workspace; routing skipped", row.id)
             audit(db, tenant_id=row.tenant_id, actor_type="agent", actor_id=row.type, action="job.done", entity="job", entity_id=row.id,
                   detail={"type": row.type, "article_id": str(row.article_id) if row.article_id else None})
             await q.complete(db, row, result)
 
     async def _blocked(self, job: Job, reason: str) -> None:
         async with session_factory()() as db:
-            row = await db.get(Job, job.id)
+            row = await db.get(Job, job.id, populate_existing=True)
+            if row is None or row.tenant_id != job.tenant_id:
+                return
             if row.article_id:
                 article = await db.get(Article, row.article_id)
-                if article is not None:
+                if article is not None and article.tenant_id == row.tenant_id:
                     await orchestrator.on_stage_blocked(db, article, reason)
             await q.complete(db, row, {"outcome": "needs_sources", "reason": reason})
 
     async def _failed(self, ctx: AgentContext, job: Job, error: str, *, retryable: bool, retry_after: float | None) -> str:
         async with session_factory()() as db:
-            row = await db.get(Job, job.id)
+            row = await db.get(Job, job.id, populate_existing=True)
+            if row is None or row.tenant_id != job.tenant_id:
+                log.error("job %s cannot be marked failed: persisted job is missing or belongs to another workspace", job.id)
+                return "failed"
             status = await q.fail(db, row, error, retryable=retryable, retry_after_s=retry_after)
             if status in ("failed", "dead"):
+                if row.type == "webhook_delivery":
+                    try:
+                        delivery = await db.get(WebhookDelivery, uuid.UUID(str((row.payload or {})["delivery_id"])))
+                    except (KeyError, ValueError, TypeError):
+                        delivery = None
+                    if delivery is not None and delivery.tenant_id == row.tenant_id:
+                        delivery.status = "failed"
+                        delivery.last_error = error[:1000]
                 if row.type in STAGE_ORDER and row.article_id:
                     article = await db.get(Article, row.article_id)
-                    if article is not None:
+                    if article is not None and article.tenant_id == row.tenant_id:
                         await orchestrator.on_stage_failed(db, article, row.type, error)
                 audit(db, tenant_id=row.tenant_id, actor_type="agent", actor_id=row.type, action="job.failed", entity="job",
                       entity_id=row.id, detail={"error": error[:500], "status": status})
@@ -251,6 +379,11 @@ class Worker:
 
                     async with session_factory()() as db:
                         await tick(db)
+                if due("automations", timedelta(seconds=30)):
+                    from app.services.workflows import dispatch_automations
+
+                    async with session_factory()() as db:
+                        await dispatch_automations(db)
                 if due("discovery", timedelta(minutes=5)):
                     await self._discovery_cadence()
                 if due("model", timedelta(minutes=5)):
@@ -263,6 +396,12 @@ class Worker:
                     from app.agents.maintenance import apply_retention
 
                     log.info("retention: %s", await apply_retention())
+                if due("rate-limit-cleanup", timedelta(hours=6)):
+                    async with session_factory()() as db:
+                        await db.execute(delete(RateLimitWindow).where(
+                            RateLimitWindow.window_started_at < utcnow() - timedelta(days=2)
+                        ))
+                        await db.commit()
             except Exception:
                 log.exception("housekeeping error")
             try:
@@ -283,7 +422,7 @@ class Worker:
 
     async def _discovery_cadence(self) -> None:
         async with session_factory()() as db:
-            for tenant in (await db.execute(select(Tenant))).scalars():
+            for tenant in (await db.execute(select(Tenant).where(Tenant.status == "active"))).scalars():
                 dcfg = effective(tenant.settings).get("discovery", {})
                 interval = int(dcfg.get("interval_minutes", 30))
                 if interval <= 0:

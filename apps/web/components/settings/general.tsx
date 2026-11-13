@@ -23,8 +23,8 @@ function AddUser({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState<Role>("editor");
-  const [password, setPassword] = useState("");
-  const create = useAction(() => post("/settings/users", { email, name: name || undefined, role, password }), { success: "User added", invalidate: [["users"]], onSuccess: onClose });
+  const [inviteToken, setInviteToken] = useState("");
+  const create = useAction(() => post<{ token: string }>("/settings/invitations", { email, role }), { success: "Invitation created", invalidate: [["users"]], onSuccess: (r) => setInviteToken(r.token) });
   return (
     <Dialog
       open
@@ -36,8 +36,8 @@ function AddUser({ onClose }: { onClose: () => void }) {
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" loading={create.isPending} onClick={() => create.mutate(undefined)} disabledReason={!email.includes("@") ? "Enter an email" : password.length < 10 ? "Password needs 10+ characters" : null}>
-            Add user
+          <Button variant="primary" loading={create.isPending} onClick={() => create.mutate(undefined)} disabledReason={!email.includes("@") ? "Enter an email" : null}>
+            Create invitation
           </Button>
         </>
       }
@@ -49,16 +49,15 @@ function AddUser({ onClose }: { onClose: () => void }) {
         <Field label="Name">
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Role" hint="Owner: everything · Editor: content · Reviewer: approve, schedule">
+        <Field label="Role" hint="The person chooses their password when they accept the one-time invitation.">
           <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            <option value="owner">Owner</option>
+            <option value="admin">Admin</option>
             <option value="editor">Editor</option>
             <option value="reviewer">Reviewer</option>
+            <option value="viewer">Viewer</option>
           </Select>
         </Field>
-        <Field label="Initial password" hint="At least 10 characters. Share it securely; they can change it later.">
-          <Input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        </Field>
+        {inviteToken ? <Field label="Invitation token" hint="Shown once. Copy it now and send it to the invited person through a secure channel."><Input readOnly value={inviteToken} onFocus={(e) => e.target.select()} /></Field> : null}
       </div>
     </Dialog>
   );
@@ -66,7 +65,7 @@ function AddUser({ onClose }: { onClose: () => void }) {
 
 export function GeneralSettings({ me, isOwner }: { me: Me; isOwner: boolean }) {
   const q = useQuery({ queryKey: ["tenant"], queryFn: () => get<{ tenant: TenantInfo; settings: TenantSettings }>("/settings/tenant") });
-  const users = useQuery({ queryKey: ["users"], queryFn: () => get<{ items: UserRow[] }>("/settings/users") });
+  const users = useQuery({ queryKey: ["users"], queryFn: () => get<{ items: UserRow[]; invitations: { id: string; email: string; role: string; expires_at: string }[] }>("/settings/members") });
   const [name, setName] = useState("");
   const [domain, setDomain] = useState("");
   const [tz, setTz] = useState("");
@@ -116,6 +115,7 @@ export function GeneralSettings({ me, isOwner }: { me: Me; isOwner: boolean }) {
   const set = <K extends keyof TenantSettings>(k: K, v: TenantSettings[K]) => setS({ ...s, [k]: v });
   const total = WEIGHTS.reduce((a, k) => a + (s.scoring[k] ?? 0), 0) || 1;
   const disabled = !isOwner;
+  const canManageMembers = me.user.role === "owner" || me.user.role === "admin";
 
   return (
     <div className="space-y-4">
@@ -244,7 +244,7 @@ export function GeneralSettings({ me, isOwner }: { me: Me; isOwner: boolean }) {
       </div>
 
       <Card>
-        <CardHeader title="Users" actions={<Button size="xs" icon={<UserPlus className="size-3" />} onClick={() => setAdding(true)} disabledReason={!isOwner ? "Only owners can add users" : null}>Add user</Button>} />
+        <CardHeader title="Workspace members" actions={<Button size="xs" icon={<UserPlus className="size-3" />} onClick={() => setAdding(true)} disabledReason={!canManageMembers ? "Only owners and admins can invite users" : null}>Invite member</Button>} />
         {users.isPending ? (
           <Skeleton className="m-4 h-20" />
         ) : users.isError ? (
@@ -270,19 +270,20 @@ export function GeneralSettings({ me, isOwner }: { me: Me; isOwner: boolean }) {
                     <Select
                       aria-label={`Role for ${u.email}`}
                       value={u.role}
-                      disabled={!isOwner || u.id === me.user.id}
+                      disabled={!canManageMembers || u.id === me.user.id || u.role === "owner"}
                       onChange={(e) => updateUser.mutate({ id: u.id, body: { role: e.target.value } })}
                       className="w-32"
                     >
-                      <option value="owner">Owner</option>
+                      <option value="admin">Admin</option>
                       <option value="editor">Editor</option>
                       <option value="reviewer">Reviewer</option>
+                      <option value="viewer">Viewer</option>
                     </Select>
                   </td>
                   <td className={td}>
                     <span className="flex items-center gap-2">
                       <Badge tone={u.active ? "ok" : "neutral"}>{u.active ? "active" : "disabled"}</Badge>
-                      <Toggle checked={u.active} onChange={(v) => updateUser.mutate({ id: u.id, body: { active: v } })} label={`Active: ${u.email}`} disabled={!isOwner || u.id === me.user.id} />
+                      <Toggle checked={u.active} onChange={(v) => updateUser.mutate({ id: u.id, body: { active: v } })} label={`Active: ${u.email}`} disabled={!canManageMembers || u.id === me.user.id} />
                     </span>
                   </td>
                   <td className={`${td} text-xs text-ink-2`}>{ago(u.last_login_at, "never")}</td>
@@ -291,6 +292,10 @@ export function GeneralSettings({ me, isOwner }: { me: Me; isOwner: boolean }) {
             </tbody>
           </table>
         )}
+        {users.data?.invitations?.length ? <div className="border-t border-line p-4 text-xs text-ink-2">
+          <p className="mb-2 font-medium">Pending invitations</p>
+          <ul className="space-y-1">{users.data.invitations.map((invite) => <li key={invite.id}>{invite.email} · {titleCase(invite.role)} · expires {new Date(invite.expires_at).toLocaleDateString()}</li>)}</ul>
+        </div> : null}
       </Card>
       {adding ? <AddUser onClose={() => setAdding(false)} /> : null}
     </div>

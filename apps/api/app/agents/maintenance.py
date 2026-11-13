@@ -12,35 +12,74 @@ from sqlalchemy import delete, select, update
 
 from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
-from app.models import AuditLog, FeedItem, Job, ModelRun, Publication, Session, Topic, User
+from app.models import (
+    AuditLog, FeedItem, Job, ModelRun, Publication, Session, Tenant, Topic, User, WebhookDelivery,
+)
+
+# Mirrors ``operations.DEFAULT_RETENTION``. Kept here so the worker can run
+# without importing the API router module.
+DEFAULT_RETENTION = {
+    "audit_days": 365,
+    "job_days": 30,
+    "model_run_output_days": 90,
+    "feed_item_days": 60,
+    "webhook_delivery_days": 30,
+}
+
+
+async def _retention_policy(db, tenant_id: uuid.UUID | None) -> dict[str, int]:
+    policy = dict(DEFAULT_RETENTION)
+    if tenant_id is None:
+        return policy
+    tenant = await db.get(Tenant, tenant_id)
+    overrides = ((tenant.settings or {}).get("retention") if tenant is not None else None) or {}
+    for key, value in overrides.items():
+        if key in policy and isinstance(value, int) and value >= 0:
+            policy[key] = value
+    return policy
 
 
 async def apply_retention(tenant_id: uuid.UUID | None = None) -> dict[str, int]:
     now = utcnow()
     out: dict[str, int] = {}
     async with session_factory()() as db:
-        q = update(ModelRun).where(ModelRun.created_at < now - timedelta(days=90), ModelRun.output.is_not(None)).values(output=None)
+        policy = await _retention_policy(db, tenant_id)
+        q = update(ModelRun).where(
+            ModelRun.created_at < now - timedelta(days=policy["model_run_output_days"]), ModelRun.output.is_not(None)
+        ).values(output=None)
         if tenant_id:
             q = q.where(ModelRun.tenant_id == tenant_id)
         out["model_runs_trimmed"] = (await db.execute(q)).rowcount or 0
 
         promoted = select(Topic.feed_item_id).where(Topic.feed_item_id.is_not(None))
         q2 = delete(FeedItem).where(
-            FeedItem.fetched_at < now - timedelta(days=60), FeedItem.status != "promoted", FeedItem.id.not_in(promoted)
+            FeedItem.fetched_at < now - timedelta(days=policy["feed_item_days"]),
+            FeedItem.status != "promoted", FeedItem.id.not_in(promoted),
         )
         if tenant_id:
             q2 = q2.where(FeedItem.tenant_id == tenant_id)
         out["feed_items_pruned"] = (await db.execute(q2)).rowcount or 0
 
-        q3 = delete(Job).where(Job.status == "done", Job.finished_at < now - timedelta(days=30))
+        q3 = delete(Job).where(Job.status == "done", Job.finished_at < now - timedelta(days=policy["job_days"]))
         if tenant_id:
             q3 = q3.where(Job.tenant_id == tenant_id)
         out["jobs_pruned"] = (await db.execute(q3)).rowcount or 0
 
-        q4 = delete(AuditLog).where(AuditLog.created_at < now - timedelta(days=365))
+        q4 = delete(AuditLog).where(AuditLog.created_at < now - timedelta(days=policy["audit_days"]))
         if tenant_id:
             q4 = q4.where(AuditLog.tenant_id == tenant_id)
         out["audit_pruned"] = (await db.execute(q4)).rowcount or 0
+
+        # Deliveries are operational records: prune terminal ones only, so
+        # queued/retrying deliveries are never lost by a retention sweep.
+        q5 = delete(WebhookDelivery).where(
+            WebhookDelivery.created_at < now - timedelta(days=policy["webhook_delivery_days"]),
+            WebhookDelivery.status.in_(("delivered", "failed", "dead", "skipped")),
+        )
+        if tenant_id:
+            q5 = q5.where(WebhookDelivery.tenant_id == tenant_id)
+        out["webhook_deliveries_pruned"] = (await db.execute(q5)).rowcount or 0
+
         out["sessions_pruned"] = (await db.execute(delete(Session).where(Session.expires_at < now))).rowcount or 0
 
         keep = {p for p in (await db.execute(select(Publication.artifact_path).where(Publication.status == "published"))).scalars() if p}

@@ -43,6 +43,13 @@ def constant_time_equals(a: str, b: str) -> bool:
     return hmac.compare_digest(a.encode(), b.encode())
 
 
+def current_secret_key_id() -> str:
+    """Stable identifier for the active at-rest encryption key (rotation metadata only)."""
+    settings = get_settings()
+    material = settings.token_encryption_key.strip() or ("layerflow-secrets:" + settings.app_secret_key)
+    return "k_" + hashlib.sha256(material.encode()).hexdigest()[:12]
+
+
 def _fernet() -> Fernet:
     settings = get_settings()
     key = settings.token_encryption_key.strip()

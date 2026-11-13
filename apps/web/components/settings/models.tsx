@@ -4,10 +4,26 @@ import { useQuery } from "@tanstack/react-query";
 import { Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Badge, Banner, Button, Card, CardHeader, ErrorState, Field, Input, Select, Skeleton, StatusDot, td, th } from "@/components/ui";
-import { get, post } from "@/lib/api";
+import { get, post, put } from "@/lib/api";
 import { ms } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import type { AgentModel, ModelTest, ModelsView } from "@/lib/types";
+
+type ModelPolicy = {
+  allowed_models: string[];
+  denied_models: string[];
+  allowed_providers: string[];
+  default_model: string | null;
+  max_tokens_per_run: number | null;
+};
+type ModelPolicyView = {
+  policy: ModelPolicy;
+  defaults: { models: string[]; provider: string };
+  active_models: Record<string, AgentModel>;
+};
+
+const listText = (values: string[]) => values.join(", ");
+const parseList = (value: string) => value.split(/[\n,]/).map((item) => item.trim()).filter(Boolean);
 
 const AGENT_INFO: Record<string, string> = {
   discovery: "A1 · routing & why-it-matters (small model is enough)",
@@ -21,7 +37,9 @@ const AGENT_INFO: Record<string, string> = {
 
 export function ModelsSettings({ isOwner, canContent }: { isOwner: boolean; canContent: boolean }) {
   const q = useQuery({ queryKey: ["models"], queryFn: () => get<ModelsView>("/settings/models") });
+  const policyQuery = useQuery({ queryKey: ["model-policy"], queryFn: () => get<ModelPolicyView>("/settings/model-policy") });
   const [agents, setAgents] = useState<Record<string, AgentModel>>({});
+  const [policy, setPolicy] = useState<ModelPolicy | null>(null);
   const [testModel, setTestModel] = useState("");
   const [result, setResult] = useState<ModelTest | null>(null);
   useEffect(() => {
@@ -30,7 +48,11 @@ export function ModelsSettings({ isOwner, canContent }: { isOwner: boolean; canC
       setTestModel(q.data.agents.discovery?.model ?? q.data.defaults.fast);
     }
   }, [q.data]);
-  const save = useAction(() => post<ModelsView>("/settings/models", { agents }), { success: "Model routing saved", invalidate: [["models"], ["health"]] });
+  useEffect(() => {
+    if (policyQuery.data) setPolicy(policyQuery.data.policy);
+  }, [policyQuery.data]);
+  const save = useAction(() => post<ModelsView>("/settings/models", { agents }), { success: "Model routing saved", invalidate: [["models"], ["health"], ["model-policy"]] });
+  const savePolicy = useAction(() => put<ModelPolicyView>("/settings/model-policy", policy), { success: "Workspace model policy saved", invalidate: [["model-policy"], ["models"]] });
   const test = useAction(() => post<ModelTest>("/settings/models/test", { model: testModel || undefined }), {
     silent: true,
     onSuccess: (r) => setResult(r),
@@ -95,6 +117,37 @@ export function ModelsSettings({ isOwner, canContent }: { isOwner: boolean; canC
             )}
           </div>
         </div>
+      </Card>
+      <Card>
+        <CardHeader title="Workspace model policy" subtitle="Owners can restrict which models and providers this workspace may select. Agent routing can only narrow this policy." />
+        {policyQuery.isPending || !policy ? <Skeleton className="m-4 h-32" /> : policyQuery.isError ? <ErrorState error={policyQuery.error} onRetry={() => policyQuery.refetch()} /> : (
+          <div className="space-y-4 p-4">
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label="Allowed models" hint="Comma or newline separated. Empty means all provider models are allowed unless denied.">
+                <Input value={listText(policy.allowed_models)} onChange={(e) => setPolicy({ ...policy, allowed_models: parseList(e.target.value) })} disabled={!isOwner} placeholder={policyQuery.data?.defaults.models.join(", ")} />
+              </Field>
+              <Field label="Denied models" hint="Deny wins over allow. Use this to block costly or unsuitable models.">
+                <Input value={listText(policy.denied_models)} onChange={(e) => setPolicy({ ...policy, denied_models: parseList(e.target.value) })} disabled={!isOwner} placeholder="none" />
+              </Field>
+              <Field label="Allowed providers" hint="Comma separated. Empty means the configured provider is allowed.">
+                <Input value={listText(policy.allowed_providers)} onChange={(e) => setPolicy({ ...policy, allowed_providers: parseList(e.target.value) })} disabled={!isOwner} placeholder={policyQuery.data?.defaults.provider} />
+              </Field>
+              <Field label="Default model" hint="Used when an agent has no explicit model override.">
+                <Input list="model-policy-options" value={policy.default_model ?? ""} onChange={(e) => setPolicy({ ...policy, default_model: e.target.value || null })} disabled={!isOwner} placeholder={policyQuery.data?.defaults.models[0]} />
+              </Field>
+              <Field label="Max tokens per run" hint="Optional ceiling for a single model call. Leave blank for no policy ceiling.">
+                <Input type="number" min={1} max={200000} value={policy.max_tokens_per_run ?? ""} onChange={(e) => setPolicy({ ...policy, max_tokens_per_run: e.target.value === "" ? null : Number(e.target.value) })} disabled={!isOwner} placeholder="no ceiling" />
+              </Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="primary" loading={savePolicy.isPending} onClick={() => savePolicy.mutate(undefined)} disabledReason={!isOwner ? "Only owners can change the model policy" : null}>Save model policy</Button>
+              <p className="text-xs text-muted">Active: {Object.entries(policyQuery.data?.active_models ?? {}).filter(([, value]) => value.model).map(([agent, value]) => `${agent}=${value.model}`).join(" · ") || "provider defaults"}</p>
+            </div>
+            <datalist id="model-policy-options">
+              {(policyQuery.data?.defaults.models ?? []).map((option) => <option key={option} value={option} />)}
+            </datalist>
+          </div>
+        )}
       </Card>
       <Card className="overflow-hidden">
         <CardHeader title="Model per agent" subtitle="One model is loaded at a time on CPU; reuse the same model across agents to avoid reloads." />

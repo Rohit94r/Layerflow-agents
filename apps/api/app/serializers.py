@@ -34,8 +34,8 @@ def sid(value: Any) -> str | None:
     return str(value) if value is not None else None
 
 
-def user_out(u: User) -> dict[str, Any]:
-    return {"id": str(u.id), "email": u.email, "name": u.name or u.email.split("@")[0], "role": u.role}
+def user_out(u: User, role: str | None = None) -> dict[str, Any]:
+    return {"id": str(u.id), "email": u.email, "name": u.name or u.email.split("@")[0], "role": role or u.role}
 
 
 def tenant_out(t: Tenant) -> dict[str, Any]:

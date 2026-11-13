@@ -11,10 +11,11 @@ from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import session_factory, utcnow
-from app.models import Job, JobEvent
+from app.core.errors import ApiError
+from app.models import Job, JobEvent, Tenant
 
-MODEL_LANE = frozenset({"research", "write", "edit", "seo", "qa", "social", "eval"})
-IO_LANE = frozenset({"discover", "publish", "distribute", "crawl_inventory", "crawl_competitors", "maintenance"})
+MODEL_LANE = frozenset({"research", "write", "edit", "seo", "qa", "social", "eval", "workflow_run", "knowledge_ingest"})
+IO_LANE = frozenset({"discover", "publish", "distribute", "crawl_inventory", "crawl_competitors", "maintenance", "webhook_delivery"})
 JOB_TYPES = MODEL_LANE | IO_LANE
 
 DEFAULT_PRIORITY = {
@@ -30,6 +31,9 @@ DEFAULT_PRIORITY = {
     "crawl_inventory": 150,
     "crawl_competitors": 160,
     "eval": 200,
+    "workflow_run": 80,
+    "knowledge_ingest": 90,
+    "webhook_delivery": 70,
     "maintenance": 250,
 }
 BACKOFF_S = (30, 120, 600)
@@ -54,6 +58,11 @@ class PermanentError(JobError):
     retryable = False
 
 
+class QueueQuotaExceeded(ApiError):
+    def __init__(self, limit: int) -> None:
+        super().__init__(429, "queue_quota_exceeded", f"Workspace active job quota reached ({limit})", {"limit": limit})
+
+
 async def enqueue(
     db: AsyncSession,
     *,
@@ -71,6 +80,16 @@ async def enqueue(
     so double clicks never create duplicate work."""
     if type not in JOB_TYPES:
         raise ValueError(f"Unknown job type {type}")
+    tenant = await db.get(Tenant, tenant_id)
+    if tenant is None or tenant.status != "active":
+        raise PermanentError("Cannot queue work for a missing or suspended workspace")
+    limits = (tenant.settings or {}).get("limits", {})
+    max_active = max(1, int(limits.get("active_jobs", 1000)))
+    active_count = await db.scalar(select(func.count()).select_from(Job).where(
+        Job.tenant_id == tenant_id, Job.status.in_(ACTIVE_STATUSES)
+    ))
+    if active_count >= max_active:
+        raise QueueQuotaExceeded(max_active)
     payload = dict(payload or {})
     if dedupe_key:
         payload["dedupe_key"] = dedupe_key
@@ -99,36 +118,92 @@ async def enqueue(
     return job
 
 
+LANE_CAP_KEYS = {"model": "max_concurrent_model_jobs", "io": "max_concurrent_io_jobs"}
+
+
+def lane_for_types(types: frozenset[str] | set[str]) -> str:
+    return "model" if set(types) & MODEL_LANE else "io"
+
+
+def _tenant_lane_cap(tenant: Tenant | None, lane: str) -> int | None:
+    if tenant is None:
+        return None
+    limits = ((tenant.settings or {}).get("commercial") or {}).get("limits") or {}
+    value = limits.get(LANE_CAP_KEYS[lane])
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 async def claim(db: AsyncSession, worker_id: str, types: frozenset[str] | set[str]) -> Job | None:
+    """Claim one queued job fairly.
+
+    Tenants are ordered by their number of running jobs, then job priority and age. The per-tenant
+    lane cap (``commercial.limits.max_concurrent_model_jobs`` / ``max_concurrent_io_jobs``) is
+    checked before a claim so one workspace cannot occupy every worker slot. The cap is enforced
+    best-effort across multiple worker processes; the Postgres conditional UPDATE still guarantees
+    exactly one claimer per row.
+    """
+    lane = lane_for_types(types)
+    running = (
+        select(Job.tenant_id.label("tenant_id"), func.count().label("running_count"))
+        .where(Job.status == "running")
+        .group_by(Job.tenant_id)
+        .subquery()
+    )
+    lane_running = (
+        select(Job.tenant_id.label("tenant_id"), func.count().label("lane_running_count"))
+        .where(Job.status == "running", Job.type.in_(sorted(types)))
+        .group_by(Job.tenant_id)
+        .subquery()
+    )
     for _ in range(5):
         now = utcnow()
-        candidate = (
+        rows = (
             await db.execute(
-                select(Job.id)
+                select(Job.id, Job.tenant_id)
+                .outerjoin(running, running.c.tenant_id == Job.tenant_id)
+                .outerjoin(lane_running, lane_running.c.tenant_id == Job.tenant_id)
                 .where(Job.status == "queued", Job.available_at <= now, Job.type.in_(sorted(types)))
-                .order_by(Job.priority.asc(), Job.available_at.asc())
-                .limit(1)
+                .order_by(func.coalesce(running.c.running_count, 0).asc(), Job.priority.asc(), Job.available_at.asc())
+                .limit(64)
                 .with_for_update(skip_locked=True)
             )
-        ).scalar_one_or_none()
-        if candidate is None:
+        ).all()
+        if not rows:
             await db.rollback()
             return None
-        res = await db.execute(
-            update(Job)
-            .where(Job.id == candidate, Job.status == "queued")
-            .values(
-                status="running",
-                locked_at=now,
-                locked_by=worker_id,
-                attempts=Job.attempts + 1,
-                started_at=now,
+        candidates: list[uuid.UUID] = []
+        tenant_cache: dict[uuid.UUID, Tenant | None] = {}
+        for job_id, tenant_id in rows:
+            if tenant_id not in tenant_cache:
+                tenant_cache[tenant_id] = await db.get(Tenant, tenant_id)
+            cap = _tenant_lane_cap(tenant_cache[tenant_id], lane)
+            if cap is not None:
+                lane_count = int(await db.scalar(select(func.count()).select_from(Job).where(
+                    Job.tenant_id == tenant_id, Job.status == "running", Job.type.in_(sorted(types)),
+                )) or 0)
+                if lane_count >= cap:
+                    continue
+            candidates.append(job_id)
+        for candidate in candidates:
+            res = await db.execute(
+                update(Job)
+                .where(Job.id == candidate, Job.status == "queued")
+                .values(
+                    status="running",
+                    locked_at=now,
+                    locked_by=worker_id,
+                    attempts=Job.attempts + 1,
+                    started_at=now,
+                )
+                .execution_options(synchronize_session=False)
             )
-            .execution_options(synchronize_session=False)
-        )
-        if res.rowcount == 1:
-            await db.commit()
-            return await db.get(Job, candidate, populate_existing=True)
+            if res.rowcount == 1:
+                await db.commit()
+                return await db.get(Job, candidate, populate_existing=True)
+            await db.rollback()
         await db.rollback()
     return None
 

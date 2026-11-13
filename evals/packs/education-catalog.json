@@ -1,0 +1,38 @@
+{
+  "pack": "education-catalog",
+  "description": "Normalization fixtures pin institution cleanup, program dedupe and evidence preservation.",
+  "cases": [
+    {
+      "id": "normalize-and-dedupe-programs",
+      "workflow": "college-record-normalizer",
+      "input": {
+        "record": {
+          "institution_name": "  Northbridge College ",
+          "location": "Pune",
+          "website": "https://northbridge.example",
+          "programs": ["MBA", "MBA", " BBA ", ""],
+          "evidence": [
+            {"url": "https://northbridge.example/admissions", "observed_at": "2026-11-10"}
+          ],
+          "observed_at": "2026-11-10T00:00:00Z"
+        }
+      },
+      "expect": {
+        "value": {
+          "institution_name": "Northbridge College",
+          "location": "Pune",
+          "website": "https://northbridge.example",
+          "programs": ["BBA", "MBA"],
+          "observed_at": "2026-11-10T00:00:00Z"
+        },
+        "absent": []
+      }
+    },
+    {
+      "id": "reject-record-without-institution-name",
+      "workflow": "college-record-normalizer",
+      "input": {"record": {"location": "Pune", "programs": ["MBA"]}},
+      "expect": {"error": "invalid_college_record"}
+    }
+  ]
+}

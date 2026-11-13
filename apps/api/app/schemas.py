@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, field_validator, model_validator
 
 Category = Literal["brief", "thinking", "room", "playbook", "decisions", "deep_dive"]
 Region = Literal["global", "us", "eu", "uk", "india", "mena", "apac", "africa", "latam"]
@@ -21,6 +21,7 @@ class Body(BaseModel):
 class LoginIn(Body):
     email: EmailStr
     password: str = Field(min_length=1, max_length=512)
+    tenant_slug: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 class SetupIn(Body):
@@ -29,6 +30,168 @@ class SetupIn(Body):
     email: EmailStr
     password: str = Field(min_length=10, max_length=512)
     name: str | None = Field(default=None, min_length=2, max_length=200)
+
+
+class WorkspaceSwitchIn(Body):
+    tenant_id: str
+
+
+class InvitationAcceptIn(Body):
+    token: str = Field(min_length=32, max_length=256)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=512)
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+
+
+class InvitationCreateIn(Body):
+    email: EmailStr
+    role: Literal["admin", "editor", "reviewer", "viewer"] = "editor"
+
+
+class TenantCreateIn(Body):
+    slug: str = Field(min_length=2, max_length=64, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    name: str = Field(min_length=2, max_length=200)
+    domain: str | None = Field(default=None, max_length=253)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
+
+
+class TenantStatusIn(Body):
+    status: Literal["active", "suspended"]
+
+
+class TenantLimitsIn(Body):
+    plan: str = Field(default="custom", min_length=1, max_length=48)
+    max_active_users: int | None = Field(default=None, ge=1, le=10000)
+    max_monthly_workflow_runs: int | None = Field(default=None, ge=1, le=10_000_000)
+    max_concurrent_workflows: int | None = Field(default=None, ge=1, le=10000)
+    max_scheduled_automations: int | None = Field(default=None, ge=1, le=100000)
+    max_monthly_model_tokens: int | None = Field(default=None, ge=1, le=10_000_000_000)
+    max_knowledge_bytes: int | None = Field(default=None, ge=1, le=10**13)
+
+
+class TenantDeletionConfirmIn(Body):
+    confirm_slug: str = Field(min_length=2, max_length=64)
+
+
+class RetentionIn(Body):
+    audit_days: int = Field(default=365, ge=7, le=3650)
+    job_days: int = Field(default=30, ge=1, le=3650)
+    model_run_output_days: int = Field(default=90, ge=1, le=3650)
+    feed_item_days: int = Field(default=60, ge=1, le=3650)
+    webhook_delivery_days: int = Field(default=30, ge=1, le=3650)
+
+
+class SupportAccessIn(Body):
+    reason: str = Field(min_length=10, max_length=500)
+    duration_minutes: int = Field(default=60, ge=5, le=480)
+
+
+class ModelPolicyIn(Body):
+    allowed_models: list[str] = Field(default_factory=list, max_length=100)
+    denied_models: list[str] = Field(default_factory=list, max_length=100)
+    allowed_providers: list[str] = Field(default_factory=list, max_length=20)
+    default_model: str | None = Field(default=None, max_length=200)
+    max_tokens_per_run: int | None = Field(default=None, ge=1, le=200_000)
+
+    @field_validator("allowed_models", "denied_models", "allowed_providers")
+    @classmethod
+    def _clean(cls, values: list[str]) -> list[str]:
+        return sorted({value.strip() for value in values if value.strip()})
+
+
+class OnboardingIn(Body):
+    completed: dict[str, bool] | None = None
+    dismissed: bool | None = None
+
+
+WebhookEvent = Literal["workflow.completed", "workflow.failed", "workflow.approval_requested"]
+
+
+class WebhookSubscriptionIn(Body):
+    name: str = Field(min_length=2, max_length=120)
+    url: HttpUrl
+    events: list[WebhookEvent] = Field(min_length=1, max_length=3)
+
+
+class WorkflowCreateIn(Body):
+    slug: str = Field(min_length=2, max_length=96, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+    name: str = Field(min_length=2, max_length=160)
+    description: str = Field(default="", max_length=2000)
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+    graph: dict[str, Any]
+    allowed_scopes: list[str] = Field(default_factory=lambda: ["workflow.data.read"], max_length=32)
+
+
+class WorkflowRunIn(Body):
+    input: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+class WorkflowValidateIn(Body):
+    graph: dict[str, Any]
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+
+
+class AutomationCreateIn(Body):
+    tenant_workflow_id: str
+    name: str = Field(min_length=2, max_length=160)
+    trigger_type: Literal["interval", "daily", "weekly", "webhook", "poll", "record_change", "workflow_completed"] = "interval"
+    interval_minutes: int = Field(default=60, ge=5, le=10080)
+    run_at_local: str = Field(default="09:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    weekdays: list[int] = Field(default_factory=lambda: [0, 1, 2, 3, 4], min_length=1, max_length=7)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
+    inputs: dict[str, Any] = Field(default_factory=dict)
+    max_runs_per_day: int = Field(default=24, ge=1, le=1000)
+    concurrency_limit: int = Field(default=1, ge=1, le=32)
+    record_type: str | None = Field(default=None, min_length=1, max_length=64)
+    record_actions: list[Literal["created", "updated", "deleted"]] = Field(default_factory=lambda: ["created", "updated"], max_length=3)
+    source_workflow_id: str | None = Field(default=None, max_length=64)
+    allow_self_trigger: bool = False
+    failure_notify: bool = False
+
+    @model_validator(mode="after")
+    def require_trigger_config(self):
+        if self.trigger_type == "record_change" and not self.record_type:
+            raise ValueError("record_change automations require record_type")
+        return self
+
+
+class ApprovalDecisionIn(Body):
+    decision: Literal["approve", "reject"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class AgentInstanceIn(Body):
+    version: str | None = Field(default=None, max_length=32)
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+ApiKeyScope = Literal["api.read", "workflow.run", "workflow.approve"]
+
+
+class ApiKeyCreateIn(Body):
+    name: str = Field(min_length=2, max_length=120)
+    scopes: list[ApiKeyScope] = Field(min_length=1, max_length=3)
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class KnowledgeDocumentIn(Body):
+    title: str = Field(min_length=2, max_length=240)
+    text: str | None = Field(default=None, max_length=200_000)
+    source_url: HttpUrl | None = None
+
+    @model_validator(mode="after")
+    def require_one_source(self):
+        if bool(self.text) == bool(self.source_url):
+            raise ValueError("Provide exactly one of text or source_url")
+        return self
+
+
+class KnowledgeSearchIn(Body):
+    query: str = Field(min_length=2, max_length=1000)
+    top_k: int = Field(default=5, ge=1, le=10)
 
 
 # ---- discovery ----

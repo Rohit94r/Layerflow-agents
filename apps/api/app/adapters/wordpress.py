@@ -7,6 +7,7 @@ import re
 import httpx
 
 from app.adapters.base import AdapterError, PublishContext, PublishResult
+from app.services.egress import UnsafeDestination, validate_outbound_url
 
 
 def _body_html(html: str) -> str:
@@ -30,9 +31,13 @@ class WordPressAdapter:
 
     async def validate(self, ctx: PublishContext) -> list[str]:
         try:
-            self._auth(ctx)
+            url, _, _ = self._auth(ctx)
+            if self._transport is None:
+                await validate_outbound_url(url)
         except AdapterError as exc:
             return [str(exc)]
+        except UnsafeDestination as exc:
+            return [f"Unsafe WordPress URL: {exc}"]
         return []
 
     def _post_body(self, ctx: PublishContext) -> dict:
@@ -48,6 +53,11 @@ class WordPressAdapter:
 
     async def _send(self, ctx: PublishContext, path: str) -> PublishResult:
         url, user, pw = self._auth(ctx)
+        if self._transport is None:
+            try:
+                await validate_outbound_url(url)
+            except UnsafeDestination as exc:
+                raise AdapterError(f"Unsafe WordPress URL: {exc}") from exc
         try:
             async with httpx.AsyncClient(timeout=30, transport=self._transport) as client:
                 resp = await client.post(f"{url}/wp-json/wp/v2/{path}", json=self._post_body(ctx), auth=(user, pw))
@@ -71,6 +81,11 @@ class WordPressAdapter:
 
     async def unpublish(self, remote_id: str, ctx: PublishContext) -> None:
         url, user, pw = self._auth(ctx)
+        if self._transport is None:
+            try:
+                await validate_outbound_url(url)
+            except UnsafeDestination as exc:
+                raise AdapterError(f"Unsafe WordPress URL: {exc}") from exc
         async with httpx.AsyncClient(timeout=30, transport=self._transport) as client:
             resp = await client.post(f"{url}/wp-json/wp/v2/posts/{remote_id}", json={"status": "draft"}, auth=(user, pw))
         if resp.status_code >= 400:

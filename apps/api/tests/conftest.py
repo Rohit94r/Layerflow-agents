@@ -40,7 +40,7 @@ reset_settings_cache()
 from app.core import db as dbmod  # noqa: E402
 from app.core.ratelimit import limiter  # noqa: E402
 from app.core.security import CSRF_COOKIE, hash_password  # noqa: E402
-from app.models import Source, Tenant, User  # noqa: E402
+from app.models import Source, Tenant, TenantMembership, User  # noqa: E402
 from app.providers.mock import MockProvider  # noqa: E402
 from app.providers.registry import set_provider  # noqa: E402
 from app.services.fetcher import Fetcher  # noqa: E402
@@ -180,8 +180,14 @@ async def tenant(db_engine):
         t = Tenant(slug="ten", name=seed["name"], domain=seed["domain"], timezone=seed["timezone"], settings=settings)
         db.add(t)
         await db.flush()
-        db.add(User(tenant_id=t.id, email=ADMIN_EMAIL, name="Owner", role="owner", password_hash=hash_password(ADMIN_PASSWORD)))
-        db.add(User(tenant_id=t.id, email="reviewer@ten.example", name="Reviewer", role="reviewer", password_hash=hash_password(ADMIN_PASSWORD)))
+        owner = User(tenant_id=t.id, email=ADMIN_EMAIL, name="Owner", role="owner", password_hash=hash_password(ADMIN_PASSWORD))
+        reviewer = User(tenant_id=t.id, email="reviewer@ten.example", name="Reviewer", role="reviewer", password_hash=hash_password(ADMIN_PASSWORD))
+        db.add_all([owner, reviewer])
+        await db.flush()
+        db.add_all([
+            TenantMembership(tenant_id=t.id, user_id=owner.id, role="owner", active=True),
+            TenantMembership(tenant_id=t.id, user_id=reviewer.id, role="reviewer", active=True),
+        ])
         db.add(Source(tenant_id=t.id, kind="rss", name="Example Business", url="https://feeds.example.com/rss.xml", weight=1.2, region="global"))
         db.add(Source(tenant_id=t.id, kind="gdelt", name="GDELT", url="https://api.gdeltproject.org/api/v2/doc/doc?query=x&format=json", weight=0.8))
         db.add(Source(tenant_id=t.id, kind="rss", name="Broken feed", url="https://feeds.example.com/broken.xml", weight=0.5))

@@ -9,7 +9,7 @@ import pytest
 
 from app.agents.state import IllegalTransition, assert_transition, can_transition, runnable_stages
 from app.core.db import session_factory, utcnow
-from app.models import Job
+from app.models import Job, Tenant
 from app.queue import jobs as q
 
 
@@ -89,3 +89,30 @@ def test_state_machine_legal_and_illegal():
     assert runnable_stages("in_review", busy=True) == []
     assert runnable_stages("scheduled") == []
     assert "write" in runnable_stages("failed")
+
+
+async def test_queue_claim_prefers_workspace_with_less_running_work(tenant):
+    async with session_factory()() as db:
+        other = Tenant(slug="second-queue-test", name="Second", timezone="UTC", settings={})
+        db.add(other)
+        await db.flush()
+        saturated = await q.enqueue(db, tenant_id=tenant.id, type="discover", payload={})
+        await q.enqueue(db, tenant_id=tenant.id, type="discover", payload={})
+        fair = await q.enqueue(db, tenant_id=other.id, type="discover", payload={})
+        saturated.status = "running"
+        saturated.attempts = 1
+        await db.commit()
+        claimed = await q.claim(db, "fair-worker", q.IO_LANE)
+        assert claimed.id == fair.id
+
+
+async def test_queue_quota_is_enforced_from_tenant_settings(tenant):
+    from app.core.errors import ApiError
+
+    async with session_factory()() as db:
+        row = await db.get(Tenant, tenant.id)
+        row.settings = {**row.settings, "limits": {"active_jobs": 1}}
+        await q.enqueue(db, tenant_id=tenant.id, type="discover", payload={})
+        with pytest.raises(ApiError) as error:
+            await q.enqueue(db, tenant_id=tenant.id, type="research", payload={})
+        assert error.value.code == "queue_quota_exceeded"

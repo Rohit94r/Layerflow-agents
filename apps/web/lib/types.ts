@@ -3,7 +3,7 @@
 export type Category = "brief" | "thinking" | "room" | "playbook" | "decisions" | "deep_dive";
 export type Region = "global" | "us" | "eu" | "uk" | "india" | "mena" | "apac" | "africa" | "latam";
 export type Stage = "research" | "write" | "edit" | "seo" | "qa";
-export type Role = "owner" | "editor" | "reviewer";
+export type Role = "owner" | "admin" | "editor" | "reviewer" | "viewer";
 export type PublishTarget = "export" | "ten_static" | "wordpress" | "webhook";
 export type SourceKind = "rss" | "gdelt" | "edgar" | "ir" | "hn" | "reddit" | "manual";
 export type ArticleState =
@@ -52,6 +52,7 @@ export interface Me {
   tenant: TenantInfo;
   csrf_token: string | null;
   provider: string;
+  platform_role?: "operator" | "user";
 }
 
 export interface Job {
@@ -810,6 +811,7 @@ export interface EvalRun {
 }
 
 export interface UserRow extends User {
+  membership_id?: string;
   active: boolean;
   last_login_at: string | null;
 }

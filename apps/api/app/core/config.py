@@ -91,6 +91,7 @@ class Settings(BaseSettings):
     admin_password: str = ""
     session_days: int = 7
     cookie_secure: bool | None = None
+    trusted_proxy_cidrs: str = ""
     login_attempts_per_15min: int = 5
     rate_limit_mutations_per_min: int = 60
     rate_limit_reads_per_min: int = 600
@@ -99,6 +100,7 @@ class Settings(BaseSettings):
     worker_poll_interval_s: float = 2.0
     worker_visibility_timeout_s: int = 600
     worker_heartbeat_s: int = 20
+    job_timeout_s: int = 1800  # hard per-job ceiling; timeout is retried through the queue
     scheduler_tick_s: int = 60
     io_concurrency: int = 2
 

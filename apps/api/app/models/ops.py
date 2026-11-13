@@ -205,3 +205,40 @@ class WorkerHeartbeat(Base):
     started_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     info: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+
+
+class RateLimitWindow(Base):
+    __tablename__ = "rate_limit_windows"
+    __table_args__ = (Index("rate_limit_windows_expires_idx", "window_started_at"),)
+
+    key: Mapped[str] = mapped_column(String(256), primary_key=True)
+    window_started_at: Mapped[datetime] = mapped_column(UTCDateTime, primary_key=True)
+    hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class UsageRecord(Base):
+    """Append-only billable usage ledger.
+
+    Workflow-run reservations are inserted in the same transaction as the run
+    itself, so a failed request never consumes quota and two concurrent requests
+    cannot both pass the same monthly cap on PostgreSQL (the tenant row is
+    locked while the count is checked).
+    """
+
+    __tablename__ = "usage_ledger"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "idempotency_key"),
+        Index("usage_ledger_tenant_kind_period_idx", "tenant_id", "kind", "period_start"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)  # workflow_run | model_tokens | job | knowledge_bytes
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    unit: Mapped[str] = mapped_column(String(24), nullable=False, default="count")
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="manual")
+    reference_id: Mapped[str | None] = mapped_column(String(128))
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    period_start: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
+    meta: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)

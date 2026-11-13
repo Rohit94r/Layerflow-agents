@@ -3,22 +3,30 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   CalendarDays,
+  Bot,
   ClipboardCheck,
   LayoutDashboard,
   LogOut,
   Moon,
   Newspaper,
   PenLine,
+  Rocket,
   Search,
   Settings,
   Share2,
   Sun,
   TrendingUp,
+  Workflow,
+  ListChecks,
+  Timer,
+  Gauge,
+  Radio,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { post } from "@/lib/api";
+import { get, post } from "@/lib/api";
+import { useQuery } from "@tanstack/react-query";
 import { ago, titleCase } from "@/lib/format";
 import { useHealth } from "@/lib/hooks";
 import type { Me } from "@/lib/types";
@@ -27,6 +35,13 @@ import { Kbd, StatusDot, cn } from "./ui";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/onboarding", label: "Onboarding", icon: Rocket },
+  { href: "/agents", label: "Agents", icon: Bot },
+  { href: "/workflows", label: "Workflows", icon: Workflow },
+  { href: "/automations", label: "Automations", icon: Timer },
+  { href: "/webhooks", label: "Webhooks", icon: Radio },
+  { href: "/runs", label: "Runs & approvals", icon: ListChecks },
+  { href: "/usage", label: "Usage & limits", icon: Gauge },
   { href: "/news", label: "News Feed", icon: Newspaper },
   { href: "/studio", label: "Content Studio", icon: PenLine },
   { href: "/review", label: "Review Queue", icon: ClipboardCheck },
@@ -133,6 +148,9 @@ function UserMenu({ me }: { me: Me }) {
 }
 
 export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
+  const qc = useQueryClient();
+  const workspaces = useQuery({ queryKey: ["workspaces"], queryFn: () => get<{ items: { id: string; name: string; active: boolean }[] }>("/auth/workspaces") });
+  const [switching, setSwitching] = useState(false);
   const pathname = usePathname();
   const [dark, toggleTheme] = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -147,15 +165,30 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  const navItems = me.platform_role === "operator" ? [...NAV, { href: "/platform", label: "Platform operations", icon: Gauge }] : NAV;
+  const switchWorkspace = async (tenantId: string) => {
+    if (!tenantId || switching) return;
+    setSwitching(true);
+    try {
+      await post("/auth/workspaces/switch", { tenant_id: tenantId });
+      qc.clear();
+      window.location.reload();
+    } finally {
+      setSwitching(false);
+    }
+  };
   return (
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-[220px] shrink-0 flex-col border-r border-line bg-surface md:flex">
         <div className="border-b border-line px-4 py-4">
           <p className="font-display text-[17px] leading-tight font-semibold text-ink">{me.tenant.name}</p>
           <p className="mt-0.5 text-[11px] tracking-wider text-muted uppercase">Powered by LayerFlow</p>
+          {(workspaces.data?.items.length ?? 0) > 1 ? <select aria-label="Switch workspace" value={me.tenant.id} disabled={switching} onChange={(e) => void switchWorkspace(e.target.value)} className="mt-3 w-full rounded border border-line bg-surface px-2 py-1.5 text-xs text-ink">
+            {workspaces.data?.items.map((workspace) => <option key={workspace.id} value={workspace.id}>{workspace.name}</option>)}
+          </select> : null}
         </div>
         <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3" aria-label="Main">
-          {NAV.map(({ href, label, icon: Icon }) => (
+          {navItems.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}

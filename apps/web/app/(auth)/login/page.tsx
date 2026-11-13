@@ -23,6 +23,8 @@ function SignInForm() {
   const afterSignIn = useAfterSignIn();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [workspaceSlug, setWorkspaceSlug] = useState("");
+  const [workspaces, setWorkspaces] = useState<{ slug: string; name: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -31,10 +33,16 @@ function SignInForm() {
     setPending(true);
     setError(null);
     try {
-      const me = await post<Omit<Me, "provider">>("/auth/login", { email, password });
+      const me = await post<Omit<Me, "provider">>("/auth/login", { email, password, ...(workspaceSlug ? { tenant_slug: workspaceSlug } : {}) });
       await afterSignIn();
       void me;
     } catch (err) {
+      if (err instanceof ApiError && err.code === "workspace_required") {
+        const detail = err.details as { workspaces?: { slug: string; name: string }[] } | undefined;
+        const choices = detail?.workspaces ?? [];
+        setWorkspaces(choices);
+        if (choices.length) setWorkspaceSlug(choices[0].slug);
+      }
       setError(err instanceof ApiError && err.code === "rate_limited" ? "Too many attempts. Wait a few minutes and try again." : errorMessage(err));
     } finally {
       setPending(false);
@@ -49,6 +57,11 @@ function SignInForm() {
       <Field label="Password">
         <Input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="h-10" />
       </Field>
+      {workspaces.length ? <Field label="Workspace">
+        <select required value={workspaceSlug} onChange={(e) => setWorkspaceSlug(e.target.value)} className="h-10 w-full rounded-md border border-line bg-surface px-3 text-sm text-ink">
+          {workspaces.map((workspace) => <option key={workspace.slug} value={workspace.slug}>{workspace.name}</option>)}
+        </select>
+      </Field> : null}
       {error ? (
         <p id="login-error" role="alert" className="rounded-md bg-bad-soft px-3 py-2 text-[13px] text-bad">
           {error}

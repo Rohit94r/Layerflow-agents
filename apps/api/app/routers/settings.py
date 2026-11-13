@@ -25,24 +25,30 @@ from app.agents.publisher import adapter_for
 from app.core.audit import audit
 from app.core.config import get_settings
 from app.core.deps import ROLE_ADMIN, ROLE_CONTENT, Principal, current_principal, get_db, require
-from app.core.errors import ApiError, bad_request
+from app.core.errors import ApiError, bad_request, conflict
 from app.core.security import hash_password, sign
-from app.models import EvalRun, Tenant, User
+from app.models import EvalRun, Tenant, TenantMembership, User
 from app.providers.registry import get_provider
 from app.queue.jobs import enqueue
 from app.routers.common import owned
-from app.schemas import EvalRunIn, IntegrationsIn, IntegrationTestIn, MaintenanceIn, ModelsIn, ModelTestIn, PersonaPut, PromptActivate, PromptPut, TenantPatch
+from app.schemas import EvalRunIn, IntegrationsIn, IntegrationTestIn, MaintenanceIn, ModelsIn, ModelPolicyIn, ModelTestIn, PersonaPut, PromptActivate, PromptPut, TenantPatch
 from app.serializers import eval_run_out, job_out, tenant_out, user_out
 from app.services import banned as banned_mod
 from app.services import prompts as prompt_store
 from app.services.integrations import (
+    SECRET_KEYS,
     get_secret,
     integration_config,
     linkedin_state,
+    mark_secret_tested,
+    revoke_secret,
+    rotate_secret,
     secret_flags,
+    secret_metadata,
     set_linkedin_state,
     set_secret,
 )
+from app.services import model_policy as policy_store
 from app.services.tenant_settings import AGENT_KEYS, deep_merge, effective, validate_scoring
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -174,6 +180,32 @@ async def put_persona(body: PersonaPut, principal: Principal = Depends(require(R
     return await get_persona(principal, db)
 
 
+# ---------------- model policy ----------------
+@router.get("/model-policy")
+async def get_model_policy(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    tenant = await db.get(Tenant, principal.tenant_id)
+    provider = get_provider()
+    s = get_settings()
+    policy = policy_store.get_policy(tenant.settings or {})
+    return {
+        "policy": policy,
+        "defaults": {"models": [s.model_writer, s.model_fast], "provider": provider.name},
+        "active_models": effective(tenant.settings)["models"]["agents"],
+    }
+
+
+@router.put("/model-policy")
+async def set_model_policy(body: ModelPolicyIn, principal: Principal = Depends(require(ROLE_ADMIN)),
+                           db: AsyncSession = Depends(get_db)):
+    tenant = await db.get(Tenant, principal.tenant_id)
+    policy = policy_store.validate_policy(body.model_dump())
+    tenant.settings = {**(tenant.settings or {}), "model_policy": policy}
+    audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id,
+          action="settings.model_policy", entity="tenant", entity_id=tenant.id, detail=policy)
+    await db.commit()
+    return await get_model_policy(principal, db)
+
+
 # ---------------- models ----------------
 @router.get("/models")
 async def get_models(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
@@ -199,6 +231,10 @@ async def set_models(body: ModelsIn, principal: Principal = Depends(require(ROLE
     unknown = [k for k in body.agents if k not in AGENT_KEYS]
     if unknown:
         raise bad_request("unknown_agent", f"Unknown agent(s): {', '.join(unknown)}")
+    policy = policy_store.get_policy(tenant.settings or {})
+    for key, cfg in body.agents.items():
+        if cfg.model:
+            policy_store.enforce(policy, model=cfg.model)
     patch = {"models": {"agents": {k: v.model_dump(exclude_none=True) for k, v in body.agents.items()}}}
     tenant.settings = deep_merge(tenant.settings or {}, patch)
     audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="settings.models", entity="tenant", entity_id=tenant.id, detail=patch)
@@ -233,6 +269,7 @@ async def test_model(body: ModelTestIn | None = None, principal: Principal = Dep
 async def _integrations_view(db: AsyncSession, tenant: Tenant) -> dict[str, Any]:
     cfg = integration_config(tenant)
     flags = await secret_flags(db, tenant.id)
+    meta = await secret_metadata(db, tenant.id)
     li_state = await linkedin_state(db, tenant.id)
     ten = cfg["ten_static"]
     return {
@@ -266,6 +303,7 @@ async def _integrations_view(db: AsyncSession, tenant: Tenant) -> dict[str, Any]
             "expires_at": li_state.get("expires_at"),
             "last_refresh_error": li_state.get("last_refresh_error"),
         },
+        "secrets": meta,
     }
 
 
@@ -320,6 +358,60 @@ async def put_integrations(body: IntegrationsIn, principal: Principal = Depends(
           detail={"sections": [s for s in allowed if getattr(body, s)], "secrets_changed": sorted(secret_updates)})
     await db.commit()
     return await _integrations_view(db, tenant)
+
+
+class IntegrationSecretRotateIn(BaseModel):
+    key: str = Field(min_length=3, max_length=128)
+    value: str = Field(min_length=1, max_length=4000)
+
+
+@router.get("/integrations/secrets")
+async def list_integration_secrets(principal: Principal = Depends(require(ROLE_ADMIN)), db: AsyncSession = Depends(get_db)):
+    return {"items": await secret_metadata(db, principal.tenant_id)}
+
+
+@router.post("/integrations/secrets/rotate")
+async def rotate_integration_secret(
+    body: IntegrationSecretRotateIn,
+    principal: Principal = Depends(require(ROLE_ADMIN)),
+    db: AsyncSession = Depends(get_db),
+):
+    if body.key not in SECRET_KEYS:
+        raise bad_request("unknown_secret", f"Unknown secret key: {body.key}")
+    row = await rotate_secret(db, principal.tenant_id, body.key, body.value)
+    audit(
+        db,
+        tenant_id=principal.tenant_id,
+        actor_type="user",
+        actor_id=principal.user.id,
+        action="settings.secret.rotate",
+        entity="integration_secret",
+        entity_id=row.id,
+        detail={"key": body.key, "key_id": row.key_id},
+    )
+    await db.commit()
+    return {"item": (await secret_metadata(db, principal.tenant_id))[body.key]}
+
+
+@router.post("/integrations/secrets/{key}/revoke")
+async def revoke_integration_secret(key: str, principal: Principal = Depends(require(ROLE_ADMIN)), db: AsyncSession = Depends(get_db)):
+    if key not in SECRET_KEYS:
+        raise bad_request("unknown_secret", f"Unknown secret key: {key}")
+    changed = await revoke_secret(db, principal.tenant_id, key)
+    if not changed:
+        raise ApiError(404, "secret_not_found", "Secret is not configured")
+    audit(
+        db,
+        tenant_id=principal.tenant_id,
+        actor_type="user",
+        actor_id=principal.user.id,
+        action="settings.secret.revoke",
+        entity="integration_secret",
+        entity_id=None,
+        detail={"key": key},
+    )
+    await db.commit()
+    return {"item": (await secret_metadata(db, principal.tenant_id))[key]}
 
 
 @router.post("/integrations/test")
@@ -471,50 +563,62 @@ async def run_evals(body: EvalRunIn, principal: Principal = Depends(require(ROLE
 class UserIn(BaseModel):
     email: EmailStr
     name: str | None = Field(default=None, max_length=120)
-    role: str = Field(pattern="^(owner|editor|reviewer)$")
-    password: str = Field(min_length=10, max_length=256)
+    role: str = Field(pattern="^(admin|editor|reviewer|viewer)$")
 
 
 class UserPatch(BaseModel):
-    role: str | None = Field(default=None, pattern="^(owner|editor|reviewer)$")
+    role: str | None = Field(default=None, pattern="^(owner|admin|editor|reviewer|viewer)$")
     active: bool | None = None
-    password: str | None = Field(default=None, min_length=10, max_length=256)
 
 
 @router.get("/users")
 async def users(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(User).where(User.tenant_id == principal.tenant_id).order_by(User.created_at))).scalars().all()
-    return {"items": [{**user_out(u), "active": u.active, "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None} for u in rows]}
+    rows = (await db.execute(
+        select(TenantMembership, User).join(User, User.id == TenantMembership.user_id)
+        .where(TenantMembership.tenant_id == principal.tenant_id).order_by(User.created_at)
+    )).all()
+    return {"items": [{**user_out(u, m.role), "membership_id": str(m.id), "active": m.active, "last_login_at": u.last_login_at.isoformat() if u.last_login_at else None} for m, u in rows]}
 
 
 @router.post("/users", status_code=201)
 async def create_user(body: UserIn, principal: Principal = Depends(require(ROLE_ADMIN)), db: AsyncSession = Depends(get_db)):
-    exists = (await db.execute(select(User.id).where(User.tenant_id == principal.tenant_id, func.lower(User.email) == body.email.lower()))).scalar_one_or_none()
-    if exists:
-        raise ApiError(409, "duplicate_user", "A user with this email already exists")
-    user = User(tenant_id=principal.tenant_id, email=body.email.lower(), name=body.name, role=body.role, password_hash=hash_password(body.password))
-    db.add(user)
-    await db.flush()
-    audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="user.create", entity="user", entity_id=user.id, detail={"role": body.role})
-    await db.commit()
-    return user_out(user)
+    raise ApiError(410, "invitation_required", "Use POST /settings/invitations to invite a member")
 
 
 @router.patch("/users/{user_id}")
 async def update_user(user_id: str, body: UserPatch, principal: Principal = Depends(require(ROLE_ADMIN)), db: AsyncSession = Depends(get_db)):
-    user = await owned(db, User, user_id, principal.tenant_id, "user")
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError as exc:
+        raise ApiError(404, "not_found", "User not found") from exc
+    row = (await db.execute(
+        select(TenantMembership, User).join(User, User.id == TenantMembership.user_id)
+        .where(User.id == uid, TenantMembership.tenant_id == principal.tenant_id)
+    )).first()
+    if row is None:
+        raise ApiError(404, "not_found", "User not found")
+    membership, user = row
     if user.id == principal.user.id and (body.active is False or (body.role and body.role != "owner")):
         raise bad_request("self_lockout", "You cannot demote or deactivate yourself")
+    will_remove_owner = membership.role == "owner" and (
+        body.active is False or (body.role is not None and body.role != "owner")
+    )
+    if will_remove_owner:
+        active_owners = int((await db.execute(select(func.count()).select_from(TenantMembership).where(
+            TenantMembership.tenant_id == principal.tenant_id,
+            TenantMembership.role == "owner",
+            TenantMembership.active.is_(True),
+        ))).scalar_one())
+        if active_owners <= 1:
+            raise conflict("last_owner", "A workspace must retain at least one active owner")
     if body.role:
-        user.role = body.role
+        membership.role = body.role
     if body.active is not None:
-        user.active = body.active
-    if body.password:
-        user.password_hash = hash_password(body.password)
+        membership.active = body.active
     audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="user.update", entity="user", entity_id=user.id,
-          detail={k: v for k, v in body.model_dump(exclude_unset=True).items() if k != "password"})
+          detail=body.model_dump(exclude_unset=True))
     await db.commit()
-    return user_out(user)
+    return user_out(user, membership.role)
 
 
 # ---------------- danger zone ----------------

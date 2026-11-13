@@ -1,0 +1,38 @@
+{
+  "pack": "editorial-operations",
+  "description": "Projection fixtures prove editorial intake keeps only allow-listed fields and preserves evidence.",
+  "cases": [
+    {
+      "id": "projection-drops-unlisted-fields",
+      "workflow": "editorial-intake-normalizer",
+      "input": {
+        "story": {
+          "title": "Executive turnover accelerates across retail banks",
+          "source_url": "https://example.com/banking/turnover",
+          "publisher": "Example Wire",
+          "published_at": "2026-11-09T08:00:00Z",
+          "evidence": [
+            {"url": "https://example.com/banking/turnover", "observed_at": "2026-11-09T08:05:00Z"}
+          ],
+          "private_field": "must-not-leak",
+          "analyst_note": "internal-only"
+        }
+      },
+      "expect": {
+        "value": {
+          "title": "Executive turnover accelerates across retail banks",
+          "source_url": "https://example.com/banking/turnover",
+          "publisher": "Example Wire",
+          "published_at": "2026-11-09T08:00:00Z"
+        },
+        "absent": ["private_field", "analyst_note"]
+      }
+    },
+    {
+      "id": "projection-tolerates-missing-optional-fields",
+      "workflow": "editorial-intake-normalizer",
+      "input": {"story": {"title": "Only a title is present"}},
+      "expect": {"value": {"title": "Only a title is present"}, "absent": ["source_url", "publisher"]}
+    }
+  ]
+}

@@ -21,6 +21,11 @@ class ApiError(Exception):
         self.message = message
         self.details = details
 
+    @property
+    def retryable(self) -> bool:
+        """Policy/validation failures are deterministic; only throttling and outages retry."""
+        return self.status == 429 or self.status >= 500
+
 
 def not_found(entity: str = "resource") -> ApiError:
     return ApiError(404, "not_found", f"{entity.capitalize()} not found")

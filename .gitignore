@@ -37,6 +37,12 @@ cache/
 *.dump
 *.backup
 
+# Vercel build step stages repo-level content inside the API service root
+apps/api/prompts/
+apps/api/config/
+apps/api/templates/
+apps/api/evals/
+
 # OS / editor
 .DS_Store
 Thumbs.db

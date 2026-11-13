@@ -15,7 +15,7 @@ from app.core.config import get_settings
 from app.core.db import dispose_engine, get_engine
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, request_id_var
-from app.routers import articles, auth, dashboard, feed, jobs, publications, seo, settings, social
+from app.routers import api_keys, articles, auth, dashboard, data_lifecycle, feed, jobs, knowledge, mcp, operations, publications, seo, settings, social, tenancy, webhooks, workflows
 
 log = logging.getLogger("app.http")
 
@@ -60,7 +60,7 @@ def create_app() -> FastAPI:
         return response
 
     prefix = "/api/v1"
-    for r in (auth.router, dashboard.router, feed.router, articles.router, seo.router, publications.router, social.router, settings.router, jobs.router):
+    for r in (auth.router, dashboard.router, feed.router, articles.router, seo.router, publications.router, social.router, settings.router, jobs.router, tenancy.router, workflows.router, api_keys.router, knowledge.router, operations.router, data_lifecycle.router, webhooks.router, mcp.router):
         app.include_router(r, prefix=prefix)
 
     # Local staging site for the ten_static adapter (no SFTP host configured): /site/<tenant>/<route>/<slug>/
