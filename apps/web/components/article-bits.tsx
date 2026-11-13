@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, ExternalLink, ShieldAlert, XCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiUrl, get } from "@/lib/api";
+import { isDemoMode } from "@/lib/demo/mode";
 import { wordDiff, diffStats } from "@/lib/diff";
 import { ago, hostOf, titleCase } from "@/lib/format";
 import { articleText } from "@/lib/markdown";
@@ -48,7 +49,8 @@ export function useArticleEvents(articleId: string) {
       void tick();
       pollTimer = setInterval(tick, 3000);
     };
-    if (typeof EventSource !== "undefined") {
+    // Demo mode has no server to stream from: poll the in-memory mock instead.
+    if (typeof EventSource !== "undefined" && !isDemoMode()) {
       es = new EventSource(apiUrl(`/articles/${articleId}/events`, { after: 0 }), { withCredentials: true });
       es.onopen = () => !closed && setMode("sse");
       es.addEventListener("log", (m) => add(JSON.parse((m as MessageEvent).data) as JobEvent));

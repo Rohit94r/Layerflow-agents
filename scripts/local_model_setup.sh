@@ -159,7 +159,7 @@ write_env() {
     cp "$ENV_FILE" "$ENV_FILE.bak.$(date +%Y%m%d%H%M%S)"
     say "Backup written next to it"
   else
-    warn "No .env found — creating a minimal one. Copy the rest from SETUP.md §3."
+    warn "No .env found — creating a minimal one. Copy the rest from docs/setup/local-dev.md §2.3."
     printf 'APP_ENV=development\n' > "$ENV_FILE"
   fi
   set_env_key "$ENV_FILE" MODEL_PROVIDER "ollama"

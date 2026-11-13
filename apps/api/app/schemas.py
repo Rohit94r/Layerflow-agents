@@ -23,6 +23,17 @@ class LoginIn(Body):
     password: str = Field(min_length=1, max_length=512)
 
 
+class RegisterIn(Body):
+    """Self-service sign-up (only when ALLOW_SIGNUP=true)."""
+
+    company: str = Field(min_length=2, max_length=120)
+    name: str = Field(min_length=2, max_length=200)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=512)
+    industry: str | None = Field(default=None, max_length=32)
+    website: str | None = Field(default=None, max_length=300)
+
+
 class SetupIn(Body):
     """First-run owner account. Only accepted while the instance has no users."""
 

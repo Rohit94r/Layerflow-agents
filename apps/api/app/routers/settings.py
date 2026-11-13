@@ -495,6 +495,10 @@ async def create_user(body: UserIn, principal: Principal = Depends(require(ROLE_
     user = User(tenant_id=principal.tenant_id, email=body.email.lower(), name=body.name, role=body.role, password_hash=hash_password(body.password))
     db.add(user)
     await db.flush()
+    from app.core.permissions import LEGACY_ROLE
+    from app.models import Membership
+
+    db.add(Membership(user_id=user.id, tenant_id=principal.tenant_id, role=LEGACY_ROLE.get(body.role, "viewer"), status="active"))
     audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="user.create", entity="user", entity_id=user.id, detail={"role": body.role})
     await db.commit()
     return user_out(user)
@@ -506,7 +510,13 @@ async def update_user(user_id: str, body: UserPatch, principal: Principal = Depe
     if user.id == principal.user.id and (body.active is False or (body.role and body.role != "owner")):
         raise bad_request("self_lockout", "You cannot demote or deactivate yourself")
     if body.role:
+        from app.core.permissions import LEGACY_ROLE
+        from app.models import Membership
+
         user.role = body.role
+        m = (await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.tenant_id == principal.tenant_id))).scalar_one_or_none()
+        if m is not None:
+            m.role = LEGACY_ROLE.get(body.role, m.role)
     if body.active is not None:
         user.active = body.active
     if body.password:

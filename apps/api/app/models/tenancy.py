@@ -19,6 +19,14 @@ class Tenant(Base):
     domain: Mapped[str | None] = mapped_column(Text)
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Kolkata")
     settings: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+    # Platform (multi-client) profile: which dashboard modules the workspace uses and how it is branded.
+    industry: Mapped[str] = mapped_column(String(32), nullable=False, default="other")
+    brand_color: Mapped[str] = mapped_column(String(16), nullable=False, default="#2563eb")
+    modules: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    blueprint: Mapped[str | None] = mapped_column(String(64))
+    plan: Mapped[str] = mapped_column(String(16), nullable=False, default="free")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")  # active | suspended
+    website: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
@@ -33,6 +41,8 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     role: Mapped[str] = mapped_column(String(32), nullable=False, default="editor")  # owner | editor | reviewer
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    # Operator (agency) staff: may open every workspace via the X-Workspace header.
+    is_platform_admin: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_login_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 

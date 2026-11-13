@@ -9,6 +9,7 @@
   run              --type discover|crawl_inventory|crawl_competitors|eval [--suite …]  run one job inline
   drain            process queued jobs until the queue is empty (no long-running worker)
   migrate          alembic upgrade head
+  seed-demo-platform  idempotent: demo client workspaces (marketpulse, collegecompass, hackfinder) with sample data
 """
 
 from __future__ import annotations
@@ -54,6 +55,11 @@ async def ensure_tenant(slug: str | None = None) -> Tenant:
         else:
             # Fill keys added to the seed later without overwriting anything edited in Settings.
             tenant.settings = deep_merge(seed.get("settings", {}), tenant.settings or {})
+        if not tenant.modules:
+            # The seeded tenant is the original newsroom: keep its dashboard as it was, plus pipelines.
+            tenant.modules = ["newsroom", "pipelines"]
+            tenant.industry = "executive_media"
+            tenant.brand_color = "#8a3b12"
         await db.commit()
         await db.refresh(tenant)
         return tenant
@@ -175,8 +181,10 @@ async def seed_eval_cases(tenant: Tenant) -> int:
 
 
 # Content tables in delete order (children before parents). Configuration tables — tenants, users,
-# sources, eval_cases — are deliberately left untouched.
+# sources, eval_cases, platform agents/pipelines/datasets/connections/api keys — are deliberately left untouched.
 CONTENT_TABLES = (
+    "content_items",
+    "pipeline_runs",
     "article_versions",
     "articles",
     "social_posts",
@@ -225,14 +233,19 @@ async def create_user(tenant: Tenant, email: str, password: str, *, name: str | 
         raise SystemExit("Password must be at least 10 characters")
     async with session_factory()() as db:
         user = (await db.execute(select(User).where(User.tenant_id == tenant.id, func.lower(User.email) == email.lower()))).scalar_one_or_none()
+        # The first owner on an instance operates the platform (may open every client workspace).
+        no_admin = (await db.execute(select(User.id).where(User.is_platform_admin.is_(True)).limit(1))).scalar_one_or_none() is None
         if user is None:
-            db.add(User(tenant_id=tenant.id, email=email.lower(), name=name, role=role, password_hash=hash_password(password)))
+            db.add(User(tenant_id=tenant.id, email=email.lower(), name=name, role=role, password_hash=hash_password(password),
+                        is_platform_admin=no_admin and role == "owner"))
             await db.commit()
             return "created"
         if update:
             user.password_hash = hash_password(password)
             user.role = role
             user.active = True
+            if no_admin and role == "owner":
+                user.is_platform_admin = True
             if name:
                 user.name = name
             await db.commit()
@@ -310,17 +323,14 @@ def main(argv: list[str] | None = None) -> None:
     p = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("bootstrap")
-<<<<<<< Updated upstream
-    sub.add_parser("seed-sources")
-    rc = sub.add_parser("reset-content")
-    rc.add_argument("--yes", action="store_true", help="required: confirm the destructive reset")
-=======
     ss = sub.add_parser("seed-sources")
     ss.add_argument("--sync", action="store_true", help="refresh catalog metadata and retire feeds no longer in feeds.yaml")
+    rc = sub.add_parser("reset-content")
+    rc.add_argument("--yes", action="store_true", help="required: confirm the destructive reset")
     bi = sub.add_parser("backfill-images")
     bi.add_argument("--limit", type=int, default=200)
     bi.add_argument("--refresh", action="store_true", help="also refresh stories that already have an image")
->>>>>>> Stashed changes
+    sub.add_parser("seed-demo-platform")
     sub.add_parser("drain")
     sub.add_parser("migrate")
     ca = sub.add_parser("create-admin")
@@ -338,19 +348,20 @@ def main(argv: list[str] | None = None) -> None:
             if args.cmd == "bootstrap":
                 await bootstrap()
             elif args.cmd == "seed-sources":
-<<<<<<< Updated upstream
-                print(f"sources added: {await seed_sources(await ensure_tenant())}")
+                print(f"sources added: {await seed_sources(await ensure_tenant(), sync=args.sync)}")
             elif args.cmd == "reset-content":
                 if not args.yes:
                     raise SystemExit("refusing to delete content without --yes (stop the API and worker first)")
                 deleted = await reset_content()
                 print(json.dumps({k: v for k, v in deleted.items() if v}, indent=2))
                 print("content cleared; tenant, users, sources and eval cases kept")
-=======
-                print(f"sources added: {await seed_sources(await ensure_tenant(), sync=args.sync)}")
             elif args.cmd == "backfill-images":
                 await backfill_images(args.limit, refresh=args.refresh)
->>>>>>> Stashed changes
+            elif args.cmd == "seed-demo-platform":
+                from app.platform.seed import seed_demo_platform
+
+                await ensure_tenant()
+                _print(await seed_demo_platform())
             elif args.cmd == "create-admin":
                 tenant = await ensure_tenant()
                 print(f"{args.email}: {await create_user(tenant, args.email, args.password, name=args.name, role=args.role)}")

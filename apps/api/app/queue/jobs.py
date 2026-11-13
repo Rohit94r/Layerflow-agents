@@ -13,12 +13,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import session_factory, utcnow
 from app.models import Job, JobEvent
 
-MODEL_LANE = frozenset({"research", "write", "edit", "seo", "qa", "social", "eval"})
-IO_LANE = frozenset({"discover", "publish", "distribute", "crawl_inventory", "crawl_competitors", "maintenance"})
+# pipeline_run executes a platform pipeline (model-bound); content_publish delivers platform content to
+# website connections (network-bound, so it never waits behind a long generation).
+MODEL_LANE = frozenset({"research", "write", "edit", "seo", "qa", "social", "eval", "pipeline_run"})
+IO_LANE = frozenset(
+    {"discover", "publish", "distribute", "crawl_inventory", "crawl_competitors", "maintenance", "content_publish"}
+)
 JOB_TYPES = MODEL_LANE | IO_LANE
 
 DEFAULT_PRIORITY = {
     "publish": 10,
+    "content_publish": 15,
     "distribute": 20,
     "research": 50,
     "write": 50,
@@ -26,6 +31,7 @@ DEFAULT_PRIORITY = {
     "seo": 50,
     "qa": 50,
     "social": 60,
+    "pipeline_run": 70,
     "discover": 100,
     "crawl_inventory": 150,
     "crawl_competitors": 160,

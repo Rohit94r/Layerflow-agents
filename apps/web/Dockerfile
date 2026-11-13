@@ -1,18 +1,23 @@
-# LayerFlow dashboard — Next.js standalone build
+# LayerFlow dashboard — Next.js standalone build (pnpm, reproducible from pnpm-lock.yaml)
 FROM node:22-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+RUN corepack enable && corepack prepare pnpm@10 --activate
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
 
 FROM node:22-alpine AS build
 WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@10 --activate
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # Rewrites are resolved at build time; point them at the api service on the compose network.
 ARG API_INTERNAL_URL=http://api:8000
 ENV API_INTERNAL_URL=${API_INTERNAL_URL}
-RUN npm run build
+# "true" builds a backend-free demo (sample data only). The VPS build keeps it off.
+ARG NEXT_PUBLIC_DEMO_MODE=false
+ENV NEXT_PUBLIC_DEMO_MODE=${NEXT_PUBLIC_DEMO_MODE}
+RUN pnpm run build
 
 FROM node:22-alpine AS run
 WORKDIR /app

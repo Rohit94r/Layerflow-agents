@@ -11,10 +11,11 @@ from app.core.config import get_settings
 from app.core.db import utcnow
 from app.core.deps import Principal, client_ip, current_principal, get_db
 from app.core.errors import ApiError
+from app.core.permissions import permissions_for
 from app.core.ratelimit import limiter
 from app.core.security import CSRF_COOKIE, SESSION_COOKIE, hash_password, hash_token, new_token, verify_password
-from app.models import Session, Tenant, User
-from app.schemas import LoginIn, SetupIn
+from app.models import Membership, Session, Tenant, User
+from app.schemas import LoginIn, RegisterIn, SetupIn
 from app.serializers import tenant_out, user_out
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -79,9 +80,11 @@ async def setup(body: SetupIn, request: Request, response: Response, db: AsyncSe
         name=body.name or "Owner",
         password_hash=hash_password(body.password),
         role="owner",
+        is_platform_admin=True,  # the first account on an instance operates the platform
     )
     db.add(user)
     await db.flush()
+    db.add(Membership(user_id=user.id, tenant_id=tenant.id, role="owner", status="active"))
     user.tenant = tenant
     token, csrf = _open_session(db, user, request)
     audit(db, tenant_id=tenant.id, actor_type="user", actor_id=user.id, action="auth.setup", entity="user", entity_id=user.id, detail={"ip": ip})
@@ -104,6 +107,9 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
     if user is None or not verify_password(user.password_hash, body.password):
         raise ApiError(401, "invalid_credentials", "Email or password is incorrect")
     token, csrf = _open_session(db, user, request)
+    # An invited member becomes active on first sign-in.
+    for m in (await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.status == "invited"))).scalars():
+        m.status = "active"
     audit(db, tenant_id=user.tenant_id, actor_type="user", actor_id=user.id, action="auth.login", entity="user", entity_id=user.id, detail={"ip": ip})
     await db.commit()
     limiter.reset(f"login:{ip}")
@@ -123,11 +129,83 @@ async def logout(request: Request, response: Response, principal: Principal = De
     return {"ok": True}
 
 
-@router.get("/me")
-async def me(request: Request, principal: Principal = Depends(current_principal)):
+async def me_payload(db: AsyncSession, principal: Principal, csrf: str | None) -> dict:
+    """/auth/me: the user, the active workspace with the user's role + permissions there, and every workspace the
+    user can open (memberships; platform admins also see all others, flagged `member: false`)."""
+    from app.core.permissions import public_permissions
+    from app.platform.serializers import workspace_lite_out
+
+    rows = (await db.execute(
+        select(Membership, Tenant).join(Tenant, Tenant.id == Membership.tenant_id)
+        .where(Membership.user_id == principal.user.id, Membership.status == "active").order_by(Tenant.created_at)
+    )).all()
+    roles = {t.id: (m.role, t) for m, t in rows}
+    home = principal.home_tenant or principal.user.tenant
+    if home.id not in roles:  # pre-membership users keep their own workspace
+        from app.core.permissions import LEGACY_ROLE
+
+        roles[home.id] = (LEGACY_ROLE.get(principal.user.role, "viewer"), home)
+    items = [{**workspace_lite_out(t), "role": role, "member": True} for role, t in roles.values()]
+    if principal.is_platform_admin:
+        others = (await db.execute(select(Tenant).where(Tenant.id.not_in(list(roles))).order_by(Tenant.created_at))).scalars()
+        items += [{**workspace_lite_out(t), "role": None, "member": False} for t in others]
     return {
         "user": user_out(principal.user),
         "tenant": tenant_out(principal.tenant),
-        "csrf_token": request.cookies.get(CSRF_COOKIE),
+        "workspaces": items,
+        "role": principal.role,
+        "permissions": public_permissions(principal.permissions),
+        "support_access": principal.support_access,
+        "signup_enabled": get_settings().allow_signup,
+        "csrf_token": csrf,
         "provider": get_settings().model_provider,
     }
+
+
+@router.post("/register")
+async def register(body: RegisterIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """Self-service sign-up (ALLOW_SIGNUP=true): a user, their company workspace on the free plan and an owner
+    membership, then a session."""
+    import re
+
+    from app.services.slug import slugify
+
+    s = get_settings()
+    if not s.allow_signup:
+        raise ApiError(403, "signup_disabled", "Sign-up is not enabled on this server. Ask the operator for an invite.")
+    ip = client_ip(request)
+    allowed, retry = limiter.hit(f"register:{ip}", 5, 3600)
+    if not allowed:
+        raise ApiError(429, "rate_limited", "Too many sign-ups from this address. Try again later.", {"retry_after_s": round(retry)})
+    if (await db.execute(select(User.id).where(func.lower(User.email) == body.email.lower()).limit(1))).scalar_one_or_none():
+        raise ApiError(409, "email_taken", "An account with this email already exists. Sign in instead.")
+    base = re.sub(r"-+", "-", slugify(body.company, max_words=4)).strip("-")[:36] or "workspace"
+    slug, n = base, 2
+    while (await db.execute(select(Tenant.id).where(Tenant.slug == slug))).scalar_one_or_none() is not None:
+        slug, n = f"{base}-{n}", n + 1
+    website = (body.website or "").strip() or None
+    domain = website.removeprefix("https://").removeprefix("http://").split("/")[0] if website else None
+    tenant = Tenant(slug=slug, name=body.company, domain=domain, website=website, timezone="Asia/Kolkata",
+                    industry=body.industry or "other", modules=["pipelines", "datasets", "assistant"], plan="free",
+                    settings={"brand": {"name": body.company, "short_name": body.company[:24], **({"site_url": website} if website else {})}})
+    db.add(tenant)
+    await db.flush()
+    user = User(tenant_id=tenant.id, email=str(body.email).lower(), name=body.name, role="owner",
+                password_hash=hash_password(body.password))
+    db.add(user)
+    await db.flush()
+    db.add(Membership(user_id=user.id, tenant_id=tenant.id, role="owner", status="active"))
+    user.tenant = tenant
+    token, csrf = _open_session(db, user, request)
+    audit(db, tenant_id=tenant.id, actor_type="user", actor_id=user.id, action="workspace.registered", entity="tenant",
+          entity_id=tenant.id, detail={"message": f"{body.company} signed up", "ip": ip})
+    await db.commit()
+    _set_cookies(response, token, csrf)
+    principal = Principal(user=user, tenant=tenant, session_id="new", home_tenant=tenant, workspace_role="owner",
+                          permissions=permissions_for("owner"))
+    return await me_payload(db, principal, csrf)
+
+
+@router.get("/me")
+async def me(request: Request, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    return await me_payload(db, principal, request.cookies.get(CSRF_COOKIE))

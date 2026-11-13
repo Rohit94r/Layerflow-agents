@@ -325,3 +325,36 @@ class Fetcher:
         if use_cache and res.status == 200:
             self._cache_put(url, res)
         return res
+
+    async def send(
+        self,
+        method: str,
+        url: str,
+        *,
+        content: bytes | None = None,
+        json_body: object | None = None,
+        data: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+        auth: tuple[str, str] | None = None,
+        allow_private: bool = False,
+        timeout_s: float = 30.0,
+    ) -> httpx.Response:
+        """Outbound API call (publishing to a connection). Same SSRF guard as page fetches, no robots/cache, no
+        redirects followed. `allow_private` is only for operator-approved targets (CONNECTIONS_ALLOW_PRIVATE)."""
+        if not allow_private:
+            await self.check_url(url)
+        try:
+            return await self._client.request(
+                method,
+                url,
+                content=content,
+                json=json_body,
+                data=data,
+                headers=headers,
+                auth=auth,
+                timeout=httpx.Timeout(timeout_s, connect=10.0),
+            )
+        except httpx.TimeoutException as exc:
+            raise FetchError("Timed out", kind="network") from exc
+        except httpx.HTTPError as exc:
+            raise FetchError(f"Network error: {exc.__class__.__name__}", kind="network") from exc

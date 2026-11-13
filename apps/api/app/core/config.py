@@ -75,6 +75,14 @@ class Settings(BaseSettings):
     webhook_url: str = ""
     webhook_secret: str = ""
 
+    # Platform connections (client websites). Outbound calls refuse private/loopback addresses unless this is
+    # on, e.g. to reach a Next.js dev server on localhost. Keep it off on shared hosts.
+    connections_allow_private: bool = False
+    # Self-service sign-up (POST /auth/register). Off by default: the operator invites workspaces instead.
+    allow_signup: bool = False
+    public_api_rate_per_min: int = 120
+    public_chat_rate_per_min: int = 20
+
     # LinkedIn (optional)
     linkedin_client_id: str = ""
     linkedin_client_secret: str = ""

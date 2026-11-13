@@ -5,6 +5,7 @@ import { Link2, Link2Off, PlugZap } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Badge, Button, Card, CardHeader, ErrorState, Field, Input, Select, Skeleton } from "@/components/ui";
 import { get, post, put } from "@/lib/api";
+import { DEMO_UNAVAILABLE, isDemoMode } from "@/lib/demo/mode";
 import { ago } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
@@ -196,7 +197,7 @@ export function IntegrationsSettings({ isOwner }: { isOwner: boolean }) {
                   Disconnect
                 </Button>
               ) : (
-                <Button size="sm" icon={<Link2 className="size-3.5" />} loading={connect.isPending} onClick={() => connect.mutate(undefined)} disabledReason={disabled ? "Only owners can connect" : !v.linkedin.client_id_set || !v.linkedin.client_secret_set ? "Save the app client ID and secret first" : null}>
+                <Button size="sm" icon={<Link2 className="size-3.5" />} loading={connect.isPending} onClick={() => connect.mutate(undefined)} disabledReason={isDemoMode() ? DEMO_UNAVAILABLE : disabled ? "Only owners can connect" : !v.linkedin.client_id_set || !v.linkedin.client_secret_set ? "Save the app client ID and secret first" : null}>
                   Connect LinkedIn
                 </Button>
               )}

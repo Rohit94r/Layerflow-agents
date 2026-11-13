@@ -35,7 +35,13 @@ def sid(value: Any) -> str | None:
 
 
 def user_out(u: User) -> dict[str, Any]:
-    return {"id": str(u.id), "email": u.email, "name": u.name or u.email.split("@")[0], "role": u.role}
+    return {
+        "id": str(u.id),
+        "email": u.email,
+        "name": u.name or u.email.split("@")[0],
+        "role": u.role,
+        "is_platform_admin": bool(u.is_platform_admin),
+    }
 
 
 def tenant_out(t: Tenant) -> dict[str, Any]:
@@ -47,6 +53,9 @@ def tenant_out(t: Tenant) -> dict[str, Any]:
         "domain": t.domain,
         "timezone": t.timezone,
         "site_url": brand.get("site_url"),
+        "industry": t.industry or "other",
+        "brand_color": t.brand_color or "#2563eb",
+        "modules": list(t.modules or []),
     }
 
 

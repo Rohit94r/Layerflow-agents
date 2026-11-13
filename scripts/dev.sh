@@ -26,7 +26,7 @@ port_busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
   cd apps/api && python3.12 -m venv .venv && .venv/bin/pip install -e \".[dev]\""
 [ -d "$WEB_DIR/node_modules" ] || die "Frontend dependencies missing. First-time setup:
   cd apps/web && npm install"
-[ -f "$API_DIR/.env" ] || say "WARNING: apps/api/.env not found — using defaults (see SETUP.md §3)."
+[ -f "$API_DIR/.env" ] || say "WARNING: apps/api/.env not found — using defaults (see docs/setup/local-dev.md §2.3)."
 
 port_busy "$API_PORT" && die "Port $API_PORT is already in use. Try: API_PORT=8001 ./scripts/dev.sh"
 port_busy "$WEB_PORT" && die "Port $WEB_PORT is already in use. Try: WEB_PORT=3000 ./scripts/dev.sh"

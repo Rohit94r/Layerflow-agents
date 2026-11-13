@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Phase 0 model benchmark (plan §11.7): run on the real hardware and record the numbers in plan.md §11.3.
+"""Phase 0 model benchmark (plan §11.7): run on the real hardware and record the numbers in docs/setup/models.md.
 
     python scripts/bench_model.py --model qwen2.5:7b-instruct --runs 3
     docker compose exec api python /srv/layerflow/scripts/bench_model.py

@@ -89,6 +89,17 @@ async def _handle(ctx: AgentContext, job: Job) -> dict[str, Any]:
         from app.agents.maintenance import run_maintenance
 
         return await run_maintenance(p, ctx.tenant.id)
+    if t == "pipeline_run":
+        from app.platform.runtime import execute_run
+
+        return await execute_run(ctx, uuid.UUID(p["run_id"]))
+    if t == "content_publish":
+        from app.platform.publishing import run_content_publish
+
+        return await run_content_publish(
+            ctx, uuid.UUID(p["content_id"]), p.get("connection_ids"), job_attempts=job.attempts, max_attempts=job.max_attempts,
+            retry_offset=int(p.get("retry_offset", 0)),
+        )
     raise q.PermanentError(f"No handler for job type {t}")
 
 
@@ -248,9 +259,12 @@ class Worker:
                             log.warning("re-queued %d stale job(s)", len(stale))
                 if due("scheduler", timedelta(seconds=self.s.scheduler_tick_s)):
                     from app.agents.scheduler import tick
+                    from app.platform.scheduler import tick_pipelines
 
                     async with session_factory()() as db:
                         await tick(db)
+                    async with session_factory()() as db:
+                        await tick_pipelines(db)
                 if due("discovery", timedelta(minutes=5)):
                     await self._discovery_cadence()
                 if due("model", timedelta(minutes=5)):

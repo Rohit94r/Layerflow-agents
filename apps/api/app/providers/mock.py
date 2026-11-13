@@ -127,6 +127,10 @@ class MockProvider:
             }
         if task == "smoke":
             return {"ok": True, "reply": "pong"}
+        from app.providers.mock_platform import PLATFORM_TASKS
+
+        if task in PLATFORM_TASKS:
+            return PLATFORM_TASKS[task](c)
         return {}
 
     async def embed(self, *, model: str, texts: list[str]) -> list[list[float]]:

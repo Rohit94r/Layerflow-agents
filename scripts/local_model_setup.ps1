@@ -323,7 +323,7 @@ if ($WriteEnv) {
             Copy-Item $envFile "$envFile.bak.$stamp"
             Write-Info 'Backup written next to it'
         } else {
-            Write-Warn 'No .env found - creating a minimal one. Copy the rest from SETUP.md section 3.'
+            Write-Warn 'No .env found - creating a minimal one. Copy the rest from docs/setup/local-dev.md section 2.3.'
             Write-LinesNoBom -Path $envFile -Lines @('APP_ENV=development')
         }
         Set-EnvKey -Path $envFile -Key 'MODEL_PROVIDER'  -Value 'ollama'
@@ -371,7 +371,7 @@ Write-Step 'Done'
 @"
 Next steps:
   1. Ensure apps\api\.env has MODEL_PROVIDER=ollama (use -WriteEnv to set it).
-  2. Start the API + worker + web per SETUP.md sections 5-6 (three terminals).
+  2. Start the API + worker + web per docs/setup/local-dev.md section 3 (three terminals).
      scripts\dev.sh is bash-only; use Git Bash or WSL if you want the one-command launcher.
   3. Dashboard -> Settings -> Models -> Test (expect latency + sample reply).
   4. Measure this machine:       cd apps\api

@@ -8,6 +8,7 @@ import { useMemo, useState, type DragEvent } from "react";
 import { ScheduleModal } from "@/components/schedule-modal";
 import { Badge, Banner, Button, Card, CardHeader, CategoryChip, EmptyState, ErrorState, PageHeader, Skeleton, Tabs, cn } from "@/components/ui";
 import { apiUrl, get, patch, post } from "@/lib/api";
+import { DEMO_UNAVAILABLE, isDemoMode } from "@/lib/demo/mode";
 import { ago } from "@/lib/format";
 import { useAction, useMe, usePlaybookMap } from "@/lib/hooks";
 import { useJobs } from "@/lib/jobs";
@@ -114,7 +115,11 @@ function SidePanel({ p, tz, onClose }: { p: Publication; tz: string; onClose: ()
         <Button size="sm" icon={<RotateCcw className="size-3.5" />} loading={rollback.isPending} onClick={() => rollback.mutate(undefined)} disabledReason={p.status !== "published" ? "Only published pages can be rolled back" : p.target === "export" ? "Export bundles are uploaded by hand; remove the page on the server" : null}>
           Roll back
         </Button>
-        {p.has_artifact ? (
+        {p.has_artifact && isDemoMode() ? (
+          <Button size="sm" icon={<Download className="size-3.5" />} disabledReason={DEMO_UNAVAILABLE}>
+            Bundle
+          </Button>
+        ) : p.has_artifact ? (
           <a href={apiUrl(`/publications/${p.id}/artifact`)} download>
             <Button size="sm" icon={<Download className="size-3.5" />}>
               Bundle

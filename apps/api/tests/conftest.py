@@ -102,6 +102,22 @@ LIVE_ARTICLE = """<html><head><title>TEN - The Executive Narrative</title></head
 <p>Toyota estimates factory automation could cost 6.4 billion dollars per year from 2028 as it modernises plants worldwide.</p></body></html>"""
 
 
+MARKET_LISTING = """<html><body><h1>Markets</h1>
+<div class="card"><h2><a href="https://news.example.com/northwind-warehouses">Northwind commits 2.1 billion to warehouses</a></h2><span class="sector">Logistics</span></div>
+<div class="card"><h2><a href="https://wire.example.org/northwind-analysis">Why Northwind's warehouse bet matters</a></h2><span class="sector">Analysis</span></div>
+</body></html>"""
+COLLEGE_LIST = """<html><body><ul>
+<li><a class="college" href="/c/alpha">Alpha</a></li><li><a class="college" href="/c/beta">Beta</a></li></ul></body></html>"""
+COLLEGE_PAGES = {
+    "/c/alpha": "<html><body><h1>Alpha Institute</h1><p>College: Alpha Institute</p><p>City: Pune</p><p>Total fees: ₹ 2,50,000</p>"
+    "<p>Average package: 8.5 LPA</p><p>Placement rate: 91%</p></body></html>",
+    "/c/beta": "<html><body><h1>Beta College</h1><p>College: Beta College</p><p>City: Nagpur</p><p>Total fees: ₹ 1.8 lakh</p>"
+    "<p>Average package: 6 LPA</p><p>Placement rate: 84%</p></body></html>",
+}
+# Outbound deliveries from platform connections land here (tests check the HMAC signature).
+WEBHOOK_INBOX: list[httpx.Request] = []
+
+
 def mock_web(request: httpx.Request) -> httpx.Response:
     from email.utils import format_datetime
 
@@ -138,6 +154,18 @@ def mock_web(request: httpx.Request) -> httpx.Response:
         if path.startswith("/brief/") or path.startswith("/thinking/"):
             return httpx.Response(200, text=LIVE_ARTICLE, headers={"content-type": "text/html"})
         return httpx.Response(404, text="nf")
+    if host == "listings.example.com" and path == "/markets":
+        return httpx.Response(200, text=MARKET_LISTING, headers={"content-type": "text/html"})
+    if host == "colleges.example.com":
+        if path == "/list":
+            return httpx.Response(200, text=COLLEGE_LIST, headers={"content-type": "text/html; charset=utf-8"})
+        if path in COLLEGE_PAGES:
+            return httpx.Response(200, text=COLLEGE_PAGES[path], headers={"content-type": "text/html; charset=utf-8"})
+    if host == "client.example.com" and request.method == "POST":
+        WEBHOOK_INBOX.append(request)
+        body = json.loads(request.content or b"{}")
+        slug = ((body.get("content") or {}).get("slug")) or "ping"
+        return httpx.Response(200, json={"ok": True, "url": f"https://client.example.com/blog/{slug}"})
     if host == "big.example.com":
         return httpx.Response(200, content=b"x" * (4 * 1024 * 1024), headers={"content-type": "text/html"})
     if host == "redirect.example.com":
@@ -177,7 +205,7 @@ async def tenant(db_engine):
     seed = json.loads((Path(__file__).resolve().parents[3] / "config" / "tenants" / "ten.json").read_text(encoding="utf-8"))
     async with dbmod.session_factory()() as db:
         settings = deep_merge(seed["settings"], {"discovery": {"enrich_top_k": 3, "interval_minutes": 0}})
-        t = Tenant(slug="ten", name=seed["name"], domain=seed["domain"], timezone=seed["timezone"], settings=settings)
+        t = Tenant(slug="ten", name=seed["name"], domain=seed["domain"], timezone=seed["timezone"], settings=settings, plan="enterprise")
         db.add(t)
         await db.flush()
         db.add(User(tenant_id=t.id, email=ADMIN_EMAIL, name="Owner", role="owner", password_hash=hash_password(ADMIN_PASSWORD)))

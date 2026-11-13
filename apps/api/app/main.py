@@ -8,14 +8,30 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
 from app.core.db import dispose_engine, get_engine
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, request_id_var
+from app.platform.routers import agents as p_agents
+from app.platform.routers import connections as p_connections
+from app.platform.routers import content as p_content
+from app.platform.routers import datasets as p_datasets
+from app.platform.routers import ops as p_ops
+from app.platform.routers import pipelines as p_pipelines
+from app.platform.routers import public as p_public
+from app.platform.routers import workspaces as p_workspaces
 from app.routers import articles, auth, dashboard, feed, jobs, publications, seo, settings, social
+
+PUBLIC_PREFIX = "/api/public/"
+PUBLIC_CORS = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "Authorization, Content-Type, X-API-Key",
+    "access-control-max-age": "86400",
+}
 
 log = logging.getLogger("app.http")
 
@@ -46,7 +62,13 @@ def create_app() -> FastAPI:
         rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
         request_id_var.set(rid)
         started = time.perf_counter()
+        public = request.url.path.startswith(PUBLIC_PREFIX)
+        if public and request.method == "OPTIONS":
+            return Response(status_code=204, headers=PUBLIC_CORS)
         response = await call_next(request)
+        if public:
+            # Open CORS only for the key-authenticated public API; the dashboard API stays same-origin.
+            response.headers.update(PUBLIC_CORS)
         response.headers["x-request-id"] = rid
         response.headers.setdefault("x-content-type-options", "nosniff")
         response.headers.setdefault("referrer-policy", "same-origin")
@@ -62,6 +84,9 @@ def create_app() -> FastAPI:
     prefix = "/api/v1"
     for r in (auth.router, dashboard.router, feed.router, articles.router, seo.router, publications.router, social.router, settings.router, jobs.router):
         app.include_router(r, prefix=prefix)
+    for r in (p_workspaces.router, p_agents.router, p_pipelines.router, p_content.router, p_datasets.router, p_connections.router, p_ops.router):
+        app.include_router(r, prefix=prefix)
+    app.include_router(p_public.router)
 
     # Local staging site for the ten_static adapter (no SFTP host configured): /site/<tenant>/<route>/<slug>/
     site_root = Path(s.site_root)
