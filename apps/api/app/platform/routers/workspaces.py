@@ -12,7 +12,6 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit
-from app.core.config import get_settings
 from app.core.db import utcnow
 from app.core.deps import Principal, current_principal, get_db, membership_role, platform_admin, require
 from app.core.errors import ApiError, bad_request, not_found
@@ -130,6 +129,10 @@ async def patch_workspace(slug: str, body: WorkspacePatch, principal: Principal 
         data["domain"] = (data["domain"] or "").removeprefix("https://").removeprefix("http://").strip("/") or None
     if "modules" in data:
         data["modules"] = list(dict.fromkeys(data["modules"] or []))
+    if "models" in data:
+        # Model gateway: "fast"/"writer" agents in this workspace use these tags instead of the instance defaults.
+        overrides = {k: v.strip() for k, v in (data.pop("models") or {}).items() if v and v.strip()}
+        t.settings = {**(t.settings or {}), "platform_models": overrides}
     for k, v in data.items():
         if v is not None or k in ("domain", "website"):
             setattr(t, k, v)

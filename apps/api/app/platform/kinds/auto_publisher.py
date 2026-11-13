@@ -13,8 +13,8 @@ from app.models import ContentItem
 from app.platform.content import sync_content
 from app.platform.flow import FlowItem
 from app.platform.publishing import load_connections
-from app.platform.tools import invoke
 from app.platform.runtime import AwaitingApproval
+from app.platform.tools import invoke
 
 
 async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]:

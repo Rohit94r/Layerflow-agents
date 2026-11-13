@@ -13,8 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.agents.base import AgentContext
 from app.core.audit import audit
 from app.core.db import session_factory, utcnow
-from app.models import Connection, ContentItem, Pipeline, Tenant
+from app.models import Connection, ContentItem, Notification, Pipeline, Tenant
 from app.platform.connections import deliver
+from app.platform.events import redact
 from app.queue.jobs import BACKOFF_S, RetryableError, enqueue
 from app.services.fetcher import Fetcher
 
@@ -41,6 +42,10 @@ async def publish_to(
         pubs = [p for p in pubs if p.get("connection_id") != str(conn.id)] + [stored]
         conn.last_used_at = utcnow()
         conn.last_error = pub["error"] if pub["status"] == "failed" else None
+        if pub["status"] == "failed" and not pub.get("retryable"):
+            # Same transaction as the delivery record (a second writer would block on SQLite).
+            db.add(Notification(tenant_id=tenant.id, kind="connection_error", title=f"Publishing to {conn.name} failed",
+                                body=redact(pub["error"] or "")[:500], link="/connections"))
         audit(db, tenant_id=tenant.id, actor_type="agent", actor_id="publisher",
               action="publish.failed" if pub["status"] == "failed" else "publish.done", entity="content", entity_id=content.id,
               detail={"connection": conn.name, "kind": conn.kind, "status": pub["status"], "url": pub["url"], "error": pub["error"],

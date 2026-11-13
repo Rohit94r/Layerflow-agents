@@ -227,9 +227,6 @@ async def _seed_members(t: Tenant) -> list[dict[str, Any]]:
 
     added = []
     async with session_factory()() as db:
-        admin = (await db.execute(select(User).where(User.is_platform_admin.is_(True)).order_by(User.created_at).limit(1))).scalar_one_or_none()
-        if admin is not None and (await db.execute(select(Membership.id).where(Membership.user_id == admin.id, Membership.tenant_id == t.id))).scalar_one_or_none() is None:
-            db.add(Membership(user_id=admin.id, tenant_id=t.id, role="owner", status="active"))
         for email, name, role in DEMO_MEMBERS:
             if (await db.execute(select(User.id).where(User.email == email))).scalar_one_or_none() is not None:
                 continue

@@ -224,3 +224,15 @@ Events are written by the runtime as work actually happens (run/step lifecycle, 
 | GET | `/api/public/v1/runs/{run_id}` | `runs:read` | `PublicRun` (only runs of the key's workspace) |
 
 SDKs: [`packages/sdk-typescript`](../../packages/sdk-typescript) and [`packages/sdk-python`](../../packages/sdk-python). Optional MCP adapter: [`integrations/mcp`](../../integrations/mcp).
+
+## 9. Additional endpoints and notes
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| POST | `/runs/{id}/approve` · `/runs/{id}/reject` | `PipelineRun`: resumes or stops a run waiting at an approval step (body `{ note?, reason? }`) |
+| GET | `/activity?limit=` | `{ items: ExecutionEvent[] }` for the active workspace |
+| GET | `/runs?agent_id=` | Runs of one agent (single-agent runs have `pipeline_id: null`, `agent_id` set) |
+
+- `?workspace=<slug>` works anywhere `X-Workspace` does. EventSource needs it because it can't send headers.
+- Errors: `429 quota_exceeded` (`details: { limit, used }`), `403 upgrade_required` (premium catalogue agent on a lower plan), `423 workspace_suspended`, `403 workspace_forbidden`.
+- `PATCH /workspaces/{slug}` also accepts `website` and `models` (per-workspace model profile overrides).

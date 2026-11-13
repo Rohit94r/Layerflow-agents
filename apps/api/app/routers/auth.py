@@ -13,7 +13,14 @@ from app.core.deps import Principal, client_ip, current_principal, get_db
 from app.core.errors import ApiError
 from app.core.permissions import permissions_for
 from app.core.ratelimit import limiter
-from app.core.security import CSRF_COOKIE, SESSION_COOKIE, hash_password, hash_token, new_token, verify_password
+from app.core.security import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    hash_password,
+    hash_token,
+    new_token,
+    verify_password,
+)
 from app.models import Membership, Session, Tenant, User
 from app.schemas import LoginIn, RegisterIn, SetupIn
 from app.serializers import tenant_out, user_out

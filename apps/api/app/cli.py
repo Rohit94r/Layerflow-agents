@@ -236,8 +236,14 @@ async def create_user(tenant: Tenant, email: str, password: str, *, name: str | 
         # The first owner on an instance operates the platform (may open every client workspace).
         no_admin = (await db.execute(select(User.id).where(User.is_platform_admin.is_(True)).limit(1))).scalar_one_or_none() is None
         if user is None:
-            db.add(User(tenant_id=tenant.id, email=email.lower(), name=name, role=role, password_hash=hash_password(password),
-                        is_platform_admin=no_admin and role == "owner"))
+            from app.core.permissions import LEGACY_ROLE
+            from app.models import Membership
+
+            user = User(tenant_id=tenant.id, email=email.lower(), name=name, role=role, password_hash=hash_password(password),
+                        is_platform_admin=no_admin and role == "owner")
+            db.add(user)
+            await db.flush()
+            db.add(Membership(user_id=user.id, tenant_id=tenant.id, role=LEGACY_ROLE.get(role, "viewer"), status="active"))
             await db.commit()
             return "created"
         if update:

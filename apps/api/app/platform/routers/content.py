@@ -10,9 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit
 from app.core.deps import (
-    ROLE_CONTENT,
-    ROLE_PUBLISH,
-    ROLE_REVIEW,
     Principal,
     current_principal,
     get_db,

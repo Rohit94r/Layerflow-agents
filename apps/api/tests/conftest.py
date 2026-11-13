@@ -116,6 +116,7 @@ COLLEGE_PAGES = {
 }
 # Outbound deliveries from platform connections land here (tests check the HMAC signature).
 WEBHOOK_INBOX: list[httpx.Request] = []
+CRM_INBOX: list[httpx.Request] = []
 
 
 def mock_web(request: httpx.Request) -> httpx.Response:
@@ -166,6 +167,11 @@ def mock_web(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content or b"{}")
         slug = ((body.get("content") or {}).get("slug")) or "ping"
         return httpx.Response(200, json={"ok": True, "url": f"https://client.example.com/blog/{slug}"})
+    if host == "crm.example.com":
+        if request.method == "POST":
+            CRM_INBOX.append(request)
+            return httpx.Response(201, json={"id": f"lead-{len(CRM_INBOX)}", "ok": True})
+        return httpx.Response(200, json={"status": "up"})
     if host == "big.example.com":
         return httpx.Response(200, content=b"x" * (4 * 1024 * 1024), headers={"content-type": "text/html"})
     if host == "redirect.example.com":

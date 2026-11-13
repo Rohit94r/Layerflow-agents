@@ -40,6 +40,9 @@ KindRunner = Callable[["RunContext", dict[str, Any], list[FlowItem]], Awaitable[
 SIDE_EFFECT_KINDS = frozenset({"auto_publisher", "http_action", "notifier"})
 DEFAULT_TIMEOUT_S = 1800
 CONCURRENCY_RETRY_S = 15
+# A second attempt exists only for crash recovery (worker died mid-run): step failures raise PermanentError and
+# are never retried by the queue.
+RUN_JOB_ATTEMPTS = 2
 
 
 class AwaitingApproval(Exception):
@@ -299,7 +302,7 @@ async def start_run(
     )
     db.add(run)
     await db.flush()
-    await enqueue(db, tenant_id=tenant_id, type="pipeline_run", payload={"run_id": str(run.id)}, max_attempts=1,
+    await enqueue(db, tenant_id=tenant_id, type="pipeline_run", payload={"run_id": str(run.id)}, max_attempts=RUN_JOB_ATTEMPTS,
                   created_by=created_by, dedupe_key=f"run:{run.id}")
     name = pipeline.name if pipeline is not None else agent.name  # type: ignore[union-attr]
     db.add(event_row(tenant_id, "run.queued", f"{name}: queued ({trigger})", run_id=run.id,
@@ -313,7 +316,7 @@ async def resume_run(db: AsyncSession, run: PipelineRun) -> None:
     if run.status != "awaiting_approval":
         return
     await enqueue(db, tenant_id=run.tenant_id, type="pipeline_run", payload={"run_id": str(run.id), "resume": True},
-                  max_attempts=1, dedupe_key=f"run:{run.id}")
+                  max_attempts=RUN_JOB_ATTEMPTS, dedupe_key=f"run:{run.id}")
 
 
 # ---------------------------------------------------------------- conditions
@@ -383,7 +386,7 @@ async def _defer_for_concurrency(db: AsyncSession, run: PipelineRun, tenant: Ten
         PipelineRun.tenant_id == tenant.id, PipelineRun.status == "running", PipelineRun.id != run.id))).scalar_one())
     if limit < 0 or running < limit:
         return False
-    await enqueue(db, tenant_id=tenant.id, type="pipeline_run", payload={"run_id": str(run.id), "deferred": True}, max_attempts=1,
+    await enqueue(db, tenant_id=tenant.id, type="pipeline_run", payload={"run_id": str(run.id), "deferred": True}, max_attempts=RUN_JOB_ATTEMPTS,
                   available_at=utcnow() + timedelta(seconds=CONCURRENCY_RETRY_S))
     await db.commit()
     return True
@@ -609,7 +612,7 @@ async def run_agent_inline(
         "items": [it.out() for it in items],
         "logs": rctx.logs,
         "error": error,
-        "model": rctx.models_used[0] if rctx.models_used else (
+        "model": rctx.models_used[-1] if rctx.models_used else (
             resolve_model(agent.model, TenantSnapshot.of(tenant).settings) if AGENT_KINDS[agent.kind].uses_model else None),
     }
 

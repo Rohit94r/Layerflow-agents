@@ -20,7 +20,14 @@ from app.models import Agent, ContentItem, Job, Pipeline, PipelineRun, PipelineV
 from app.platform.catalog import ConfigError, validate_config
 from app.platform.routers.agents import events_query
 from app.platform.runtime import event_row, resume_run, start_run, tenant_agents
-from app.platform.schemas import PipelinePatch, PipelineWrite, RunDecision, RunRequest, StepWrite, TriggerWrite
+from app.platform.schemas import (
+    PipelinePatch,
+    PipelineWrite,
+    RunDecision,
+    RunRequest,
+    StepWrite,
+    TriggerWrite,
+)
 from app.platform.serializers import iso, pipeline_out, run_out
 from app.routers.common import owned
 

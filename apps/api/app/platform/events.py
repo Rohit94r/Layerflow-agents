@@ -17,7 +17,7 @@ SECRET_KEYS = re.compile(r"(secret|token|password|passwd|authorization|api[_-]?k
 SECRET_VALUES = [
     (re.compile(r"lf_pk_[A-Za-z0-9]{8,}"), "lf_pk_***"),
     (re.compile(r"(?i)\b(bearer|ghost|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 ***"),
-    (re.compile(r"(?i)([?&](?:token|key|secret|api_key|access_token)=)[^&\s]+"), r"\1***"),
+    (re.compile(r"(?i)((?:^|[?&\s])(?:token|key|secret|password|api_key|access_token)=)[^&\s]+"), r"\1***"),
     (re.compile(r"(api\.telegram\.org/bot)[^/\s]+"), r"\1***"),
     (re.compile(r"(hooks\.slack\.com/services/)[^\s\"']+"), r"\1***"),
     (re.compile(r"(discord(?:app)?\.com/api/webhooks/\d+/)[^\s\"']+"), r"\1***"),

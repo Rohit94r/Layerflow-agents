@@ -6,10 +6,10 @@ About 10 minutes. Content stays in LayerFlow. The site fetches it with ISR cachi
 
 1. **Connections → API keys → New key**: name `website`, scopes `content:read` + `datasets:read`. Copy the secret.
 2. **Connections → Next.js site → Set up**:
-   - Site URL: `https://clientsite.com`
-   - Webhook path: `/api/layerflow`
-   - Secret: any long random string (save it; the site needs it too)
-   - **Test**: expect `401` until step 2 is deployed, then `200`.
+   - Receiver URL: `https://clientsite.com/api/layerflow`
+   - Signing secret: any long random string (save it; the site needs the same value)
+   - Public site URL: `https://clientsite.com` · Article path: `/news` (used to build live links)
+   - **Test**: expect a failure until step 2 is deployed, then OK.
 3. Add this connection to the pipeline's **Auto Publisher** agent.
 
 ## 2. In the client's Next.js project

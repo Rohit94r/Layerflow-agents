@@ -19,8 +19,7 @@ Pick the path that matches the client's site. Every path uses the same building 
 | Plain HTML / Webflow / Wix / Shopify | [embed-widget.md](./embed-widget.md) | Paste one script tag |
 | Custom backend (Node, Python, PHP…) | [webhook.md](./webhook.md) + Public API | Verify one HMAC header |
 | Any app that should **start** agents/workflows and read results | [sdk.md](./sdk.md): TypeScript + Python SDK, REST, optional MCP | A few lines |
-| Telegram channel | Dashboard → Connections → Telegram (bot token + chat id) | 2 minutes |
-| LinkedIn | Dashboard → Connections → LinkedIn (developer app needed for auto-post; otherwise copy-ready drafts) | Depends on LinkedIn approval |
+| Telegram · Slack · Discord · Email · LinkedIn · X · Ghost · CRM/REST API | [channels.md](./channels.md) | 2–5 minutes each |
 
 Ready-to-copy code lives in [`/integrations`](../../integrations/):
 

@@ -15,7 +15,17 @@ from app.core.audit import audit
 from app.core.db import utcnow
 from app.core.deps import Principal, current_principal, get_db, require
 from app.core.errors import ApiError, bad_request, not_found
-from app.models import Agent, AgentVersion, Connection, Dataset, ExecutionEvent, Pipeline, PipelineRun, Tenant, User
+from app.models import (
+    Agent,
+    AgentVersion,
+    Connection,
+    Dataset,
+    ExecutionEvent,
+    Pipeline,
+    PipelineRun,
+    Tenant,
+    User,
+)
 from app.platform import stats as st
 from app.platform.catalog import AGENT_KINDS, ConfigError, validate_config
 from app.platform.catalog_agents import CATALOG

@@ -115,7 +115,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                   help="Optional. Without a token (here or in Settings → Integrations) posts are marked manual."),
                 _format_field("linkedin_post"),
             ],
-            docs="docs/integrations/linkedin.md",
+            docs="docs/integrations/channels.md",
         ),
         ConnectionKindInfo(
             kind="telegram",
@@ -129,7 +129,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                   help="Add the bot to the channel as an admin first."),
                 _format_field("whatsapp_message"),
             ],
-            docs="docs/integrations/telegram.md",
+            docs="docs/integrations/channels.md",
         ),
         ConnectionKindInfo(
             kind="x",
@@ -138,7 +138,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
             icon="Twitter",
             auto_publish=False,
             fields=[F("handle", "Handle", "text", placeholder="@brand"), _format_field("x_thread")],
-            docs="docs/integrations/x.md",
+            docs="docs/integrations/channels.md",
         ),
         ConnectionKindInfo(
             kind="ghost",
@@ -154,7 +154,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                   options=[{"value": "published", "label": "Publish"}, {"value": "draft", "label": "Save as draft"}]),
                 _format_field("article"),
             ],
-            docs="docs/integrations/ghost.md",
+            docs="docs/integrations/channels.md",
         ),
         ConnectionKindInfo(
             kind="slack",
@@ -164,7 +164,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
             auto_publish=True,
             fields=[F("webhook_url", "Incoming webhook URL", "text", required=True, secret=True,
                       placeholder="https://hooks.slack.com/services/…", help="Slack → Apps → Incoming Webhooks.")],
-            docs="docs/integrations/slack.md",
+            docs="docs/integrations/channels.md",
         ),
         ConnectionKindInfo(
             kind="discord",
@@ -174,7 +174,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
             auto_publish=True,
             fields=[F("webhook_url", "Webhook URL", "text", required=True, secret=True,
                       placeholder="https://discord.com/api/webhooks/…", help="Channel settings → Integrations → Webhooks.")],
-            docs="docs/integrations/discord.md",
+            docs="docs/integrations/channels.md",
         ),
         ConnectionKindInfo(
             kind="email_smtp",
@@ -192,7 +192,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                 F("security", "Security", "select", default="starttls",
                   options=[{"value": "starttls", "label": "STARTTLS (587)"}, {"value": "ssl", "label": "SSL/TLS (465)"}]),
             ],
-            docs="docs/integrations/email.md",
+            docs="docs/integrations/channels.md",
         ),
         ConnectionKindInfo(
             kind="rest_api",
@@ -209,7 +209,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                   help="Comma-separated. Requests to any other host are refused."),
                 F("health_path", "Health check path", "text", default="", placeholder="/health"),
             ],
-            docs="docs/integrations/rest-api.md",
+            docs="docs/integrations/channels.md",
         ),
     )
 }

@@ -31,7 +31,18 @@ from app.models import EvalRun, Tenant, User
 from app.providers.registry import get_provider
 from app.queue.jobs import enqueue
 from app.routers.common import owned
-from app.schemas import EvalRunIn, IntegrationsIn, IntegrationTestIn, MaintenanceIn, ModelsIn, ModelTestIn, PersonaPut, PromptActivate, PromptPut, TenantPatch
+from app.schemas import (
+    EvalRunIn,
+    IntegrationsIn,
+    IntegrationTestIn,
+    MaintenanceIn,
+    ModelsIn,
+    ModelTestIn,
+    PersonaPut,
+    PromptActivate,
+    PromptPut,
+    TenantPatch,
+)
 from app.serializers import eval_run_out, job_out, tenant_out, user_out
 from app.services import banned as banned_mod
 from app.services import prompts as prompt_store

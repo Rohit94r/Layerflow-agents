@@ -144,7 +144,7 @@ async def get_audit(limit: int = Query(100, ge=1, le=500), action: str | None = 
         stmt = stmt.where(AuditLog.action.like(f"{action.replace('%', '')}%"))
     rows = list((await db.execute(stmt.order_by(AuditLog.created_at.desc(), AuditLog.id.desc()).limit(limit))).scalars())
     user_ids = {uuid.UUID(r.actor_id) for r in rows if r.actor_type == "user" and r.actor_id and len(r.actor_id) == 36}
-    emails = dict((await db.execute(select(User.id, User.email).where(User.id.in_(user_ids))).all())) if user_ids else {}
+    emails = dict((await db.execute(select(User.id, User.email).where(User.id.in_(user_ids)))).all()) if user_ids else {}
 
     def actor(r: AuditLog) -> str:
         if r.actor_type == "user":

@@ -5,7 +5,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from app.platform.flow import FlowItem
-from app.services.extractor import extract
 from app.services.fetcher import FetchError, FetchResult
 from app.services.text import word_count
 

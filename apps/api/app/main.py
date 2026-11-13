@@ -29,7 +29,7 @@ PUBLIC_PREFIX = "/api/public/"
 PUBLIC_CORS = {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "GET, POST, OPTIONS",
-    "access-control-allow-headers": "Authorization, Content-Type, X-API-Key",
+    "access-control-allow-headers": "Authorization, Content-Type, X-API-Key, Idempotency-Key",
     "access-control-max-age": "86400",
 }
 

@@ -7,8 +7,7 @@ LayerFlow publishes straight into WordPress through its built-in REST API.
 1. In WordPress: **Users → Profile → Application Passwords** → name it `LayerFlow` → **Add**. Copy the password.
 2. In LayerFlow: **Connections → WordPress → Set up**:
    - Site URL `https://clientblog.com`, username, application password
-   - Post status: `publish` or `draft` (draft lets the client review in WP too)
-   - Default category (optional)
+   - Post status: *Publish* or *Save as draft* (draft lets the client review in WP too)
    - **Test**: checks the credentials against `/wp-json/wp/v2/users/me`.
 3. Add the connection to the pipeline's **Auto Publisher**.
 
@@ -30,7 +29,7 @@ Posts arrive with title, content, excerpt, tags and slug.
 | Webhook secret | the same secret as the LayerFlow **Webhook** connection |
 | New posts | Publish / Draft / Pending review |
 
-Then in LayerFlow add a **Webhook** connection with URL `https://clientblog.com/wp-json/layerflow/v1/publish` and that secret.
+Then in LayerFlow add a **Webhook** connection with URL `https://clientblog.com/wp-json/layerflow/v1/publish` and that value as the signing secret.
 
 What the plugin adds:
 

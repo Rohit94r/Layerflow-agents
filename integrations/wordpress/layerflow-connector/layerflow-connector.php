@@ -139,6 +139,11 @@ function layerflow_receive(WP_REST_Request $req)
     }
 
     $event = json_decode($raw, true);
+    $type = is_array($event) ? ($event['event'] ?? '') : '';
+    // "ping" = the Test button in LayerFlow; "message" = notifier digests. Acknowledge, nothing to store.
+    if ($type !== 'content.published') {
+        return rest_ensure_response(['ok' => true, 'event' => $type, 'ignored' => $type !== 'ping']);
+    }
     $c = $event['content'] ?? null;
     if (!is_array($c) || empty($c['slug']) || empty($c['title'])) {
         return new WP_Error('layerflow_bad_payload', 'Missing content', ['status' => 400]);

@@ -359,6 +359,7 @@ async def test_api_keys_scopes_revocation_and_public_endpoints(authed, worker):
     assert (await pub.post(f"{PUB}/chat", headers=d, json={"dataset": private["slug"], "message": "hi"})).status_code == 404
     pre = await pub.options(f"{PUB}/chat", headers={"Origin": "https://client.example.com", "Access-Control-Request-Method": "POST"})
     assert pre.status_code == 204 and "X-API-Key" in pre.headers["access-control-allow-headers"]
+    assert "Idempotency-Key" in pre.headers["access-control-allow-headers"]  # browser SDK sends it on runs
     assert "access-control-allow-origin" not in (await authed.get(f"{API}/agents")).headers
 
     assert (await authed.delete(f"{API}/api-keys/{data_key['key']['id']}")).status_code == 204

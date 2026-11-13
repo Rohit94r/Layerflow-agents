@@ -40,6 +40,7 @@ class WorkspacePatch(Body):
     modules: list[Module] | None = None
     website: str | None = Field(default=None, max_length=300)
     status: Literal["active", "suspended"] | None = None  # platform admin only
+    models: dict[Literal["fast", "writer", "embed"], str] | None = None  # per-workspace model profile overrides
     plan: PlanKey | None = None  # platform admin only
 
 
@@ -269,5 +270,5 @@ class ConnectionPatch(Body):
 
 
 class ApiKeyCreate(Body):
-    name: str = Field(min_length=2, max_length=120)
+    name: str = Field(min_length=1, max_length=120)
     scopes: list[ApiScope] = Field(min_length=1)

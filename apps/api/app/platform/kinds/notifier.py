@@ -26,8 +26,10 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
         return items
     template = cfg.get("template") or "{{title}}\n{{url}}"
     subject = cfg.get("title") or f"{ctx.workspace_name}: update"
-    messages = [(render_template(template, it), it.title) for it in items] if cfg.get("mode") == "per_item" else \
-        [(digest(items, template, subject if cfg.get("mode") != "per_item" else ""), subject)]
+    if cfg.get("mode") == "per_item":
+        messages = [(render_template(template, it), it.title) for it in items]
+    else:
+        messages = [(digest(items, template, subject), subject)]
     sent = 0
     for conn_id in conn_ids:
         for text, subj in messages:

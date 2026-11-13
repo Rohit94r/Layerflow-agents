@@ -13,7 +13,7 @@ from app.core.db import utcnow
 from app.core.deps import Principal, current_principal, get_db, require
 from app.core.errors import ApiError
 from app.core.security import hash_token
-from app.models import ApiKey, Connection, Tenant, WebhookDelivery
+from app.models import ApiKey, Connection, Notification, Tenant, WebhookDelivery
 from app.platform.connections import CONNECTION_KINDS, test_connection, write_config
 from app.platform.net import new_fetcher
 from app.platform.schemas import ApiKeyCreate, ConnectionPatch, ConnectionWrite
@@ -96,6 +96,9 @@ async def test(connection_id: str, principal: Principal = Depends(require("integ
     finally:
         await fetcher.close()
     conn.last_error = None if result["ok"] else result["detail"][:500]
+    if not result["ok"]:
+        db.add(Notification(tenant_id=principal.tenant_id, kind="connection_error", title=f"{conn.name}: connection test failed",
+                            body=result["detail"][:500], link="/connections"))
     audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id,
           action="connection.tested" if result["ok"] else "connection.test_failed", entity="connection", entity_id=conn.id,
           detail={"message": f"{conn.name}: {result['detail']}", "error": not result["ok"]})

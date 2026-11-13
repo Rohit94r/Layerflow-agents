@@ -24,11 +24,10 @@ from app.models import Agent, ApiKey, ContentItem, Dataset, DatasetRecord, Pipel
 from app.platform.assistant import resolve_dataset
 from app.platform.content import primary_format
 from app.platform.datasets import query_records, record_counts
+from app.platform.plans import count_api_call
 from app.platform.routers.datasets import answer_chat
 from app.platform.runtime import start_run
-from app.platform.schemas import ChatRequest
-from app.platform.plans import count_api_call
-from app.platform.schemas import PublicRunRequest
+from app.platform.schemas import ChatRequest, PublicRunRequest
 from app.platform.serializers import dataset_out, public_content_out, public_run_out, record_out
 
 router = APIRouter(prefix="/api/public/v1", tags=["public"])
