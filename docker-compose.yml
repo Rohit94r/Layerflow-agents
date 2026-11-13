@@ -65,7 +65,7 @@ services:
     restart: unless-stopped
     environment:
       # Keep the chat model, the writer and the embedder all loaded: no cold starts for the real-time assistant.
-      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-3}
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-4}
       # 2 parallel requests per model: a visitor's chat is not stuck behind a long article generation.
       OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
       OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}

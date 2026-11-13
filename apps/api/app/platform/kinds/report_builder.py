@@ -46,8 +46,10 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
     body += ["## Items", ""] + (item_lines(items, cfg.get("include_links", True)) or ["No items in this run."])
     report = "\n".join(body).strip()
     ctx.outputs["report"] = report
+    images = [img for it in items for img in (it.data.get("images") or [])][:8]
     report_item = FlowItem(title=title, text=report, summary=f"{len(items)} item(s) summarised", formats={"article": report},
-                           data={"items": len(items), "tags": ["report"]})
+                           image_url=next((it.image_url for it in items if it.image_url), None),
+                           data={"items": len(items), "tags": ["report"], **({"images": images} if images else {})})
     await sync_content(ctx, report_item)
     await ctx.log(f"Report '{title}' built from {len(items)} item(s)")
     return [report_item]

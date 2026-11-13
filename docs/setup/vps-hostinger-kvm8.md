@@ -42,7 +42,7 @@ docker compose -f docker-compose.yml exec ollama ollama ps   # models loaded
 
 In the dashboard:
 
-1. **Clients → New client** → pick a blueprint (e.g. *News media autopilot*).
+1. **Clients → New client** → choose starter agents from the catalogue (e.g. Smart Web Scraper, Content Writer, Auto Publisher).
 2. **Agents**: open each agent and set the real sources, persona and formats. Use **Test** on each one.
 3. **Connections**: add the client's site (Next.js / WordPress / webhook) and press **Test**.
 4. **Pipelines** → **Run now**. Watch it step by step in **Runs**.

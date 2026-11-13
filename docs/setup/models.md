@@ -9,8 +9,9 @@
 | **fast** | `qwen2.5:3b-instruct` | ~2.5 GB | ~18–25 tokens/s | Real-time comparison assistant, routing, SEO metadata, extraction, short posts |
 | **writer** | `qwen2.5:7b-instruct` | ~5.5 GB | ~8–12 tokens/s | Persona rewriting, articles, multi-format content, custom prompts |
 | **embed** | `nomic-embed-text` | ~0.3 GB | fast | Dedupe, similarity |
+| **vision** (optional) | `moondream` | ~1.7 GB | ~5–15 s per image | Alt text and captions for the image agents. Set `MODEL_VISION=moondream`; without it, alt text comes from the page's own alt/caption and context |
 
-All three stay loaded together (`OLLAMA_MAX_LOADED_MODELS=3`, `OLLAMA_KEEP_ALIVE=24h`): about 9 GB of 32 GB. Nothing cold-starts, so the website assistant answers immediately.
+All of them stay loaded together (`OLLAMA_MAX_LOADED_MODELS=4`, `OLLAMA_KEEP_ALIVE=24h`): about 9 GB of 32 GB (≈11 GB with the vision model). Nothing cold-starts, so the website assistant answers immediately.
 
 **Why this split:**
 

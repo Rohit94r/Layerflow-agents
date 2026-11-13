@@ -49,6 +49,7 @@ import { AGENT_TYPES, ALL_FORMATS, BLUEPRINTS, BLUEPRINT_SPECS, CONNECTION_KINDS
 import { DATASET_TEMPLATES, PLATFORM_SEEDS, WORKSPACE_SEEDS, type DatasetTemplate } from "./platform-fixtures";
 import { TOPICS, TOPIC_POOLS, buildSeo, buildVariant, slugFor, type BrandContext, type TopicSpec } from "./platform-content";
 import { runChat } from "./chat";
+import { demoImages, themeFor, uploadedImage } from "./images";
 
 export const DEMO_DEFAULT_WORKSPACE = "marketpulse";
 
@@ -370,6 +371,12 @@ function seedStore(slug: string): Store {
       preset: true,
     });
     run.contentIds = r.content.map((x) => contentIds.get(x) ?? "");
+    // a run whose drafts were all approved (or published) in the seed was resumed at that moment
+    const reviewed = r.content.map((ref) => seed.content.find((c) => c.ref === ref)).filter((c): c is NonNullable<typeof c> => !!c);
+    if (run.pauseIndex !== null && reviewed.length && reviewed.every((c) => c.status === "approved" || c.status === "published")) {
+      const at = Math.max(...reviewed.map((c) => (c.published_minutes_ago !== undefined ? Date.now() - (c.published_minutes_ago + 3) * 60_000 : Date.now() - (c.minutes_ago - 40) * 60_000)));
+      run.resumeAt = Math.min(at, Date.now());
+    }
     const v = computeRun(run, Date.now());
     const awaiting = v.status === "awaiting_approval";
     run.done = ["content", ...run.plan.map((s, i) => (s.kind === "dataset_builder" ? `ds:${i}` : "")).filter(Boolean)];
@@ -487,6 +494,7 @@ function makeContent(
   const slug = uniqueSlug(base, (s) => st.content.some((c) => c.slug === s));
   const createdAt = iso(o.createdMs);
   const variants: ContentVariant[] = o.formats.map((f) => buildVariant(topic, f, ctx, { maxTags: o.maxTags, slug }));
+  const images = demoImages(`${ws.slug}:${slug}`, themeFor(ws.industry, topic.tags.join(" ")), { pageUrl: topic.source_url, sourceName: topic.source_name, title: topic.title });
   return {
     id: o.id ?? uid("cnt_"),
     run_id: o.run_id,
@@ -500,7 +508,8 @@ function makeContent(
     persona: ws.persona.split(",")[0],
     status: o.status,
     tags: [...topic.tags],
-    image_url: null,
+    image_url: images[0]?.url ?? null,
+    images,
     seo: o.schemaType ? buildSeo(topic, ctx, o.schemaType, createdAt, slug) : null,
     quality: o.quality,
     variants,
@@ -659,6 +668,21 @@ function createRun(st: Store, ws: WsBase, p: PipelineRec, trigger: LiveRun["trig
       case "auto_publisher":
         out = contentCount;
         break;
+      case "link_collector":
+        out = prev > 0 ? prev : 110 + Math.floor(rng() * 40);
+        break;
+      case "document_reader":
+        out = prev > 0 ? Math.min(prev, 6) : 1 + Math.floor(rng() * 2);
+        break;
+      case "page_watcher":
+        out = rng() < 0.6 ? 1 : 2;
+        break;
+      case "keyword_researcher":
+        out = 120 + Math.floor(rng() * 40);
+        break;
+      case "comparer":
+        out = prev > 0 ? Math.max(1, Math.round(prev / 3)) : 6;
+        break;
       default:
         out = prev;
     }
@@ -776,7 +800,7 @@ function stepLogs(
         L(0.4, `Found ${outN + extra} listings${cfg.follow_links ? " · following detail pages" : ""}`),
         L(
           0.85,
-          cfg.extraction === "selectors"
+          cfg.extraction === "css"
             ? `Extracted ${fields} fields with CSS selectors · ${outN} items`
             : `Extracted ${fields || "all"} fields per item with ${model} · ${outN} items (${extra} pages had no event data)`,
         ),
@@ -864,6 +888,54 @@ function stepLogs(
         head,
         ...(cfg.source_mode === "pipeline_items" ? [] : [L(0.55, `Extracted ${outN} records with ${model}`)]),
         L(0.9, `Upserted into ${name}: ${u.created} new, ${u.updated} updated${unchanged ? `, ${unchanged} unchanged` : ""}`),
+      ];
+    }
+    case "link_collector": {
+      const starts = Array.isArray(cfg.start_urls) ? (cfg.start_urls as string[]) : [];
+      const pats = Array.isArray(cfg.include_patterns) ? (cfg.include_patterns as string[]) : [];
+      const total = Math.round(outN * 2.4) + 4;
+      return [
+        L(0.1, `Reading ${Math.max(1, starts.length)} start page${starts.length === 1 ? "" : "s"}${cfg.use_sitemap === false ? "" : " + sitemap.xml"}: ${starts.slice(0, 2).map(host).join(", ") || "your site"}`),
+        L(0.6, `Collected ${total} links · removed ${Math.round(total * 0.18)} duplicates and tracking parameters`),
+        L(0.9, `Kept ${outN} matching ${pats.length ? pats.join(", ") : "the same site"}`),
+      ];
+    }
+    case "document_reader": {
+      const name = (() => {
+        const u = String(sources[0]?.url ?? "fees-2026.pdf");
+        return u.split("/").pop() || u;
+      })();
+      const pages = 8 + Math.floor(rng() * 12);
+      return [
+        L(0.1, `Downloading ${Math.max(1, sources.length)} document${sources.length === 1 ? "" : "s"}: ${name}`),
+        L(0.5, `Read ${pages} pages from ${name}`),
+        L(0.9, `Extracted ${Array.isArray(cfg.extract_fields) ? cfg.extract_fields.length || "the main" : "the main"} fields with ${model} · ${outN} item${outN === 1 ? "" : "s"}`),
+      ];
+    }
+    case "page_watcher": {
+      const n = Math.max(1, sources.length);
+      return [
+        L(0.2, `Checked ${n} page${n === 1 ? "" : "s"}${cfg.watch_selector ? ` (only ${cfg.watch_selector})` : ""}`),
+        L(0.85, `${outN} changed: price ₹54,999 → ₹51,999${outN > 1 ? " · new notice “Last date extended to 30 Nov”" : ""}`),
+      ];
+    }
+    case "keyword_researcher": {
+      const seeds = Array.isArray(cfg.seed_keywords) ? (cfg.seed_keywords as string[]) : [];
+      return [
+        L(0.2, `Expanding ${seeds.length || 1} seed keyword${seeds.length === 1 ? "" : "s"} with search suggestions (${String(cfg.country ?? "in").toUpperCase()})`),
+        L(0.6, `Read ${Array.isArray(cfg.competitor_urls) ? cfg.competitor_urls.length : 0} competitor pages for extra terms`),
+        L(0.9, `${outN} ideas in 4 intent groups (learn, compare, buy, local)`),
+      ];
+    }
+    case "image_finder":
+      return [
+        L(0.2, `Looking for images for ${inN || outN} item${(inN || outN) === 1 ? "" : "s"} (Openverse and Wikimedia Commons first)`),
+        L(0.85, `Found ${Math.max(1, outN) * 2} images · ${Math.max(1, outN)} with an open licence · duplicates removed by image hash`),
+      ];
+    case "comparer": {
+      return [
+        L(0.3, `Matching ${inN || outN * 3} items on ${cfg.match_field ?? "name"} across 3 shops`),
+        L(0.9, `Matched ${outN} products across 3 shops · best price at Croma for ${Math.max(1, Math.round(outN / 2))}`),
       ];
     }
     case "comparison_assistant":
@@ -1681,7 +1753,7 @@ function testAgent(st: Store, ws: WsBase, a: AgentRec, body: AgentTestRequest): 
       logs.push(`Fetching ${target ?? "configured sources"}`);
       items = sampleItemsForFields(fields.length ? fields : [{ key: "title" }, { key: "date", type: "date" }], st, target);
       logs.push(`Found ${items.length + 4} candidate blocks · ${items.length} looked like listings`);
-      logs.push(cfg.extraction === "selectors" ? `Extracted ${fields.length} fields with CSS selectors` : `Extracted ${fields.length || 2} fields per item with ${model}`);
+      logs.push(cfg.extraction === "css" ? `Extracted ${fields.length} fields with CSS selectors` : `Extracted ${fields.length || 2} fields per item with ${model}`);
       if (text) logs.push("Input text ignored: the scraper reads pages, give it a URL to test a specific page");
       break;
     }
@@ -1815,6 +1887,99 @@ function testAgent(st: Store, ws: WsBase, a: AgentRec, body: AgentTestRequest): 
       items = [flow({ title: q, text: res.answer, data: { table: res.table, records: res.records.map((r) => r.key), suggestions: res.suggestions } })];
       logs.push(`Retrieved ${res.records.length} record${res.records.length === 1 ? "" : "s"} from ${ds.name}`);
       logs.push(`Answered with ${model}${res.table ? ` · comparison table with ${res.table.rows.length} rows` : ""}`);
+      break;
+    }
+    case "image_finder": {
+      const srcs = Array.isArray(cfg.sources) ? (cfg.sources as { url?: string }[]) : [];
+      const base = inItems.length
+        ? inItems.slice(0, 3)
+        : st.content.slice(0, 3).map((c) => flow({ title: c.title, url: c.source_url, source_name: c.source_name }));
+      const input = base.length ? base : [flow({ title: url ? host(url) : sampleTopic.title, url: url ?? srcs[0]?.url ?? sampleTopic.source_url, source_name: sampleTopic.source_name })];
+      items = input.map((it, i) => {
+        const images = demoImages(`${a.id}:${it.title}:${i}`, themeFor(ws.industry, it.title), { pageUrl: it.url, sourceName: it.source_name, title: it.title });
+        return { ...it, image_url: images[0]?.url ?? null, data: { ...it.data, images } };
+      });
+      const total = items.reduce((n, it) => n + ((it.data.images as unknown[]) ?? []).length, 0);
+      const open = items.reduce((n, it) => n + ((it.data.images as { open_license: boolean }[]) ?? []).filter((m) => m.open_license).length, 0);
+      logs.push(`Looked for images for ${items.length} item${items.length === 1 ? "" : "s"}${cfg.search_open_libraries === false ? "" : " (Openverse and Wikimedia Commons first)"}`);
+      logs.push(`Found ${total} images ≥ ${cfg.min_width ?? 1000}px · ${open} with an open licence · duplicates removed by image hash`);
+      if (cfg.write_alt_text) logs.push("Wrote alt text for every image");
+      if (total > open) warn.push(`${total - open} image${total - open === 1 ? " has" : "s have"} an unknown licence: check the rights before publishing`);
+      break;
+    }
+    case "link_collector": {
+      const starts = Array.isArray(cfg.start_urls) ? (cfg.start_urls as string[]) : [];
+      const start = (url ?? starts[0] ?? `https://${ws.domain ?? "example.com"}/`).replace(/\/$/, "");
+      const pats = Array.isArray(cfg.include_patterns) && (cfg.include_patterns as string[]).length ? (cfg.include_patterns as string[]) : ["/"];
+      const slugs = ["redmi-note-14-pro", "galaxy-a56-5g", "iphone-16-128gb", "oneplus-nord-5", "pixel-9a", "moto-edge-60"];
+      items = slugs.map((sl) => {
+        const link = `${start}${pats[0].startsWith("/") ? pats[0].replace(/\/$/, "") : ""}/${sl}`;
+        return flow({ title: sl.replace(/-/g, " "), url: link, source_name: host(start), data: { url: link, found_on: start, depth: 1 } });
+      });
+      logs.push(`Read ${start}${cfg.use_sitemap === false ? "" : " and its sitemap.xml"}`);
+      logs.push(`Collected 312 links · kept 128 matching ${pats.join(", ")} · showing the first ${items.length}`);
+      logs.push("Removed 41 duplicates and utm_/ref tracking parameters");
+      break;
+    }
+    case "document_reader": {
+      const srcs = Array.isArray(cfg.sources) ? (cfg.sources as { url?: string }[]) : [];
+      const doc = url ?? srcs[0]?.url ?? `https://${ws.domain ?? "example.edu.in"}/docs/fees-2026.pdf`;
+      const name = doc.split("/").pop() || doc;
+      const fields = Array.isArray(cfg.extract_fields) ? (cfg.extract_fields as { key: string; label?: string }[]) : [];
+      const data: Record<string, unknown> = { file: name, pages: 14 };
+      const sample: Record<string, unknown> = { tuition_fee: 225000, hostel_fee: 98000, total_fees: 323000, last_date: "2026-07-15", academic_year: "2026-27" };
+      for (const f of fields.length ? fields : [{ key: "total_fees" }, { key: "last_date" }]) data[f.key] = sample[f.key] ?? `${f.label ?? f.key} (page ${2 + Math.floor(rng() * 10)})`;
+      items = [flow({ title: `${name}: fee structure 2026-27`, url: doc, text: "B.Tech first-year fees: tuition ₹2,25,000, hostel and mess ₹98,000. Fees are payable in two instalments; the first is due by 15 July 2026.", summary: "Total first-year fees ₹3,23,000; first instalment due 15 July 2026.", source_name: host(doc), data })];
+      logs.push(`Downloaded ${name} (1.8 MB)`);
+      logs.push(`Read 14 pages from ${name}`);
+      logs.push(`Extracted ${Object.keys(data).length - 2} fields with ${model}`);
+      break;
+    }
+    case "page_watcher": {
+      const srcs = Array.isArray(cfg.sources) ? (cfg.sources as { url?: string }[]) : [];
+      const pages = (url ? [url] : srcs.map((s) => s.url ?? "").filter(Boolean)).slice(0, 3);
+      const list = pages.length ? pages : [`https://${ws.domain ?? "example.com"}/`];
+      items = [
+        flow({ title: `Price changed on ${host(list[0])}`, url: list[0], text: "Price: ₹54,999 → ₹51,999 (−5.5%)", source_name: host(list[0]), data: { field: cfg.watch_selector || "price", before: "₹54,999", after: "₹51,999", change_percent: -5.5 } }),
+      ];
+      if (list[1]) items.push(flow({ title: `New notice on ${host(list[1])}`, url: list[1], text: "Added: “Last date for fee payment extended to 30 November”", source_name: host(list[1]), data: { field: "notices", before: null, after: "Last date for fee payment extended to 30 November" } }));
+      logs.push(`Checked ${list.length + (list.length < 3 ? 1 : 0)} pages · ${items.length} changed`);
+      for (const it of items) logs.push(`${host(it.url)}: ${it.text}`);
+      break;
+    }
+    case "keyword_researcher": {
+      const seeds = Array.isArray(cfg.seed_keywords) && (cfg.seed_keywords as string[]).length ? (cfg.seed_keywords as string[]) : [text || "best budget phone"];
+      const seed = seeds[0];
+      const groups: [string, string[]][] = [
+        ["learn", [`what is ${seed}`, `${seed} explained`, `how to choose ${seed}`]],
+        ["compare", [`${seed} vs alternatives`, `${seed} comparison 2026`, `top 10 ${seed}`]],
+        ["buy", [`${seed} price`, `${seed} offers today`, `cheapest ${seed}`]],
+        ["local", [`${seed} near me`, `${seed} in mumbai`]],
+      ];
+      items = groups.flatMap(([intent, kws]) => kws.map((k, i) => flow({ title: k, data: { keyword: k, intent, seed, popularity: 90 - i * 17 - Math.floor(rng() * 10) } })));
+      logs.push(`Expanded ${seeds.length} seed keyword${seeds.length === 1 ? "" : "s"} with free search suggestions (${String(cfg.country ?? "in").toUpperCase()})`);
+      logs.push(`142 ideas in 4 intent groups · showing the top ${items.length}`);
+      break;
+    }
+    case "comparer": {
+      const fields = Array.isArray(cfg.compare_fields) && (cfg.compare_fields as string[]).length ? (cfg.compare_fields as string[]) : ["price", "rating"];
+      const lower = new Set(Array.isArray(cfg.lower_is_better) ? (cfg.lower_is_better as string[]) : ["price"]);
+      const shops = ["Amazon", "Flipkart", "Croma"];
+      const products = ["Redmi Note 14 Pro 5G (8/256)", "Samsung Galaxy A56 5G", "iPhone 16 (128 GB)"];
+      items = products.map((p, pi) => {
+        const r = seeded(`${a.id}:${p}`);
+        const rows = shops.map((shop) => ({ shop, values: Object.fromEntries(fields.map((f) => [f, f === "price" ? [24999, 37999, 69900][pi] - Math.floor(r() * 4) * 500 : f === "rating" ? +(3.9 + r() * 0.9).toFixed(1) : f === "delivery_days" ? 1 + Math.floor(r() * 4) : `${f} ${shop}`])) }));
+        const best: Record<string, string> = {};
+        for (const f of fields) {
+          const nums = rows.filter((x) => typeof x.values[f] === "number");
+          if (!nums.length) continue;
+          const pick = nums.reduce((m, x) => ((lower.has(f) ? (x.values[f] as number) < (m.values[f] as number) : (x.values[f] as number) > (m.values[f] as number)) ? x : m));
+          best[f] = pick.shop;
+        }
+        return flow({ title: p, text: `${p}: best ${fields[0]} at ${best[fields[0]] ?? shops[0]}`, data: { match_field: cfg.match_field ?? "name", rows, best } });
+      });
+      logs.push(`Matched ${items.length * 2} products across 3 shops on ${cfg.match_field ?? "name"} (similarity ≥ ${cfg.match_threshold ?? 0.85})`);
+      logs.push(`Built ${items.length} comparison tables · best price at ${(items[0].data.best as Record<string, string>).price ?? "Croma"} for ${items[0].title}`);
       break;
     }
     case "custom_llm":
@@ -2204,6 +2369,11 @@ function handleContent(req: DemoRequest, st: Store): unknown {
         });
       }
       if (body.seo !== undefined && (body.seo === null || typeof body.seo === "object")) c.seo = body.seo;
+      if (body.image_url !== undefined) {
+        const cover = typeof body.image_url === "string" && body.image_url.trim() ? body.image_url.trim() : null;
+        if (cover && !c.images.some((m) => m.url === cover)) c.images = [uploadedImage(cover), ...c.images];
+        c.image_url = cover;
+      }
       c.updated_at = now;
       return clone(c);
     }

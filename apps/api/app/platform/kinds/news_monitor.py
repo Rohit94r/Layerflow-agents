@@ -31,6 +31,8 @@ def _mentions(text: str, phrases: list[str]) -> bool:
 
 async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]:
     keywords: list[str] = cfg.get("keywords") or []
+    if not keywords and not cfg.get("feeds"):
+        raise ValueError("Add keywords to search for, or feeds to follow")
     exclude: list[str] = cfg.get("exclude_keywords") or []
     hours = int(cfg.get("max_age_hours") or 24)
     found: list[tuple[FlowItem, str | None]] = []

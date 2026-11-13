@@ -174,5 +174,38 @@ async def usage(db: AsyncSession, tenant: Tenant) -> dict[str, Any]:
             "items_processed_month": items_month,
         },
         "by_day": [{"day": d, **v} for d, v in days.items()],
+        "by_agent": await usage_by_agent(db, tid, month),
         "billing_note": BILLING_NOTE,
     }
+
+
+async def usage_by_agent(db: AsyncSession, tenant_id: uuid.UUID, since: Any) -> list[dict[str, Any]]:
+    """Per-agent usage this month from the step records of runs (executions, items, model calls + tokens, tool calls)."""
+    agents = {str(a.id): a for a in (await db.execute(select(Agent).where(Agent.tenant_id == tenant_id))).scalars()}
+    acc: dict[str, dict[str, Any]] = {}
+    rows = (await db.execute(select(PipelineRun.steps).where(PipelineRun.tenant_id == tenant_id, PipelineRun.created_at >= since))).scalars()
+    for steps in rows:
+        for s in steps or []:
+            aid = s.get("agent_id")
+            if not aid or s.get("status") not in ("succeeded", "failed"):
+                continue
+            a = acc.setdefault(aid, {"runs": 0, "succeeded": 0, "failed": 0, "items_out": 0, "model_calls": 0, "model_tokens": 0, "tool_calls": 0,
+                                     "ms": [], "last": None})
+            a["runs"] += 1
+            a[s["status"]] += 1
+            a["items_out"] += int(s.get("items_out") or 0)
+            a["model_calls"] += int(s.get("model_calls") or 0)
+            a["model_tokens"] += int(s.get("model_tokens") or 0)
+            a["tool_calls"] += int(s.get("tool_calls") or 0)
+            if s.get("duration_ms") is not None:
+                a["ms"].append(int(s["duration_ms"]))
+            if s.get("finished_at") and (a["last"] is None or s["finished_at"] > a["last"]):
+                a["last"] = s["finished_at"]
+    out = []
+    for aid, agent in agents.items():
+        a = acc.get(aid, {"runs": 0, "succeeded": 0, "failed": 0, "items_out": 0, "model_calls": 0, "model_tokens": 0, "tool_calls": 0, "ms": [], "last": None})
+        out.append({"agent_id": aid, "name": agent.name, "kind": agent.kind, "catalog_key": agent.catalog_key, "runs": a["runs"],
+                    "succeeded": a["succeeded"], "failed": a["failed"], "items_out": a["items_out"], "model_calls": a["model_calls"],
+                    "model_tokens": a["model_tokens"], "tool_calls": a["tool_calls"],
+                    "avg_duration_ms": int(sum(a["ms"]) / len(a["ms"])) if a["ms"] else None, "last_run_at": a["last"]})
+    return sorted(out, key=lambda x: (-x["runs"], x["name"]))

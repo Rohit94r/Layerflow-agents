@@ -176,6 +176,11 @@ def mock_web(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"x" * (4 * 1024 * 1024), headers={"content-type": "text/html"})
     if host == "redirect.example.com":
         return httpx.Response(302, headers={"location": "http://127.0.0.1/admin"})
+    from tests.web_fixtures import route
+
+    extra = route(request)
+    if extra is not None:
+        return extra
     return httpx.Response(404, text=f"no fixture for {url}")
 
 

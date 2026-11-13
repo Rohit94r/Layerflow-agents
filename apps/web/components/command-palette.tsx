@@ -17,7 +17,6 @@ const PAGES = [
   { label: "Activity", href: "/activity" },
   { label: "Workflows", href: "/pipelines" },
   { label: "Runs", href: "/runs" },
-  { label: "Packages", href: "/packages" },
   { label: "Content", href: "/content" },
   { label: "Datasets", href: "/datasets" },
   { label: "Assistant", href: "/assistant" },

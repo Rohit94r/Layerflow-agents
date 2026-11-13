@@ -95,7 +95,13 @@ export type AgentKind =
   | "change_detector" // data: compare incoming items with dataset records -> new / changed / unchanged + field diffs
   | "http_action" // deliver: call an allowlisted REST API connection (CRM, Sheets, internal API) with templated JSON
   | "notifier" // deliver: send a message/digest to Telegram, Slack, Discord, email or webhook
-  | "report_builder"; // create: summarise items/run output into a report (markdown) saved as content
+  | "report_builder" // create: summarise items/run output into a report (markdown) saved as content
+  // ---- wave 3 ----
+  | "link_collector" // collect: gather + normalise URLs from pages / sitemaps / search, filter by pattern, dedupe
+  | "document_reader" // collect: read PDFs / documents from URLs -> text + extracted fields
+  | "page_watcher" // collect: watch pages (or one element) and emit only what changed since last check
+  | "keyword_researcher" // quality: keyword ideas from free autosuggest + competitor pages, grouped by intent
+  | "comparer"; // data: match the same thing across sources (fuzzy) -> comparison table + best value per field
 
 export type AgentCategory = "collect" | "create" | "quality" | "deliver" | "data" | "assist";
 
@@ -345,6 +351,8 @@ export interface ContentItem {
   seo: { title_tag?: string; meta_description?: string; keywords?: string[]; json_ld?: Record<string, unknown> } | null;
   quality: { score: number; flags: string[] } | null;
   variants: ContentVariant[];
+  /** Images found or attached by agents (image_url = the cover, usually the first). */
+  images: import("./platform-ops-types").MediaImage[];
   publications: ContentPublication[];
   created_at: string;
   updated_at: string;
@@ -460,6 +468,8 @@ export interface ConnectionKindInfo {
   icon: string; // lucide icon name
   auto_publish: boolean; // false = posts are prepared for manual copy (e.g. X without API keys)
   fields: ConfigField[]; // secret fields are write-only
+  /** Plain-language setup guide shown as numbered steps before the form. */
+  setup_steps: string[];
   docs: string; // relative docs path, e.g. "docs/integrations/nextjs.md"
 }
 

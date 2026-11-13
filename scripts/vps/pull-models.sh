@@ -9,6 +9,8 @@ set -a; source .env; set +a
 COMPOSE="docker compose -f docker-compose.yml"
 
 MODELS=("${MODEL_FAST:-qwen2.5:3b-instruct}" "${MODEL_WRITER:-qwen2.5:7b-instruct}" "${MODEL_EMBED:-nomic-embed-text}")
+# Optional vision model for image alt text
+[ -n "${MODEL_VISION:-}" ] && MODELS+=("$MODEL_VISION")
 
 for m in "${MODELS[@]}"; do
   echo "==> pulling $m"

@@ -60,6 +60,7 @@ class FetchResult:
     elapsed_ms: int
     from_cache: bool = False
     headers: dict[str, str] = field(default_factory=dict)
+    content: bytes = b""  # raw body (PDFs, images); empty for cached results
 
 
 async def default_resolver(host: str, port: int) -> list[str]:
@@ -272,7 +273,8 @@ class Fetcher:
                                     raise FetchError(f"Response larger than {max_bytes} bytes", status=status, kind="too_large")
                                 chunks.append(chunk)
                             body = b"".join(chunks)
-                            text = self._decode(body, resp.encoding if resp.charset_encoding else None)
+                            binary = not any(ctype.startswith(t) for t in ("text/", "application/xml", "application/rss", "application/atom", "application/json", "application/xhtml"))
+                            text = "" if binary and ctype else self._decode(body, resp.encoding if resp.charset_encoding else None)
                             return FetchResult(
                                 url=url,
                                 final_url=str(resp.url),
@@ -282,6 +284,7 @@ class Fetcher:
                                 size=size,
                                 elapsed_ms=int((time.perf_counter() - started) * 1000),
                                 headers={k.lower(): v for k, v in resp.headers.items() if k.lower() in ("last-modified", "etag", "content-type")},
+                                content=body,
                             )
                     except httpx.TimeoutException as exc:
                         raise FetchError("Timed out", kind="network") from exc

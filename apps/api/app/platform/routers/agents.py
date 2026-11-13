@@ -28,7 +28,8 @@ from app.models import (
 )
 from app.platform import stats as st
 from app.platform.catalog import AGENT_KINDS, ConfigError, validate_config
-from app.platform.catalog_agents import CATALOG
+from app.platform.catalog_agents import catalog as load_catalog
+from app.platform.catalog_agents import entitled
 from app.platform.events import event_out
 from app.platform.flow import FlowItem
 from app.platform.plans import check_agents, limits_of
@@ -116,22 +117,24 @@ def _unique_name(base: str, taken: set[str]) -> str:
 # ---------------------------------------------------------------- catalogue
 @router.get("/catalog")
 async def catalog(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
-    premium = limits_of(principal.tenant)["premium_agents"]
+    limits = limits_of(principal.tenant)
     activated: dict[str, list[str]] = {}
     for key, aid in (await db.execute(select(Agent.catalog_key, Agent.id).where(Agent.tenant_id == principal.tenant_id, Agent.catalog_key.is_not(None)))).all():
         activated.setdefault(key, []).append(str(aid))
-    return {"items": [e.out(entitled=e.tier == "free" or premium, activated=activated.get(e.key, [])) for e in CATALOG.values()]}
+    return {"items": [e.out(entitled=entitled(e, limits, principal.tenant.plan or "free"), activated=activated.get(e.key, []))
+                      for e in load_catalog().values()]}
 
 
 @router.post("/catalog/{key}/activate")
 async def activate(key: str, body: ActivateIn | None = Body(default=None), principal: Principal = Depends(require("agents.manage")),
                    db: AsyncSession = Depends(get_db)):
-    entry = CATALOG.get(key)
+    entry = load_catalog().get(key)
     if entry is None:
         raise not_found("catalogue agent")
     tenant = await db.get(Tenant, principal.tenant_id)
-    if entry.tier != "free" and not limits_of(tenant)["premium_agents"]:
-        raise ApiError(403, "upgrade_required", f"{entry.name} needs the Pro plan or above (this workspace is on {tenant.plan}).",
+    if not entitled(entry, limits_of(tenant), tenant.plan or "free"):
+        needs = "Business plan or above" if entry.tier == "enterprise" else "Pro plan or above"
+        raise ApiError(403, "upgrade_required", f"{entry.name} needs the {needs} (this workspace is on {tenant.plan}).",
                        {"tier": entry.tier, "plan": tenant.plan})
     await check_agents(db, tenant)
     taken = set((await db.execute(select(Agent.name).where(Agent.tenant_id == tenant.id))).scalars())

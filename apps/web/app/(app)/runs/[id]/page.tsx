@@ -5,6 +5,7 @@ import { ArrowLeft, Check, ChevronRight, CircleDashed, FileText, Loader2, Rotate
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { FlowLine, flowState } from "@/components/platform/flow";
 import { AgentGlyph, KeyValue, StatusPill, categoryOf, usePermissions } from "@/components/platform/kit";
 import { Banner, Button, Card, Dialog, ErrorState, Field, Skeleton, Textarea, cn } from "@/components/ui";
 import { get, post } from "@/lib/api";
@@ -47,14 +48,18 @@ function StepIcon({ s }: { s: RunStep }) {
   );
 }
 
-function StepRow({ s, last, open, onToggle, approvalActions }: { s: RunStep; last: boolean; open: boolean; onToggle: () => void; approvalActions?: ReactNode }) {
+function StepRow({ s, next, last, open, onToggle, approvalActions }: { s: RunStep; next?: RunStep; last: boolean; open: boolean; onToggle: () => void; approvalActions?: ReactNode }) {
   const isApproval = s.type === "approval" || s.kind === "approval";
   return (
     <li className="relative flex gap-4">
-      {!last ? <span className={cn("absolute top-9 bottom-0 left-4 w-px", s.status === "succeeded" ? "bg-ok/50" : "bg-line")} aria-hidden /> : null}
+      {!last ? (
+        <span className="absolute top-9 bottom-0 left-[15px] w-[2px]">
+          <FlowLine state={flowState(s, next)} className="absolute inset-0" />
+        </span>
+      ) : null}
       <StepIcon s={s} />
       <div className="min-w-0 flex-1 pb-6">
-        <button type="button" onClick={onToggle} className={cn("w-full rounded-xl border bg-surface p-4 text-left shadow-sm transition-colors hover:border-line-strong", s.status === "running" && !isApproval ? "border-accent/40" : isApproval && s.status === "running" ? "border-warn/50" : "border-line")}>
+        <button type="button" onClick={onToggle} className={cn("w-full rounded-xl border bg-surface p-4 text-left shadow-sm transition-colors hover:border-line-strong", s.status === "running" && !isApproval ? "pulse-soft border-accent/40" : isApproval && s.status === "running" ? "border-warn/50" : "border-line")}>
           <div className="flex items-center gap-3">
             <AgentGlyph kind={isApproval ? "approval" : s.kind} category={isApproval ? "approval" : categoryOf(s.kind)} size="sm" />
             <div className="min-w-0 flex-1">
@@ -230,6 +235,7 @@ export default function RunPage() {
               <StepRow
                 key={s.step_id}
                 s={s}
+                next={r.steps[i + 1]}
                 last={i === r.steps.length - 1}
                 open={Boolean(open[s.step_id])}
                 onToggle={() => setOpen((o) => ({ ...o, [s.step_id]: !o[s.step_id] }))}

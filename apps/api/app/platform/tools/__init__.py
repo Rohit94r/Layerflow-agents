@@ -81,13 +81,23 @@ TOOLS: dict[str, ToolInfo] = {
                  requires_connection=["telegram", "slack", "discord", "email_smtp", "webhook"], timeout_s=60, retries=1, side_effects=True),
         ToolInfo("image.discover", "Find a lead image", "og:image / JSON-LD / page images with dimensions and credit.", "web",
                  ["network:public"], _obj(url=S), _obj(url=S, width=N, height=N, credit=S), timeout_s=45),
+        ToolInfo("links.collect", "Collect links", "Links on a page, made absolute and canonical (tracking stripped), with include/exclude patterns.",
+                 "web", [], _obj(url=S, same_site=B, include=ARR, exclude=ARR), _obj(links=ARR), timeout_s=30),
+        ToolInfo("doc.read", "Read a document", "Download a PDF (within the size cap) and extract its text page by page.", "web",
+                 ["network:public"], _obj(url=S, max_pages=N), _obj(text=S, pages=N, title=S), timeout_s=120, retries=1),
+        ToolInfo("image.search", "Search open-license images", "Openverse and Wikimedia Commons search with licence and credit.", "web",
+                 ["network:public"], _obj(provider=S, query=S, limit=N), _obj(images=ARR), timeout_s=45, retries=1),
+        ToolInfo("image.hash", "Fingerprint an image", "Download a thumbnail (size-capped) and compute a perceptual dHash.", "web",
+                 ["network:public"], _obj(url=S), _obj(hash=S), timeout_s=30),
+        ToolInfo("suggest.keywords", "Search suggestions", "Free autocomplete suggestions (Google, Bing as fallback) for a phrase.", "seo",
+                 ["network:public"], _obj(query=S, language=S, region=S), _obj(suggestions=ARR), timeout_s=20),
         ToolInfo("model.generate", "Model call", "Schema-constrained generation with the workspace's model profile and fallback.", "ai",
                  ["model"], _obj(task=S, prompt=S), _obj(output=OBJ), timeout_s=900),
     )
 }
 
 KIND_TOOLS: dict[str, list[str]] = {
-    "web_scraper": ["web.fetch", "rss.read", "sitemap.read", "html.extract", "ai.extract"],
+    "web_scraper": ["web.fetch", "rss.read", "sitemap.read", "html.extract", "ai.extract", "links.collect"],
     "news_monitor": ["web.fetch", "rss.read", "html.extract"],
     "persona_rewriter": ["model.generate", "content.save"],
     "multi_format": ["model.generate", "content.save"],
@@ -100,12 +110,17 @@ KIND_TOOLS: dict[str, list[str]] = {
     "custom_llm": ["model.generate"],
     "researcher": ["web.search", "web.fetch", "html.extract", "model.generate"],
     "fact_checker": ["model.generate"],
-    "site_auditor": ["web.fetch", "sitemap.read", "seo.analyze"],
-    "image_finder": ["web.fetch", "image.discover"],
+    "site_auditor": ["web.fetch", "sitemap.read", "seo.analyze", "links.collect"],
+    "image_finder": ["web.fetch", "image.discover", "image.search", "image.hash", "model.generate"],
     "change_detector": ["dataset.read", "dataset.upsert"],
     "http_action": ["http.request"],
     "notifier": ["notify.send"],
     "report_builder": ["model.generate", "content.save"],
+    "link_collector": ["web.fetch", "sitemap.read", "links.collect"],
+    "document_reader": ["web.fetch", "doc.read", "ai.extract"],
+    "page_watcher": ["web.fetch", "html.extract"],
+    "keyword_researcher": ["suggest.keywords", "web.fetch"],
+    "comparer": ["dataset.read", "content.save"],
 }
 
 Impl = Callable[..., Awaitable[Any]]
@@ -160,7 +175,9 @@ async def invoke(rctx, key: str, summary: Callable[[Any], dict[str, Any]] | None
         raise PermanentError(f"Unknown tool '{key}'")
     if key not in allowed_tools(rctx):
         raise ToolNotAllowed(f"{rctx.agent.name} is not allowed to use the tool '{key}'")
-    shown = {k: v for k, v in args.items() if isinstance(v, str | int | float | bool) or v is None}
+    # Small scalar arguments only: page bodies and texts would bloat every event.
+    shown = {k: v for k, v in args.items() if (isinstance(v, int | float | bool) or v is None or (isinstance(v, str) and len(v) <= 300))
+             and k not in ("html", "text")}
     await rctx.event("tool.called", f"{info.name}" + (f": {shown.get('url') or shown.get('query') or ''}" if shown.get("url") or shown.get("query") else ""),
                      data={"tool": key, "args": shown})
     rctx.note_tool(key)

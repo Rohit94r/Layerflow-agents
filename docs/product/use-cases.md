@@ -10,8 +10,8 @@ Two real client setups, end to end. Both run on the same LayerFlow install, in s
 
 ### Setup (≈15 min)
 
-1. **Clients → New client** → name *MarketPulse News*, industry *News & media*, blueprint **News media autopilot**, domain `marketpulse.in`.
-2. Configure the agents it created:
+1. **Clients → New client** → name *MarketPulse News*, industry *News & media*, domain `marketpulse.in`. Pick the starter agents below from the catalogue (or add them later from **Agents → Catalogue**).
+2. Configure the agents:
 
 | # | Agent (type) | Set this |
 | --- | --- | --- |
@@ -46,8 +46,8 @@ Once the owner trusts the output, turn approval off for low-risk formats, or kee
 
 ### Setup (≈20 min)
 
-1. **Clients → New client** → *CollegeCompass*, industry *Education*, blueprint **College / education portal**.
-2. The **Colleges** dataset is created with fields: name, city, state, type, NIRF rank, total fees (₹), average package (LPA), highest package (LPA), placement rate (%), rating, courses, entrance exams, website. Edit the fields freely, e.g. add `hostel_fees` or `cutoff_rank`.
+1. **Clients → New client** → *CollegeCompass*, industry *Education*. Create a **Colleges** dataset (Data → Datasets → New).
+2. Give the **Colleges** dataset fields such as: name, city, state, type, NIRF rank, total fees (₹), average package (LPA), highest package (LPA), placement rate (%), rating, courses, entrance exams, website. Edit the fields freely, e.g. add `hostel_fees` or `cutoff_rank`.
 3. Agents:
 
 | Agent (type) | Set this |
@@ -80,7 +80,7 @@ The table never hallucinates: numbers come straight from the records. The model 
 
 ### Setup (≈15 min)
 
-1. **Clients → New client** → *HackFinder*, industry *Events*, blueprint **Hackathon / event listings** (or start empty and add the agents yourself, since every agent below is a generic type).
+1. **Clients → New client** → *HackFinder*, industry *Events*. Activate the agents below from the catalogue: every one of them is a generic agent anyone can use.
 
 | # | Agent (type) | Set this |
 | --- | --- | --- |
@@ -100,4 +100,4 @@ The same chain (**collect → clean/sort → rewrite → save/publish**) works f
 
 ## Adding the next client
 
-Every new client follows the same loop: **blueprint → adjust agents → connect site → run → approve**. No new code and no new deployment. If a client needs something no agent type covers, start with a `custom_llm` agent (your own prompt + output fields) before writing code.
+Every new client follows the same loop: **pick agents from the catalogue → adjust → connect site → run → approve**. No new code and no new deployment. If a client needs something no agent type covers, start with a `custom_llm` agent (your own prompt + output fields) before writing code.

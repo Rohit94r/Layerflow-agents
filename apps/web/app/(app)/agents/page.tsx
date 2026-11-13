@@ -71,7 +71,7 @@ export default function AgentsPage() {
     <div className="mx-auto max-w-[1200px]">
       <PageHeader
         title="My agents"
-        subtitle="Chain any agents: collect → clean/sort → rewrite → save/publish. Packages are only starting points."
+        subtitle="Chain any agents: collect → clean/sort → rewrite → save/publish. Start from the catalogue or build your own."
         actions={
           <>
             <Button icon={<Store className="size-3.5" />} onClick={() => router.push("/catalogue")}>
@@ -134,7 +134,7 @@ export default function AgentsPage() {
                   <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-ink-2">
                     <Dot tone={st.tone} live={st.tone === "live"} /> {st.label}
                     <span className="text-muted">· v{a.version}</span>
-                    {a.source === "platform" ? <Badge className="ml-1">Catalogue</Badge> : a.source === "package" ? <Badge className="ml-1">Package</Badge> : null}
+                    {a.source === "platform" ? <Badge className="ml-1">Catalogue</Badge> : null}
                   </p>
                 </div>
               </div>

@@ -26,6 +26,44 @@ from app.platform.catalog import CONTENT_FORMATS, F
 from app.platform.content import primary_format
 from app.services.fetcher import Fetcher, FetchError
 
+SETUP_STEPS: dict[str, list[str]] = {
+    "nextjs": ["Add the LayerFlow receiver route to your Next.js app (see the guide).",
+               "Create a long random signing secret and put it in the site's environment as LAYERFLOW_SECRET.",
+               "Paste the route's full URL and the same secret here, then press Test: you should see 'answered 200'.",
+               "Optional: add your public site URL so published links point to the live pages."],
+    "wordpress": ["In WordPress go to Users → Profile → Application Passwords.",
+                  "Type a name like 'LayerFlow' and click Add New; copy the password it shows.",
+                  "Enter your site address, your WordPress username and that application password here.",
+                  "Choose Publish or Save as draft, then press Test."],
+    "webhook": ["Create an endpoint in Zapier, Make, n8n or your own backend that accepts POST requests.",
+                "Pick a signing secret and store it on the receiving side to verify the X-LayerFlow-Signature header.",
+                "Paste the URL and the secret here and press Test: a signed 'ping' is sent."],
+    "linkedin": ["Optional: create a LinkedIn developer app and get an access token with posting permission.",
+                 "Paste the token and your organization or member URN here.",
+                 "Without a token, posts are prepared for you to copy and paste (marked 'manual')."],
+    "telegram": ["Open Telegram, message @BotFather and send /newbot; copy the bot token it gives you.",
+                 "Add the bot to your channel or group as an admin.",
+                 "Enter the token and the channel (like @mychannel) here, then press Test."],
+    "x": ["Nothing to set up: X API access is paid, so threads are prepared for copy and paste.",
+          "Add your handle so prepared posts show which account they are for.",
+          "After publishing, open the content item: the ready-to-paste thread is under Publications."],
+    "ghost": ["In Ghost Admin open Settings → Integrations → Add custom integration.",
+              "Copy the Admin API key (it looks like id:secret) and the API URL.",
+              "Paste both here, choose Publish or Draft, and press Test."],
+    "slack": ["In Slack open Apps → Incoming Webhooks → Add to Slack.",
+              "Choose the channel and copy the webhook URL.",
+              "Paste it here and press Test (nothing is posted during the test)."],
+    "discord": ["In Discord open the channel's settings → Integrations → Webhooks → New Webhook.",
+                "Copy the webhook URL.", "Paste it here and press Test (nothing is posted during the test).",
+                "Optional: give the webhook a name and avatar so posts are easy to recognise."],
+    "email_smtp": ["Get your mail provider's SMTP details (Gmail: smtp.gmail.com, port 587, with an app password).",
+                   "Enter the host, port, username, password and the From address.",
+                   "Add default recipients separated by commas.", "Press Test: LayerFlow signs in without sending anything."],
+    "rest_api": ["Find your CRM's or system's API base URL (for Google Sheets: deploy an Apps Script web app).",
+                 "If the API needs a key, enter the header name (usually Authorization) and its value.",
+                 "Add any other hosts the API redirects to under 'Extra allowed hosts'.",
+                 "Press Test to check the API answers."],
+}
 FORMAT_OPTIONS = [{"value": k, "label": v} for k, v in CONTENT_FORMATS.items()]
 
 
@@ -46,7 +84,7 @@ class ConnectionKindInfo:
 
     def out(self) -> dict[str, Any]:
         return {"kind": self.kind, "name": self.name, "description": self.description, "icon": self.icon,
-                "auto_publish": self.auto_publish, "fields": self.fields, "docs": self.docs}
+                "auto_publish": self.auto_publish, "fields": self.fields, "docs": self.docs, "setup_steps": SETUP_STEPS.get(self.kind, [])}
 
     @property
     def secret_keys(self) -> set[str]:
@@ -305,10 +343,24 @@ def ghost_token(admin_key: str, now: int | None = None) -> str:
 
 
 def _check(resp, what: str) -> Any:
-    if resp.status_code >= 500 or resp.status_code == 429:
-        raise DeliveryError(f"{what} error {resp.status_code}", retryable=True)
-    if resp.status_code >= 400:
-        raise DeliveryError(f"{what} rejected the request ({resp.status_code}): {resp.text[:200]}")
+    """Turn an HTTP answer into data or a specific, plain-language error."""
+    code = resp.status_code
+    detail = ""
+    try:
+        body = resp.json()
+        detail = str(body.get("description") or body.get("message") or body.get("error") or "")[:160] if isinstance(body, dict) else ""
+    except ValueError:
+        detail = resp.text[:160]
+    if code == 429:
+        raise DeliveryError(f"{what} is rate limiting us (429); it will be retried later", retryable=True)
+    if code >= 500:
+        raise DeliveryError(f"{what} had a server error ({code}); it will be retried", retryable=True)
+    if code in (401, 403):
+        raise DeliveryError(f"{what} refused the credentials ({code}). Check the token, key or password." + (f" ({detail})" if detail else ""))
+    if code == 404:
+        raise DeliveryError(f"{what} was not found at this address (404). Check the URL." + (f" ({detail})" if detail else ""))
+    if code >= 400:
+        raise DeliveryError(f"{what} rejected the request ({code})" + (f": {detail}" if detail else ""))
     try:
         return resp.json()
     except ValueError:
@@ -588,8 +640,15 @@ async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, 
 
     try:
         await asyncio.to_thread(run)
-    except (OSError, smtplib.SMTPException) as exc:
-        raise DeliveryError(f"SMTP error: {exc}", retryable=isinstance(exc, OSError)) from exc
+    except smtplib.SMTPAuthenticationError as exc:
+        raise DeliveryError("SMTP login failed: check the username and password (Gmail and Outlook need an app password)") from exc
+    except smtplib.SMTPRecipientsRefused as exc:
+        raise DeliveryError(f"The mail server refused the recipients: {', '.join(exc.recipients)}") from exc
+    except smtplib.SMTPException as exc:
+        raise DeliveryError(f"SMTP error from {host}: {exc}") from exc
+    except OSError as exc:
+        raise DeliveryError(f"Could not reach the SMTP server {host}:{port} ({exc.__class__.__name__}); check host, port and security",
+                            retryable=True) from exc
 
 
 def rest_url(conn: Connection, path: str) -> str:

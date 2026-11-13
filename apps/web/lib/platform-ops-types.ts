@@ -110,13 +110,26 @@ export interface WorkspaceUsage {
 /* Agent catalogue (platform-owned agents built on agent kinds)         */
 /* ------------------------------------------------------------------ */
 
-export type CatalogCategory = "research" | "content" | "seo" | "data" | "publishing" | "sales" | "support" | "operations" | "assist";
+export type CatalogCategory =
+  | "collect"
+  | "images"
+  | "research"
+  | "content"
+  | "seo"
+  | "data"
+  | "publishing"
+  | "sales"
+  | "support"
+  | "operations"
+  | "assist";
 
 export interface CatalogAgent {
   key: string; // "seo_auditor", "research_analyst", "news_discovery", "content_writer", "fact_checker", …
   name: string;
   tagline: string;
   description: string;
+  /** One plain-language line: what a normal person uses it for. */
+  everyday_use: string;
   category: CatalogCategory;
   kind: AgentKind; // the runtime engine it is built on
   kind_category: AgentCategory;
@@ -378,3 +391,96 @@ export interface WorkspaceAdminFields {
 }
 
 export type { Module };
+
+/* ------------------------------------------------------------------ */
+/* Wave 3: images, progress (gamification from real data), usage per agent, unified activity */
+/* ------------------------------------------------------------------ */
+
+/** An image found or attached by agents. Open-licensed sources are preferred. */
+export interface MediaImage {
+  url: string;
+  thumb_url: string | null;
+  page_url: string | null; // where it was found
+  source: "page" | "og" | "openverse" | "wikimedia" | "upload";
+  license: string | null; // e.g. "CC BY 4.0", "CC0", "Public domain", null = unknown (use with care)
+  license_url: string | null;
+  open_license: boolean; // true for CC0 / PD / CC BY / CC BY-SA
+  credit: string | null; // creator / attribution line to show
+  width: number | null;
+  height: number | null;
+  hash: string | null; // perceptual dHash (16 hex chars) — equal/near hashes = same picture
+  alt: string | null; // alt text (page alt, caption, or AI-written when a vision model is configured)
+}
+
+/** ContentItem.images and FlowItem.data.images carry MediaImage[] (ContentItem.image_url = first image). */
+export interface ContentImages {
+  images: MediaImage[];
+}
+
+export interface Achievement {
+  key: string; // "first_run", "hundred_items", "first_publish", "streak_7", "five_agents", "first_connection", "first_dataset", "zero_failures_week", …
+  title: string; // "First run"
+  description: string; // "Run any agent once"
+  icon: string; // lucide name
+  unlocked: boolean;
+  unlocked_at: string | null;
+  progress: number; // 0..1 towards unlocking (computed from real counts)
+  target: number; // e.g. 100 (items)
+  current: number; // e.g. 42
+}
+
+/** GET /progress — everything derived from real workspace data (no fake points). */
+export interface WorkspaceProgress {
+  level: number; // 1..
+  level_name: string; // "Getting started", "Automator", "Pro operator", "Agent master"
+  xp: number; // total points
+  xp_level_start: number;
+  xp_next_level: number;
+  streak_days: number; // consecutive days (workspace timezone) with ≥1 successful run
+  best_streak_days: number;
+  today: { runs: number; items: number; content: number; published: number; records: number };
+  week: { runs: number; items: number; content: number; published: number; success_rate: number | null };
+  /** Estimate, clearly labelled in the UI: items × typical manual minutes per agent kind. */
+  time_saved_minutes_week: number;
+  achievements: Achievement[];
+  next_steps: { key: string; title: string; description: string; href: string; done: boolean }[]; // onboarding checklist
+  xp_rules: { action: string; points: number }[]; // shown in a "how points work" popover
+}
+
+/** GET /usage now also includes per-agent usage for the current month. */
+export interface AgentUsage {
+  agent_id: string;
+  name: string;
+  kind: string;
+  catalog_key: string | null;
+  runs: number;
+  succeeded: number;
+  failed: number;
+  items_out: number;
+  model_calls: number;
+  model_tokens: number;
+  tool_calls: number;
+  avg_duration_ms: number | null;
+  last_run_at: string | null;
+}
+
+export interface WorkspaceUsageWithAgents extends WorkspaceUsage {
+  by_agent: AgentUsage[];
+}
+
+/** GET /activity — one merged feed: execution events + content/publish/dataset/connection/member/agent audit events. */
+export interface ActivityItem {
+  id: string;
+  at: string;
+  category: "run" | "agent" | "content" | "publish" | "data" | "connection" | "team" | "system";
+  type: string; // e.g. "run.finished", "content.published", "agent.activated", "records.saved", "member.invited"
+  level: "info" | "success" | "warn" | "error";
+  title: string; // short human sentence: "Hackathon Sorter kept 19 of 44 items"
+  detail: string | null;
+  actor: string | null; // person or agent name
+  agent_id: string | null;
+  run_id: string | null;
+  link: string | null; // dashboard route
+  xp: number; // points this event earned (0 for most)
+  metrics: Record<string, number>; // e.g. { items: 19, removed: 25 }
+}

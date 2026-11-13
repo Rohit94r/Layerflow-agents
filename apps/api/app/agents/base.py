@@ -191,6 +191,7 @@ async def structured(
     validate: Callable[[T], list[str]] | None = None,
     max_repairs: int = 2,
     overrides: dict[str, Any] | None = None,
+    images: list[bytes] | None = None,
 ) -> tuple[T, uuid.UUID]:
     cfg = {**ctx.model_config(agent), **(overrides or {})}
     json_schema = inline_refs(schema.model_json_schema())
@@ -218,6 +219,7 @@ async def structured(
                 num_ctx=cfg.get("num_ctx"),
                 task=task,
                 context=context,
+                **({"images": images} if images else {}),
             )
         except ModelUnavailable as exc:
             await record_run(

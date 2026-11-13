@@ -287,11 +287,11 @@ BLUEPRINTS: dict[str, Blueprint] = {
             brand_color="#0891b2",
             version="1.0.0",
             agents=[
-                {"name": "SEO Site Auditor", "kind": "site_auditor", "catalog": "seo_auditor", "description": "Crawls and checks your site.",
+                {"name": "SEO Site Auditor", "kind": "site_auditor", "catalog": "seo_site_auditor", "description": "Crawls and checks your site.",
                  "config": {"max_pages": 40}},
                 {"name": "SEO Report", "kind": "report_builder", "catalog": "report_builder", "model": "writer",
                  "description": "Turns the audit into a report.", "config": {"title": "Weekly SEO audit {{date}}"}},
-                {"name": "SEO Alert", "kind": "notifier", "catalog": "notifier", "description": "Sends the report summary.",
+                {"name": "SEO Alert", "kind": "notifier", "catalog": "alerts_sender", "description": "Sends the report summary.",
                  "config": {"mode": "per_item", "template": "{{title}}\n{{summary}}"}},
             ],
             pipelines=[
@@ -333,12 +333,12 @@ BLUEPRINTS: dict[str, Blueprint] = {
                             "assign_rules": [{"if": {"field": "data.course", "op": "contains", "value": "MBA"}, "set": {"data.assigned_to": "MBA admissions desk"}},
                                              {"if": {"field": "data.course", "op": "contains", "value": "Data"}, "set": {"data.assigned_to": "Tech courses desk"}},
                                              {"if": {"field": "data.email", "op": "exists"}, "set": {"data.assigned_to": "General counsellor"}}]}},
-                {"name": "Save Leads", "kind": "dataset_builder", "catalog": "dataset_sync", "description": "Upserts leads by email.",
+                {"name": "Save Leads", "kind": "dataset_builder", "catalog": "dataset_saver", "description": "Upserts leads by email.",
                  "config": {"dataset": "@leads", "source_mode": "pipeline_items"}},
                 {"name": "CRM Sync", "kind": "http_action", "catalog": "crm_sync", "description": "Pushes leads to your CRM.",
                  "config": {"path": "/leads", "body_template": '{"email": "{{data.email}}", "name": "{{data.name}}", "phone": "{{data.phone}}", '
                                                               '"course": "{{data.course}}", "score": "{{data.score}}", "owner": "{{data.assigned_to}}"}'}},
-                {"name": "Follow-up Notifier", "kind": "notifier", "catalog": "notifier", "description": "Tells the team about each lead.",
+                {"name": "Follow-up Notifier", "kind": "notifier", "catalog": "alerts_sender", "description": "Tells the team about each lead.",
                  "config": {"mode": "per_item", "template": "New lead: {{data.name}} ({{data.course}}, {{data.city}}) → {{data.assigned_to}}, score {{data.score}}"}},
             ],
             pipelines=[
@@ -391,7 +391,7 @@ BLUEPRINTS: dict[str, Blueprint] = {
             agents=[
                 {"name": "Hackathon Scraper", "kind": "web_scraper", "description": "Finds open hackathons and extracts their details.",
                  "config": {"sources": [{"url": "https://devpost.com/api/hackathons?status[]=upcoming&status[]=open", "type": "json"}],
-                            "mode": "ai", "extract_fields": HACKATHON_EXTRACT, "follow_links": True, "max_items": 20, "max_age_hours": 0}},
+                            "mode": "auto", "extract_fields": HACKATHON_EXTRACT, "detail_follow": True, "max_items": 20, "max_age_hours": 0}},
                 {"name": "Hackathon Sorter", "kind": "data_transform", "description": "De-duplicates, drops closed events, sorts by deadline.",
                  "config": {"dedupe_by": ["url", "data.name"],
                             "filters": [{"field": "data.registration_deadline", "op": "date_after_today"}],

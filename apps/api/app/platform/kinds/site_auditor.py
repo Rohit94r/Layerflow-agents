@@ -29,7 +29,9 @@ CHECKS = {
     "missing_og": ("Missing Open Graph", "minor", "No og:title / og:description / og:image", "Add Open Graph tags for link previews"),
     "missing_jsonld": ("Missing structured data", "minor", "No application/ld+json", "Add Organization / Article JSON-LD"),
     "thin_content": ("Thin content", "minor", "Fewer than 150 words", "Expand or consolidate thin pages"),
+    "broken_links": ("Broken links", "critical", "Links that return an error or do not answer", "Fix or remove each link (page shown after →)"),
 }
+MAX_LINK_CHECKS = 300
 
 
 def analyze_page(html: str, url: str, status: int = 200) -> dict[str, Any]:
@@ -95,6 +97,8 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
     limit = int(cfg.get("max_pages", 25))
     queue = await _discover(ctx, targets[0], limit, cfg.get("use_sitemap", True)) if cfg.get("site_url") else targets[:limit]
     host = urlsplit(queue[0]).hostname
+    links_only = cfg.get("checks") == "links"
+    link_sources: dict[str, str] = {}
     pages: list[dict[str, Any]] = []
     seen: set[str] = set()
     while queue and len(pages) < limit:
@@ -112,6 +116,13 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
                 await ctx.log(f"Skipped (robots.txt): {url}", "warn")
                 continue
             page = {"url": url, "status": exc.status or 0, "title": None, "issues": ["broken"], "links": []}
+            res = None
+        if links_only:
+            page["issues"] = [i for i in page["issues"] if i == "broken"]
+            if res is not None:
+                for link, _ in await invoke(ctx, "links.collect", summary=lambda r: {"links": len(r)}, html=res.text, url=res.final_url or url,
+                                            same_site=not cfg.get("check_external_links")):
+                    link_sources.setdefault(link, res.final_url or url)
         pages.append(page)
         for link in page.get("links") or []:
             if urlsplit(link).hostname == host and link not in seen and len(seen) + len(queue) < limit * 3:
@@ -121,6 +132,24 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
     for p in pages:
         for i in p["issues"]:
             by_issue[i].append(p["url"])
+    if links_only:
+        status_of = {p["url"]: p["status"] for p in pages}
+        checked = 0
+        for link, on_page in list(link_sources.items())[:MAX_LINK_CHECKS]:
+            await ctx.check_cancel()
+            status = status_of.get(link)
+            if status is None:
+                checked += 1
+                try:
+                    status = (await invoke(ctx, "web.fetch", summary=lambda r: {"status": r.status}, url=link)).status
+                except FetchError as exc:
+                    if exc.kind == "robots":
+                        continue
+                    status = exc.status or 0
+            if not status or status >= 400:
+                by_issue["broken_links"].append(f"{link} → {on_page}")
+        await ctx.log(f"Checked {len(link_sources)} link(s) ({checked} fetched): {len(by_issue['broken_links'])} broken")
+        by_issue.pop("broken", None)
     titles: dict[str, list[str]] = defaultdict(list)
     for p in pages:
         if p.get("title"):
@@ -128,8 +157,8 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
     for urls in titles.values():
         if len(urls) > 1:
             by_issue["duplicate_title"] += urls
-    findings = [_finding(k, CHECKS[k][0], CHECKS[k][1], CHECKS[k][2], f"{len(v)} page(s) affected", affected=v, fix=CHECKS[k][3])
-                for k, v in by_issue.items()]
+    findings = [_finding(k, CHECKS[k][0], CHECKS[k][1], CHECKS[k][2], f"{len(v)} {'link' if k == 'broken_links' else 'page'}(s) affected",
+                         affected=v, fix=CHECKS[k][3]) for k, v in by_issue.items() if v]
     findings.sort(key=lambda f: (SEVERITY_ORDER.get(f["severity"], 9), -f["affected_count"]))
     report = report_markdown(targets[0], pages, findings)
     ctx.outputs["report"] = report

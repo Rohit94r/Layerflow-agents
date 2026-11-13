@@ -11,6 +11,8 @@ import {
   FileText,
   Globe2,
   Heart,
+  ImageOff,
+  Images,
   Instagram,
   Linkedin,
   Mail,
@@ -28,10 +30,12 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { Banner, Button, Card, Checkbox, cn, Dialog, Field, PageHeader, QueryView, Skeleton, Tabs, Textarea } from "@/components/ui";
+import { ImageGallery, LicenseBadge } from "@/components/platform/image-gallery";
 import { CopyButton, Empty, Markdown, StatusPill, usePermissions } from "@/components/platform/kit";
 import { del, get, patch, post } from "@/lib/api";
 import { ago, dateTime, hostOf, initials, titleCase } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
+import type { MediaImage } from "@/lib/platform-ops-types";
 import type { Connection, ContentFormat, ContentItem, ContentPublication, ContentVariant } from "@/lib/platform-types";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -47,6 +51,12 @@ const FORMAT_META: Record<ContentFormat, { label: string; icon: LucideIcon; limi
   whatsapp_message: { label: "WhatsApp", icon: MessageCircle, limit: 4096 },
 };
 const LONG_FORM: ContentFormat[] = ["article", "blog_post", "newsletter"];
+
+/** A tab is one format, or the "images" tab. */
+type TabKey = ContentFormat | "images";
+
+/** Older backends may not send `images` yet. */
+const imagesOf = (item: ContentItem): MediaImage[] => item.images ?? [];
 
 const splitThread = (body: string) =>
   body
@@ -86,8 +96,10 @@ function ContentDetail({ item }: { item: ContentItem }) {
     const seen = new Set<ContentFormat>();
     return item.variants.filter((v) => (seen.has(v.format) ? false : (seen.add(v.format), true))).map((v) => v.format);
   }, [item.variants]);
-  const [tab, setTab] = useState<ContentFormat | null>(formats[0] ?? null);
-  const active = tab && formats.includes(tab) ? tab : (formats[0] ?? null);
+  const images = imagesOf(item);
+  const tabKeys: TabKey[] = images.length ? [...formats, "images"] : formats;
+  const [tab, setTab] = useState<TabKey | null>(formats[0] ?? null);
+  const active: TabKey | null = tab && tabKeys.includes(tab) ? tab : (tabKeys[0] ?? null);
 
   const approve = useAction(() => post<ContentItem>(`/content/${item.id}/approve`), { success: "Approved", invalidate: [["content"]] });
   const remove = useAction(() => del<void>(`/content/${item.id}`), {
@@ -190,13 +202,24 @@ function ContentDetail({ item }: { item: ContentItem }) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
-          {formats.length && active ? (
+          {tabKeys.length && active ? (
             <>
-              <Tabs
+              <Tabs<TabKey>
                 value={active}
                 onChange={setTab}
                 className="mb-5"
-                tabs={formats.map((f) => {
+                tabs={tabKeys.map((f) => {
+                  if (f === "images")
+                    return {
+                      value: f,
+                      label: (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Images className="size-3.5" aria-hidden />
+                          Images
+                        </span>
+                      ),
+                      count: images.length,
+                    };
                   const Icon = FORMAT_META[f]?.icon ?? FileText;
                   return {
                     value: f,
@@ -209,7 +232,11 @@ function ContentDetail({ item }: { item: ContentItem }) {
                   };
                 })}
               />
-              <VariantPanel key={active} item={item} format={active} canEdit={can("content.approve")} editReason={denied} />
+              {active === "images" ? (
+                <ImagesPanel item={item} canEdit={can("content.approve")} editReason={denied} />
+              ) : (
+                <VariantPanel key={active} item={item} format={active} canEdit={can("content.approve")} editReason={denied} />
+              )}
             </>
           ) : (
             <Empty icon={<FileText />} title="No formats yet" body="This item has no generated variants." />
@@ -238,6 +265,61 @@ function ContentDetail({ item }: { item: ContentItem }) {
         <p className="text-[13px] text-ink-2">“{item.title}”</p>
       </Dialog>
     </>
+  );
+}
+
+/* ---------------- Images tab ---------------- */
+
+function ImagesPanel({ item, canEdit, editReason }: { item: ContentItem; canEdit: boolean; editReason: string | null }) {
+  const images = imagesOf(item);
+  const setCover = useAction((img: MediaImage) => patch<ContentItem>(`/content/${item.id}`, { image_url: img.url }), {
+    success: "Cover picture updated",
+    error: "Couldn't change the cover",
+    invalidate: [["content"]],
+  });
+  const unknown = images.filter((i) => !i.open_license).length;
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-line bg-surface-2/60 px-4 py-3 text-[13px] leading-relaxed text-ink-2">
+        <p>
+          Pictures your agents found for this piece. Ones marked <span className="font-medium text-ok">Open licence</span> can be published as long as you keep the credit shown.
+          {unknown ? ` ${unknown === 1 ? "One picture has" : `${unknown} pictures have`} an unknown licence, so check the rights before using ${unknown === 1 ? "it" : "them"}.` : ""}
+        </p>
+        <p className="mt-1 text-muted">The cover is the picture shown at the top of the article and on your website.</p>
+      </div>
+      <ImageGallery
+        images={images}
+        cover={item.image_url}
+        onSetCover={(img) => setCover.mutate(img)}
+        coverDisabledReason={!canEdit ? (editReason ?? "You can't change the cover") : setCover.isPending ? "Saving…" : null}
+        empty="No pictures were found for this piece yet."
+      />
+    </div>
+  );
+}
+
+function CoverImage({ item }: { item: ContentItem }) {
+  const [broken, setBroken] = useState(false);
+  const src = item.image_url;
+  if (!src) return null;
+  const meta = imagesOf(item).find((i) => i.url === src);
+  if (broken)
+    return (
+      <div className="mb-8 flex aspect-[16/9] items-center justify-center gap-2 rounded-xl bg-surface-2 text-[12.5px] text-muted">
+        <ImageOff className="size-4" aria-hidden /> The cover picture couldn&apos;t be loaded
+      </div>
+    );
+  return (
+    <figure className="mb-8">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt={meta?.alt ?? ""} onError={() => setBroken(true)} className="aspect-[16/9] w-full rounded-xl object-cover" />
+      {meta && (meta.credit || meta.license) ? (
+        <figcaption className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+          {meta.credit ? <span>© {meta.credit}</span> : null}
+          <LicenseBadge img={meta} />
+        </figcaption>
+      ) : null}
+    </figure>
   );
 }
 
@@ -360,6 +442,7 @@ function LongFormPreview({ item, variant }: { item: ContentItem; variant: Conten
   return (
     <Card className="px-5 py-8 sm:px-10 sm:py-12">
       <article className="mx-auto max-w-[680px]">
+        <CoverImage key={item.image_url ?? "none"} item={item} />
         <h1 className="mb-6 font-serif text-[28px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">{title}</h1>
         <Markdown text={body} serif />
       </article>

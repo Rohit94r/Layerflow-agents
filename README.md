@@ -59,7 +59,7 @@ docs/             Everything else: product, setup, integrations, API, ops, decis
 | A catalogue agent (preset of an engine) | `apps/api/app/platform/catalog_agents.py` | no code: a data entry |
 | A tool agents can call | `apps/api/app/platform/tools/` | tool registry (`invoke()` enforces permissions, timeouts, audit) |
 | A connection type (CRM, channel) | `apps/api/app/platform/connections.py` | `CONNECTION_KINDS` |
-| A workflow package | `apps/api/app/platform/blueprints.py` | package list (versioned, never overwrites) |
+| A sample workspace for demos/seeding | `apps/api/app/platform/seed.py` | `python -m app.cli seed-demo-platform` |
 | Plans / limits | `apps/api/app/platform/plans.py` | enforced at enqueue |
 | Database change | `apps/api/alembic/versions/` | `python -m app.cli migrate` |
 | A dashboard screen | `apps/web/app/(app)/<route>/page.tsx` + `components/platform/` | add demo handler in `apps/web/lib/demo/` |

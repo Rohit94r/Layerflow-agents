@@ -223,14 +223,14 @@ async def test_quotas_and_catalogue_entitlement(authed, new_client, monkeypatch)
     await make_tenant()
     b = await login(new_client(), B_EMAIL)
     catalog = (await b.get(f"{API}/catalog")).json()["items"]
-    assert len(catalog) >= 24 and {"seo_auditor", "lead_qualifier", "crm_sync", "support_assistant", "event_finder"} <= {c["key"] for c in catalog}
+    assert len(catalog) == 48 and all(c["everyday_use"] for c in catalog) and {"seo_site_auditor", "broken_link_checker", "lead_qualifier", "crm_sync", "support_assistant", "event_finder"} <= {c["key"] for c in catalog}
     pro = next(c for c in catalog if c["key"] == "research_analyst")
     assert pro["entitled"] is False and pro["pricing"]["tier"] == "pro"
     r = await b.post(f"{API}/catalog/research_analyst/activate")
     assert r.status_code == 403 and r.json()["error"]["code"] == "upgrade_required"
-    act = (await b.post(f"{API}/catalog/seo_auditor/activate", json={"name": "Site audit"})).json()
-    assert act["source"] == "platform" and act["catalog_key"] == "seo_auditor" and act["version"] == 1 and "seo.analyze" in act["tools"]
-    assert next(c for c in (await b.get(f"{API}/catalog")).json()["items"] if c["key"] == "seo_auditor")["activated_agent_ids"] == [act["id"]]
+    act = (await b.post(f"{API}/catalog/broken_link_checker/activate", json={"name": "Site audit"})).json()
+    assert act["source"] == "platform" and act["catalog_key"] == "broken_link_checker" and act["config"]["checks"] == "links" and act["version"] == 1 and "seo.analyze" in act["tools"]
+    assert next(c for c in (await b.get(f"{API}/catalog")).json()["items"] if c["key"] == "broken_link_checker")["activated_agent_ids"] == [act["id"]]
 
     for i in range(4):
         await agent(b, f"Agent {i}")
@@ -508,7 +508,8 @@ async def test_public_api_daily_quota(authed, monkeypatch):
 async def test_tools_registry_and_new_kinds_inline(authed):
     tools = {t["key"]: t for t in (await authed.get(f"{API}/tools")).json()["items"]}
     assert {"web.fetch", "web.search", "rss.read", "sitemap.read", "html.extract", "ai.extract", "seo.analyze", "dataset.read",
-            "dataset.upsert", "content.save", "publish.connection", "http.request", "notify.send", "image.discover", "model.generate"} == set(tools)
+            "dataset.upsert", "content.save", "publish.connection", "http.request", "notify.send", "image.discover", "model.generate",
+            "links.collect", "doc.read", "image.search", "image.hash", "suggest.keywords"} == set(tools)
     assert tools["http.request"]["side_effects"] is True and tools["web.fetch"]["side_effects"] is False
 
     checker = await agent(authed, "Checker", "fact_checker")

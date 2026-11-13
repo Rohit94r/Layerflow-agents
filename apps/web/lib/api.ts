@@ -47,6 +47,8 @@ interface Options {
   query?: Query;
   text?: boolean;
   redirectOn401?: boolean;
+  /** Act on another workspace than the active one (sent as X-Workspace). */
+  workspace?: string;
 }
 
 let redirecting = false;
@@ -75,7 +77,7 @@ async function demoApi<T>(path: string, opts: Options): Promise<T> {
   const query: Record<string, string> = {};
   for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== "") query[k] = String(v);
   try {
-    return await demoFetch<T>(opts.method ?? "GET", path, query, opts.body, Boolean(opts.text));
+    return await demoFetch<T>(opts.method ?? "GET", path, query, opts.body, Boolean(opts.text), opts.workspace);
   } catch (e) {
     if (isDemoError(e)) throw new ApiError(e.status, e.code, e.message);
     throw e;
@@ -88,7 +90,7 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: opts.text ? "text/html" : "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   if (method !== "GET") headers["X-CSRF-Token"] = csrfToken();
-  const ws = activeWorkspace();
+  const ws = opts.workspace ?? activeWorkspace();
   if (ws) headers["X-Workspace"] = ws;
   let res: Response;
   try {

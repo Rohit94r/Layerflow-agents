@@ -7,13 +7,14 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { agentStatus } from "@/components/platform/agent-utils";
 import { ConfigForm, missingRequired } from "@/components/platform/config-form";
+import { ImageGallery } from "@/components/platform/image-gallery";
 import { AgentGlyph, CATEGORY_META, Dot, Kpi, Markdown, StatusPill, categoryOf, formatEvery, usePermissions } from "@/components/platform/kit";
 import { EventTimeline, LiveBadge, useExecutionEvents } from "@/components/platform/live-events";
 import { Badge, Banner, Button, Card, Dialog, ErrorState, Field, Input, Select, Skeleton, Tabs, Textarea, Toggle, cn, td, th } from "@/components/ui";
 import { ApiError, del, get, patch, post } from "@/lib/api";
 import { ago, dateTime, ms, num, pct, until } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import type { AgentExecution, AgentOutputs, AgentVersion, ManagedAgent, ToolInfo } from "@/lib/platform-ops-types";
+import type { AgentExecution, AgentOutputs, AgentVersion, ManagedAgent, MediaImage, ToolInfo } from "@/lib/platform-ops-types";
 import type { AgentTestResult, AgentType, ContentItem, PipelineRun } from "@/lib/platform-types";
 
 type Tab = "overview" | "activity" | "config" | "tools" | "history" | "outputs";
@@ -365,9 +366,17 @@ function OutputsTab({ a }: { a: ManagedAgent }) {
   if (out.isError) return <ErrorState error={out.error} onRetry={() => out.refetch()} />;
   const o = out.data;
   const items = o.items ?? [];
-  const keys = [...new Set(items.flatMap((i) => Object.keys(i.data ?? {})))].slice(0, 5);
+  const keys = [...new Set(items.flatMap((i) => Object.keys(i.data ?? {})))].filter((k) => k !== "images").slice(0, 5);
+  const images = items.flatMap((i) => (Array.isArray(i.data?.images) ? (i.data.images as MediaImage[]) : []));
   return (
     <div className="space-y-6">
+      {images.length ? (
+        <Card className="p-5">
+          <p className="text-[13.5px] font-semibold text-ink">Pictures found</p>
+          <p className="mb-4 text-[12px] text-muted">{images.length} images · green badges are free to reuse with the credit shown</p>
+          <ImageGallery images={images} />
+        </Card>
+      ) : null}
       {o.report ? (
         <Card className="p-6">
           <Markdown text={o.report} />
@@ -578,7 +587,7 @@ function AgentPage() {
               </span>
               <span className="text-muted">·</span>
               <span>v{a.version}</span>
-              <Badge>{a.source === "platform" ? "Catalogue" : a.source === "package" ? `Package${a.package_key ? ` · ${a.package_key.replace(/_/g, " ")}` : ""}` : "Custom"}</Badge>
+              <Badge>{a.source === "platform" ? "From the catalogue" : "Custom"}</Badge>
               {a.schedule.every_minutes ? (
                 <Badge tone="info">
                   <CalendarClock className="size-3" /> {formatEvery(a.schedule.every_minutes)}

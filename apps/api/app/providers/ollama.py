@@ -33,10 +33,16 @@ class OllamaProvider:
         num_ctx: int | None = None,
         task: str | None = None,
         context: dict[str, Any] | None = None,
+        images: list[bytes] | None = None,
     ) -> ModelResult:
+        import base64
+
+        user: dict[str, Any] = {"role": "user", "content": prompt}
+        if images:  # vision models (llava, moondream…) take base64 images on the message
+            user["images"] = [base64.b64encode(b).decode() for b in images]
         body: dict[str, Any] = {
             "model": model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "messages": [{"role": "system", "content": system}, user],
             "stream": False,
             "keep_alive": "15m",
             "options": {"temperature": temperature, "num_predict": max_tokens, "repeat_penalty": 1.1},
@@ -69,7 +75,7 @@ class OllamaProvider:
             latency_ms=latency,
             raw={k: data.get(k) for k in ("total_duration", "load_duration", "eval_duration", "done_reason")},
         )
-       
+
 
     async def embed(self, *, model: str, texts: list[str]) -> list[list[float]]:
         try:

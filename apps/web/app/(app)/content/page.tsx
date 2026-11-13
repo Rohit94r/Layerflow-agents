@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Button, cn, PageHeader, QueryView, Skeleton } from "@/components/ui";
+import { ContentThumb } from "@/components/platform/image-gallery";
 import { Empty, FilterChips, SearchInput, StatusPill } from "@/components/platform/kit";
 import { get } from "@/lib/api";
 import { ago } from "@/lib/format";
@@ -164,30 +165,36 @@ function ContentList() {
 function ContentRow({ item }: { item: ContentItem }) {
   const score = item.quality ? (item.quality.score <= 1 ? Math.round(item.quality.score * 100) : Math.round(item.quality.score)) : null;
   const formats = Array.from(new Set(item.variants.map((v) => v.format)));
+  const images = item.images ?? [];
+  const thumb = item.image_url ?? images[0]?.thumb_url ?? images[0]?.url ?? null;
   return (
     <li>
       <Link href={`/content/${item.id}`} className="group flex flex-col gap-2 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:flex-row sm:items-center sm:gap-6 sm:px-5">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-medium text-ink group-hover:text-accent">{item.title}</p>
-          {item.summary ? <p className="mt-0.5 line-clamp-1 text-[12.5px] text-ink-2">{item.summary}</p> : null}
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
-            {item.pipeline_name ? <span className="truncate">{item.pipeline_name}</span> : null}
-            {formats.length ? (
-              <span className="inline-flex items-center gap-1.5" aria-label={`Formats: ${formats.map((f) => FORMAT_META[f]?.label ?? f).join(", ")}`}>
-                {formats.map((f) => {
-                  const Icon = FORMAT_META[f]?.icon ?? FileText;
-                  return (
-                    <span key={f} title={FORMAT_META[f]?.label ?? f}>
-                      <Icon className="size-3.5" aria-hidden />
-                    </span>
-                  );
-                })}
-              </span>
-            ) : null}
-            <span className="sm:hidden">{ago(item.created_at)}</span>
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <ContentThumb src={thumb} alt="" className="size-14" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] font-medium text-ink group-hover:text-accent">{item.title}</p>
+            {item.summary ? <p className="mt-0.5 line-clamp-1 text-[12.5px] text-ink-2">{item.summary}</p> : null}
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted">
+              {item.pipeline_name ? <span className="truncate">{item.pipeline_name}</span> : null}
+              {formats.length ? (
+                <span className="inline-flex items-center gap-1.5" aria-label={`Formats: ${formats.map((f) => FORMAT_META[f]?.label ?? f).join(", ")}`}>
+                  {formats.map((f) => {
+                    const Icon = FORMAT_META[f]?.icon ?? FileText;
+                    return (
+                      <span key={f} title={FORMAT_META[f]?.label ?? f}>
+                        <Icon className="size-3.5" aria-hidden />
+                      </span>
+                    );
+                  })}
+                </span>
+              ) : null}
+              {images.length > 1 ? <span>{images.length} images</span> : null}
+              <span className="sm:hidden">{ago(item.created_at)}</span>
+            </div>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-4">
+        <div className="flex shrink-0 items-center gap-4 pl-[72px] sm:pl-0">
           {score !== null ? (
             <span className="text-[12px] text-muted tabular" title="Quality score">
               <span className={cn("font-semibold", score >= 85 ? "text-ok" : score >= 70 ? "text-ink" : "text-warn")}>{score}</span>
@@ -225,9 +232,12 @@ function ContentSkeleton({ rowsOnly }: { rowsOnly?: boolean }) {
   const rows = (
     <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="space-y-2 px-5 py-4">
-          <Skeleton className="h-4 w-2/3" />
-          <Skeleton className="h-3 w-1/2" />
+        <div key={i} className="flex items-center gap-4 px-5 py-4">
+          <Skeleton className="size-14 shrink-0 rounded-lg" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-2/3" />
+            <Skeleton className="h-3 w-1/2" />
+          </div>
         </div>
       ))}
     </div>

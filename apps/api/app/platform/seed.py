@@ -21,6 +21,11 @@ from app.platform.content import make_variant
 from app.platform.datasets import upsert_record
 
 SAMPLE_NOTE = "Sample data: fictional, illustrative figures for the demo"
+# A well-known Wikimedia Commons example file. Licence left unknown on purpose: replace sample images before publishing.
+SAMPLE_IMAGE = {"url": "https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg", "thumb_url": None,
+                "page_url": "https://commons.wikimedia.org/wiki/File:Example.jpg", "source": "upload", "license": None, "license_url": None,
+                "open_license": False, "credit": "Sample image (Wikimedia Commons example file)", "width": 275, "height": 297, "hash": None,
+                "alt": "Sample illustration for demo content"}
 
 WORKSPACES = [
     {"slug": "marketpulse", "name": "MarketPulse", "industry": "news_media", "brand_color": "#2563eb",
@@ -139,7 +144,8 @@ async def _seed_market(t: Tenant) -> int:
 
         agents = await tenant_agents(db, t.id)
         runs = []
-        for hours_ago, items in ((26, 2), (2, 1)):
+        # One successful run a day for five days, so the streak, points and achievements reflect real history.
+        for hours_ago, items in ((98, 3), (74, 2), (50, 4), (26, 2), (2, 1)):
             started = utcnow() - timedelta(hours=hours_ago)
             steps = initial_steps(pipe.steps, agents)
             for i, s in enumerate(steps):
@@ -159,11 +165,12 @@ async def _seed_market(t: Tenant) -> int:
             variants = [make_variant(f, body, spec["title"] if f in ("article", "newsletter") else None) for f, body in formats.items()]
             created = utcnow() - timedelta(hours=24 - i * 8)
             db.add(ContentItem(
-                tenant_id=t.id, run_id=runs[0 if i < 2 else 1].id, pipeline_id=pipe.id, title=spec["title"],
+                tenant_id=t.id, run_id=runs[-2 if i < 2 else -1].id, pipeline_id=pipe.id, title=spec["title"],
                 slug=f"sample-{i + 1}-" + "-".join(spec["title"].lower().split()[1:5]).replace(",", "").replace(";", "").replace("%", "pct")[:40],
                 summary=spec["summary"], source_url=None, source_name="Sample data", persona="MarketPulse markets desk",
                 status=spec["status"], tags=spec["tags"], variants=variants, publications=[],
                 quality={"score": 100, "flags": []}, source_text=spec["article"], created_at=created, updated_at=created,
+                images=[SAMPLE_IMAGE], image_url=SAMPLE_IMAGE["url"],
                 published_at=created if spec["status"] == "published" else None,
             ))
         await db.commit()

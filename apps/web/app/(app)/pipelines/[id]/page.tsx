@@ -5,13 +5,14 @@ import { ArrowDown, ArrowLeft, ArrowUp, Clock, Filter, Hand, History, Play, Plus
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { FlowLine, flowLabel, flowState, type FlowState } from "@/components/platform/flow";
 import { AgentGlyph, CATEGORY_META, CopyField, StatusPill, categoryOf, formatEvery, usePermissions } from "@/components/platform/kit";
 import { Badge, Button, Card, Dialog, ErrorState, Input, Select, Skeleton, Toggle, cn } from "@/components/ui";
 import { del, get, patch, post } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import type { ManagedAgent, PipelineVersion, StepCondition } from "@/lib/platform-ops-types";
-import type { AgentType, Pipeline, PipelineRun } from "@/lib/platform-types";
+import type { AgentType, Pipeline, PipelineRun, RunStep } from "@/lib/platform-types";
 
 interface DraftStep {
   key: string;
@@ -54,11 +55,11 @@ function toDraft(p: Pipeline): DraftStep[] {
   }));
 }
 
-function Connector({ onAdd, disabled }: { onAdd: () => void; disabled?: boolean }) {
+function Connector({ onAdd, disabled, state = "idle", label }: { onAdd: () => void; disabled?: boolean; state?: FlowState; label?: string | null }) {
   return (
-    <div className="group relative flex h-10 justify-center">
-      <span className="absolute top-0 bottom-0 w-px bg-line-strong" aria-hidden />
-      <ArrowDown className="absolute bottom-0 size-3 translate-y-[3px] text-line-strong" aria-hidden />
+    <div className="group relative flex h-12 justify-center">
+      <FlowLine state={state} label={label} className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2" />
+      <ArrowDown className={cn("absolute bottom-0 size-3 translate-y-[3px]", state === "done" ? "text-ok" : state === "failed" ? "text-bad" : state === "running" ? "text-accent" : "text-line-strong")} aria-hidden />
       {!disabled ? (
         <button type="button" onClick={onAdd} className="relative z-[1] mt-2 flex size-6 items-center justify-center rounded-full border border-line bg-surface text-muted opacity-0 shadow-sm transition-opacity group-hover:opacity-100 hover:text-accent focus:opacity-100" aria-label="Insert a step here">
           <Plus className="size-3.5" />
@@ -78,7 +79,9 @@ function StepCard({
   onMove,
   onRemove,
   readOnly,
+  live,
 }: {
+  live?: RunStep;
   step: DraftStep;
   index: number;
   total: number;
@@ -94,7 +97,7 @@ function StepCard({
   const color = CATEGORY_META[cat].color;
   const op = COND_OPS.find((o) => o.value === step.condition?.op);
   return (
-    <div className="animate-in relative overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
+    <div className={cn("animate-in relative overflow-hidden rounded-xl border bg-surface shadow-sm", live?.status === "running" ? "pulse-soft border-accent/50" : live?.status === "failed" ? "border-bad/40" : "border-line")}>
       <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: color }} aria-hidden />
       <div className="flex items-start gap-3 py-4 pr-4 pl-5">
         <AgentGlyph kind={step.type === "approval" ? "approval" : agent?.kind} icon={type?.icon} category={cat} />
@@ -110,6 +113,7 @@ function StepCard({
               </Badge>
             ) : null}
             {step.on_error !== "stop" ? <Badge>{step.on_error === "retry" ? `retry ×${step.retries}` : "continue on error"}</Badge> : null}
+            {live && live.status !== "pending" ? <StatusPill status={live.type === "approval" && live.status === "running" ? "awaiting_approval" : live.status} className="ml-auto" /> : null}
           </div>
           <p className="mt-0.5 truncate text-[14px] font-semibold text-ink">{step.type === "approval" ? step.label || "Human approval" : (step.label || agent?.name) ?? "Unknown agent"}</p>
           <p className="truncate text-[12.5px] text-ink-2">
@@ -272,6 +276,14 @@ export default function PipelineBuilderPage() {
   const perms = usePermissions();
   const readOnly = !perms.can("agents.manage");
   const pipeline = useQuery({ queryKey: ["pipeline", id], queryFn: () => get<Pipeline>(`/pipelines/${id}`), enabled: !isNew });
+  // latest run of this workflow, so the canvas can show items flowing between steps
+  const lastRun = useQuery({
+    queryKey: ["runs", "latest", id],
+    queryFn: () => get<{ items: PipelineRun[] }>("/runs", { pipeline_id: id, limit: 1 }),
+    enabled: !isNew,
+    select: (d) => d.items[0],
+    refetchInterval: (q) => (q.state.data?.items[0] && ["queued", "running"].includes(q.state.data.items[0].status) ? 1500 : 8000),
+  });
   const agents = useQuery({ queryKey: ["agents"], queryFn: () => get<{ items: ManagedAgent[] }>("/agents") });
   const types = useQuery({ queryKey: ["agent-types"], queryFn: () => get<{ items: AgentType[] }>("/agent-types"), staleTime: Infinity });
   const versions = useQuery({ queryKey: ["pipeline-versions", id], queryFn: () => get<{ items: PipelineVersion[] }>(`/pipelines/${id}/versions`), enabled: !isNew });
@@ -435,9 +447,19 @@ export default function PipelineBuilderPage() {
               ) : null}
             </div>
 
+            {lastRun.data && ["queued", "running", "awaiting_approval"].includes(lastRun.data.status) ? (
+              <Link href={`/runs/${lastRun.data.id}`} className="mt-3 flex items-center justify-center gap-2 rounded-full border border-accent/30 bg-accent-soft py-1.5 text-[12.5px] font-medium text-accent">
+                <span className="live-dot size-1.5 rounded-full bg-accent" /> {lastRun.data.status === "awaiting_approval" ? "Waiting for your approval" : "Running now"}: open the live view
+              </Link>
+            ) : null}
             {steps.map((s, i) => (
               <div key={s.key}>
-                <Connector onAdd={() => setAdding(i)} disabled={readOnly} />
+                <Connector
+                  onAdd={() => setAdding(i)}
+                  disabled={readOnly}
+                  state={dirty ? "idle" : flowState(i === 0 ? undefined : lastRun.data?.steps[i - 1], lastRun.data?.steps[i])}
+                  label={dirty ? null : flowLabel(lastRun.data?.steps[i])}
+                />
                 <StepCard
                   step={s}
                   index={i}
@@ -448,6 +470,7 @@ export default function PipelineBuilderPage() {
                   onMove={(d) => move(i, d)}
                   onRemove={() => setSteps((prev) => prev.filter((x) => x.key !== s.key))}
                   readOnly={readOnly}
+                  live={dirty ? undefined : lastRun.data?.steps[i]}
                 />
               </div>
             ))}

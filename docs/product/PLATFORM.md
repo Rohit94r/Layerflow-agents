@@ -6,7 +6,7 @@ triggers them on a schedule, from its website or from its app, and watches every
 One shared LayerFlow install runs every customer, and each customer's agents, data, credentials and history stay isolated.
 
 > LayerFlow started as the newsroom engine for The Executive Narrative (TEN). That engine still runs unchanged as the
-> **Executive editorial package / Newsroom module**. The original plan is in [`original-ten-plan.md`](./original-ten-plan.md).
+> **Newsroom module**. The original plan is in [`original-ten-plan.md`](./original-ten-plan.md).
 
 ---
 
@@ -14,7 +14,7 @@ One shared LayerFlow install runs every customer, and each customer's agents, da
 
 ```
 Sign up (or you create the client) ─► Connect website/app ─► Activate agents from the catalogue ─► Configure
-   ─► Chain them into a workflow (or install a package) ─► Schedule / webhook / API trigger
+   ─► Chain them into a workflow ─► Schedule / webhook / API trigger
    ─► Watch live activity ─► Approve ─► Results land on their site, CRM, channels and datasets
 ```
 
@@ -30,7 +30,7 @@ Sign up (or you create the client) ─► Connect website/app ─► Activate ag
 ## 2. Core concepts
 
 ```
-Platform (you, the operator)        plans · catalogue · packages · health · all clients (support access is audited)
+Platform (you, the operator)        plans · catalogue · health · all clients (support access is audited)
  └─ Workspace = one company         members + roles · plan & usage · audit log · notifications
      ├─ Agents        from the catalogue or custom; config versions, schedule, limits, tools & permissions,
      │                live activity, execution history, outputs; run / pause / resume
@@ -49,31 +49,36 @@ Platform (you, the operator)        plans · catalogue · packages · health · 
 
 ## 3. Agents: a catalogue on top of reusable engines
 
-Customers pick **catalogue agents** such as SEO Site Auditor, Research Analyst, News Discovery, Content Writer, Fact Checker, Web Data Extractor, Image Discovery, Change Detector, Lead Qualifier, CRM Sync, Customer Support Assistant, Report Builder, Hackathon Finder and more. Each one is a preset configuration of a reusable **agent engine**. Every engine works through the shared **tool registry**: web fetch, search, RSS, sitemap, HTML/AI extraction, SEO analysis, dataset read/write, publish, HTTP request, notify, image discovery and model generation. Each tool has typed input/output, permissions, timeouts and retries, and every call is audited.
+Customers pick from **48 catalogue agents** ([full guide](./agents.md)), for example Smart Web Scraper, URL Collector, Table Extractor, Image Scraper, Open-License Image Finder, Page Change Watcher, PDF Reader, Data Finder, Comparison Builder, Content Writer, Translator, Keyword Researcher, Lead Qualifier, CRM and Google Sheets Sync, and Alerts. Each one is a preset configuration of a reusable **agent engine**. Every engine works through the shared **tool registry**: web fetch, search, RSS, sitemap, HTML/AI extraction, SEO analysis, dataset read/write, publish, HTTP request, notify, image discovery and model generation. Each tool has typed input/output, permissions, timeouts and retries, and every call is audited.
 
 | Engine | Category | What it does |
 | --- | --- | --- |
-| `web_scraper` | Collect | Pages, RSS, sitemaps, JSON → items; CSS or AI field extraction |
+| `web_scraper` | Collect | Modes: auto (AI from plain field names), CSS, tables, structured data (JSON-LD/OG/microdata), crawl; follows pagination and detail pages |
+| `link_collector` | Collect | URLs from pages/sitemaps/search, include/exclude patterns, canonical and de-duplicated |
+| `document_reader` | Collect | PDFs and documents from links → text + fields |
+| `page_watcher` | Collect | Watches pages (or one element) and reports only what changed, before → after |
 | `news_monitor` | Collect | Keywords/topics → Google News + feeds, deduped, recency-filtered |
 | `researcher` | Collect | Question/topic → sources → evidence pack with citations |
-| `image_finder` | Collect | Permitted lead images (og:image, page images) with credit and size |
+| `image_finder` | Images | Page images + **open-license search first** (Openverse, Wikimedia Commons) with licence, credit, size, **perceptual hash** de-duplication and optional AI alt text |
 | `persona_rewriter` | Create | Rewrites in a persona/brand voice, grounded in the source |
 | `multi_format` | Create | One story → article, blog, LinkedIn, X thread, Instagram, Facebook, newsletter, video script, WhatsApp |
 | `report_builder` | Create | Turns items/run output into a markdown report |
 | `seo_optimizer` | Quality | Title, meta, slug, keywords, JSON-LD |
-| `site_auditor` | Quality | Crawls a website → technical + on-page SEO report |
+| `site_auditor` | Quality | Crawls a website → technical + on-page SEO report, broken links |
+| `keyword_researcher` | Quality | Keyword ideas from free search suggestions + competitor pages, grouped by intent |
 | `quality_gate` | Quality | Banned phrases, length, numbers-not-in-source, duplicates |
 | `fact_checker` | Quality | Claims vs sources → verified / unsupported / contradicted |
 | `data_transform` | Data | Dedupe, filter, sort, limit, rename, AI-categorize |
 | `dataset_builder` | Data | Scrape into a dataset, or save pipeline items into one (upsert by key) |
 | `change_detector` | Data | New / changed / unchanged vs the dataset, with field diffs |
+| `comparer` | Data | Matches the same thing across sources → comparison table with the best value per field |
 | `auto_publisher` | Deliver | Approved content → site and channels |
 | `http_action` | Deliver | Call an allowlisted REST API (CRM, Sheets, internal) |
 | `notifier` | Deliver | Telegram, Slack, Discord, email, webhook |
 | `comparison_assistant` | Assist | Real-time answers + exact comparison tables from a dataset |
 | `custom_llm` | Any | Your prompt + output fields |
 
-**Build anything:** any chain of *collect → clean/sort → verify → write/format → save/publish/notify* works for any niche, with no new backend code. **Packages** (college discovery, executive editorial, news publishing, SEO automation, lead management, customer support, hackathon listings, e-commerce price watch) install a ready team. They are versioned and never overwrite what a customer already has.
+**Build anything:** any chain of *collect → clean/sort → verify → write/format → save/publish/notify* works for any niche, with no new backend code. Every website needs something different, so there are no fixed bundles: customers pick the agents they need from the **48-agent catalogue** ([agent guide](./agents.md)), and each comes with a sensible preset they can tweak.
 
 ### Managing an agent
 

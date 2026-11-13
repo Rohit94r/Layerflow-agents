@@ -22,7 +22,6 @@ from app.core.errors import ApiError, not_found
 from app.core.permissions import INSIGHT, LEGACY_ROLE
 from app.core.security import hash_password
 from app.models import Agent, AuditLog, ExecutionEvent, Membership, Notification, PipelineRun, Tenant, User
-from app.platform import stats as st
 from app.platform.events import event_out
 from app.platform.plans import check_members, usage
 from app.platform.schemas import InviteIn, MemberPatch
@@ -178,8 +177,28 @@ async def read_all(principal: Principal = Depends(current_principal), db: AsyncS
 
 
 @router.get("/activity")
-async def activity(limit: int = Query(40, ge=1, le=200), principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
-    return {"items": await st.activity(db, principal.tenant_id, limit=limit)}
+async def activity(limit: int = Query(40, ge=1, le=200), before: str | None = None, category: str | None = None, agent_id: str | None = None,
+                   principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """Unified feed (ActivityItem[]): run milestones + audit events, newest first. Page with ?before=<next_cursor>."""
+    from datetime import datetime
+
+    from app.platform.activity import CATEGORIES, feed
+
+    if category and category not in CATEGORIES:
+        raise ApiError(422, "invalid_category", f"category must be one of {', '.join(CATEGORIES)}")
+    try:
+        cursor = datetime.fromisoformat(before.replace(" ", "+")) if before else None  # an unencoded "+" arrives as a space
+    except ValueError as exc:
+        raise ApiError(422, "invalid_cursor", "before must be a next_cursor value") from exc
+    aid = (await owned(db, Agent, agent_id, principal.tenant_id, "agent")).id if agent_id else None
+    return await feed(db, principal.tenant_id, limit=limit, before=cursor, category=category, agent_id=aid)
+
+
+@router.get("/progress")
+async def get_progress(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    from app.platform.progress import progress
+
+    return await progress(db, await db.get(Tenant, principal.tenant_id))
 
 
 # ---------------------------------------------------------------- live events (SSE)

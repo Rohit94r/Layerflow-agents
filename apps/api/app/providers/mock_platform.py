@@ -162,7 +162,41 @@ def report_summary(c: dict[str, Any]) -> dict[str, Any]:
     return {"summary": _pad(summary, 20), "highlights": titles[:5]}
 
 
+def extract_list(c: dict[str, Any]) -> dict[str, Any]:
+    """Rows from `Label: value` lines; a new row starts each time the first field's label appears again."""
+    from app.platform.datasets import coerce_value
+
+    fields = c.get("fields") or []
+    if not fields:
+        return {"items": []}
+
+    def label_re(f: dict[str, Any]) -> re.Pattern[str]:
+        labels = sorted({f["key"].replace("_", " "), str(f.get("label") or "")} - {""}, key=len, reverse=True)
+        return re.compile(r"(?i)^\W*(?:" + "|".join(re.escape(x) for x in labels) + r")\s*[:\-–]\s*(.+?)\s*$")
+
+    patterns = [(f, label_re(f)) for f in fields]
+    rows: list[dict[str, Any]] = []
+    for line in (c.get("text") or "").splitlines():
+        for f, pat in patterns:
+            m = pat.match(line)
+            if not m:
+                continue
+            if f is fields[0] or not rows:
+                rows.append({})
+            value = coerce_value(f.get("type", "text"), m.group(1), f.get("unit"))
+            rows[-1][f["key"]] = float(value) if f.get("type") in ("number", "currency", "rating") and value is not None else value
+            break
+    return {"items": [{f["key"]: r.get(f["key"]) for f in fields} for r in rows]}
+
+
+def alt_text(c: dict[str, Any]) -> dict[str, Any]:
+    base = (c.get("alt") or "").strip() or f"Image related to {(c.get('context') or 'the item').split('.')[0][:100]}"
+    return {"alt": _pad(base[:170], 3)}
+
+
 PLATFORM_TASKS = {
+    "extract_list": extract_list,
+    "alt_text": alt_text,
     "fact_check": fact_check,
     "report_summary": report_summary,
     "rewrite": rewrite,

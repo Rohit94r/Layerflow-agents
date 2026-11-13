@@ -23,7 +23,6 @@ import {
   MessagesSquare,
   Moon,
   Newspaper,
-  Package,
   PenLine,
   Play,
   Plug,
@@ -93,7 +92,6 @@ function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
       items: [
         { href: "/pipelines", label: "Workflows", icon: Workflow },
         { href: "/runs", label: "Runs", icon: Play },
-        { href: "/packages", label: "Packages", icon: Package },
       ],
     },
     { href: "/content", label: "Content", icon: FileText },

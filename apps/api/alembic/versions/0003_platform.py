@@ -223,6 +223,7 @@ def upgrade() -> None:
         sa.Column("status", sa.String(16), nullable=False),
         sa.Column("tags", JSONType, nullable=False),
         sa.Column("image_url", sa.Text()),
+        sa.Column("images", JSONType, nullable=False, server_default=sa.text("'[]'")),
         sa.Column("seo", JSONType),
         sa.Column("quality", JSONType),
         sa.Column("variants", JSONType, nullable=False),

@@ -75,6 +75,7 @@ async def save_content(rctx, item: FlowItem, *, persona: str | None = None) -> N
         variants = [make_variant("article", body, item.title)] if body else []
     summary = item.summary or truncate_words(item.main_body(), 280, ellipsis=True)
     tags = item.data.get("tags") if isinstance(item.data.get("tags"), list) else None
+    images = [i for i in item.data.get("images") or [] if isinstance(i, dict) and i.get("url")][:20]
     async with session_factory()() as db:
         row = await db.get(ContentItem, uuid.UUID(item.content_id)) if item.content_id else None
         if row is None:
@@ -91,7 +92,8 @@ async def save_content(rctx, item: FlowItem, *, persona: str | None = None) -> N
                 persona=persona,
                 status="draft" if rctx.require_approval else "approved",
                 tags=[str(t) for t in tags or []][:12],
-                image_url=item.image_url,
+                image_url=item.image_url or (images[0]["url"] if images else None),
+                images=images,
                 variants=variants,
                 publications=[],
                 source_text=(item.text or "")[:50_000],
@@ -108,8 +110,10 @@ async def save_content(rctx, item: FlowItem, *, persona: str | None = None) -> N
                 row.persona = persona
             if tags is not None:
                 row.tags = [str(t) for t in tags][:12]
-            if item.image_url and not row.image_url:
-                row.image_url = item.image_url
+            if images:
+                row.images = images
+            if (item.image_url or images) and not row.image_url:
+                row.image_url = item.image_url or images[0]["url"]
         if isinstance(item.data.get("seo"), dict):
             row.seo = item.data["seo"]
             if item.data["seo"].get("slug") and item.data["seo"]["slug"] != row.slug:

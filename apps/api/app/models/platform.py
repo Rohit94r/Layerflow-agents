@@ -146,6 +146,7 @@ class ContentItem(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
     tags: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
     image_url: Mapped[str | None] = mapped_column(Text)
+    images: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)  # MediaImage[]
     seo: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     quality: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     variants: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)

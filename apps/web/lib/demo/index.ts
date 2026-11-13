@@ -35,10 +35,10 @@ function fallback(req: DemoRequest): unknown {
   return { ok: true };
 }
 
-export async function demoFetch<T>(method: DemoMethod, path: string, query: Record<string, string>, body: unknown, text: boolean): Promise<T> {
+export async function demoFetch<T>(method: DemoMethod, path: string, query: Record<string, string>, body: unknown, text: boolean, workspaceOverride?: string): Promise<T> {
   // Small, varied latency so loading states are visible but the demo feels fast.
   await sleep(method === "GET" ? 60 + Math.random() * 120 : 180 + Math.random() * 220);
-  const workspace = activeWorkspace();
+  const workspace = workspaceOverride && demoWorkspace(workspaceOverride) ? workspaceOverride : activeWorkspace();
   const clean = path.split("?")[0];
   const req: DemoRequest = {
     method,

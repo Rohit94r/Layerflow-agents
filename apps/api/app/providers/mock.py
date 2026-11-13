@@ -36,6 +36,7 @@ class MockProvider:
         num_ctx: int | None = None,
         task: str | None = None,
         context: dict[str, Any] | None = None,
+        images: list[bytes] | None = None,  # vision input; ignored by this provider
     ) -> ModelResult:
         ctx = context or {}
         self.calls.append({"task": task, "model": model})

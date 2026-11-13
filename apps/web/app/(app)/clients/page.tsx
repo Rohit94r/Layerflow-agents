@@ -4,13 +4,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, Pencil, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { AgentGlyph, Empty, StatusPill, categoryOf, iconFor } from "@/components/platform/kit";
+import { POPULAR_KEYS, popular } from "@/components/platform/catalog-utils";
+import { AgentGlyph, Empty, StatusPill } from "@/components/platform/kit";
 import { Badge, Button, Dialog, ErrorState, Field, Input, PageHeader, Select, Skeleton, cn } from "@/components/ui";
-import { get, patch, post } from "@/lib/api";
+import { api, errorMessage, get, patch, post } from "@/lib/api";
 import { ago, num } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
-import type { Plan, PlanKey, WorkspaceAdminFields } from "@/lib/platform-ops-types";
-import type { Blueprint, Workspace } from "@/lib/platform-types";
+import { useToast } from "@/lib/toast";
+import type { CatalogAgent, Plan, PlanKey, WorkspaceAdminFields } from "@/lib/platform-ops-types";
+import type { Workspace } from "@/lib/platform-types";
 import { INDUSTRIES, industryLabel, useSwitchWorkspace, useWorkspace } from "@/lib/workspace";
 
 type W = Workspace & Partial<WorkspaceAdminFields>;
@@ -33,37 +35,58 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (v: string)
 /* ---------------- New client wizard ---------------- */
 function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void }) {
   const switchTo = useSwitchWorkspace();
+  const toast = useToast();
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("news_media");
-  const [blueprint, setBlueprint] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
   const [color, setColor] = useState(SWATCHES[1]);
   const [domain, setDomain] = useState("");
-  const [created, setCreated] = useState<Workspace | null>(null);
-  const bps = useQuery({ queryKey: ["blueprints"], queryFn: () => get<{ items: Blueprint[] }>("/blueprints"), enabled: open, staleTime: Infinity });
+  const [created, setCreated] = useState<{ ws: Workspace; activated: number; failed: string[] } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => get<{ items: CatalogAgent[] }>("/catalog"), enabled: open });
+  const items = catalog.data?.items ?? [];
   useEffect(() => {
     if (open) {
       setStep(0);
       setName("");
       setIndustry("news_media");
-      setBlueprint(null);
       setColor(SWATCHES[1]);
       setDomain("");
       setCreated(null);
+      setBusy(null);
     }
   }, [open]);
   useEffect(() => {
-    // suggest the blueprint that matches the industry
-    const match = bps.data?.items.find((b) => b.industry === industry);
-    setBlueprint(match?.key ?? null);
-  }, [industry, bps.data]);
-  const create = useAction(() => post<Workspace>("/workspaces", { name: name.trim(), industry, blueprint, brand_color: color, domain: domain || null }), {
-    success: (w) => `${w.name} created`,
-    invalidate: [["workspaces"], ["platform-overview"], ["me"]],
-    onSuccess: (w) => setCreated(w),
-  });
-  const steps = ["Name", "Industry", "Package", "Brand"];
+    if (open && catalog.data) setPicked(popular(catalog.data.items).filter((a) => a.pricing.tier === "free").map((a) => a.key));
+  }, [open, catalog.data]);
+  const toggle = (k: string) => setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
+  const create = async () => {
+    setBusy("Creating the workspace…");
+    try {
+      const ws = await post<Workspace>("/workspaces", { name: name.trim(), industry, brand_color: color, domain: domain || null });
+      let activated = 0;
+      const failed: string[] = [];
+      for (const key of picked) {
+        setBusy(`Adding agents ${activated + failed.length + 1}/${picked.length}…`);
+        try {
+          await api(`/catalog/${key}/activate`, { method: "POST", body: {}, workspace: ws.slug });
+          activated += 1;
+        } catch {
+          failed.push(items.find((i) => i.key === key)?.name ?? key);
+        }
+      }
+      setCreated({ ws, activated, failed });
+    } catch (e) {
+      toast.error("Couldn't create the client", errorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const steps = ["Name", "Industry", "Starter agents", "Brand"];
   const canNext = step === 0 ? name.trim().length > 1 : true;
+  const free = items.filter((a) => a.pricing.tier === "free");
+  const shownStarters = [...popular(free), ...free.filter((a) => !POPULAR_KEYS.includes(a.key))];
   return (
     <Dialog
       open={open}
@@ -75,14 +98,14 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
         created ? (
           <>
             <Button onClick={onClose}>Stay here</Button>
-            <Button variant="primary" onClick={() => switchTo(created.slug)}>
-              Open {created.name} <ArrowRight className="size-3.5" />
+            <Button variant="primary" onClick={() => switchTo(created.ws.slug)}>
+              Open {created.ws.name} <ArrowRight className="size-3.5" />
             </Button>
           </>
         ) : (
           <>
             {step > 0 ? (
-              <Button variant="ghost" icon={<ArrowLeft className="size-3.5" />} onClick={() => setStep(step - 1)} className="mr-auto">
+              <Button variant="ghost" icon={<ArrowLeft className="size-3.5" />} onClick={() => setStep(step - 1)} className="mr-auto" disabled={Boolean(busy)}>
                 Back
               </Button>
             ) : null}
@@ -91,8 +114,8 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
                 Continue <ArrowRight className="size-3.5" />
               </Button>
             ) : (
-              <Button variant="primary" loading={create.isPending} onClick={() => create.mutate(undefined)}>
-                Create client
+              <Button variant="primary" loading={Boolean(busy)} onClick={create}>
+                {busy ?? "Create client"}
               </Button>
             )}
           </>
@@ -101,13 +124,12 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
     >
       {created ? (
         <div className="py-4 text-center">
-          <span className="mx-auto flex size-12 items-center justify-center rounded-2xl text-[18px] font-semibold text-white" style={{ background: created.brand_color }}>
-            {created.name.slice(0, 1)}
+          <span className="animate-pop mx-auto flex size-12 items-center justify-center rounded-2xl text-[18px] font-semibold text-white" style={{ background: created.ws.brand_color }}>
+            {created.ws.name.slice(0, 1)}
           </span>
-          <p className="mt-3 text-[15px] font-semibold text-ink">{created.name}</p>
-          <p className="mt-1 text-[13px] text-ink-2">
-            {created.stats.agents} agents · {created.stats.pipelines} workflows ready{created.blueprint ? " from the package" : ""}.
-          </p>
+          <p className="mt-3 text-[15px] font-semibold text-ink">{created.ws.name}</p>
+          <p className="mt-1 text-[13px] text-ink-2">{created.activated ? `${created.activated} starter agent${created.activated === 1 ? "" : "s"} ready to go.` : "An empty workspace: add agents from the catalogue."}</p>
+          {created.failed.length ? <p className="mt-1 text-[12px] text-warn">Couldn&apos;t add: {created.failed.join(", ")}</p> : null}
         </div>
       ) : (
         <div>
@@ -131,30 +153,35 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
             </div>
           ) : null}
           {step === 2 ? (
-            bps.isPending ? (
+            catalog.isPending ? (
               <Skeleton className="h-48" />
             ) : (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <button type="button" onClick={() => setBlueprint(null)} className={cn("rounded-xl border p-4 text-left", blueprint === null ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
-                  <p className="text-[13.5px] font-semibold text-ink">Start empty</p>
-                  <p className="mt-1 text-[12.5px] text-ink-2">Activate agents from the catalogue yourself.</p>
-                </button>
-                {bps.data?.items.map((b) => {
-                  const Icon = iconFor(b.icon);
-                  return (
-                    <button key={b.key} type="button" onClick={() => setBlueprint(b.key)} className={cn("rounded-xl border p-4 text-left", blueprint === b.key ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
-                      <p className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
-                        <Icon className="size-4 text-muted" /> {b.name}
-                      </p>
-                      <p className="mt-1 line-clamp-2 text-[12.5px] text-ink-2">{b.tagline}</p>
-                      <div className="mt-2 flex -space-x-1">
-                        {b.agents.slice(0, 6).map((a) => (
-                          <AgentGlyph key={a.name} kind={a.kind} category={categoryOf(a.kind)} size="sm" className="ring-2 ring-surface" />
-                        ))}
-                      </div>
-                    </button>
-                  );
-                })}
+              <div>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <p className="text-[13px] text-ink-2">Pick a few agents to start with. Popular ones are already ticked; you can add more any time.</p>
+                  <button type="button" onClick={() => setPicked([])} className="shrink-0 text-[12px] text-muted hover:text-ink">
+                    Start empty
+                  </button>
+                </div>
+                <div className="grid max-h-[46vh] gap-2 overflow-y-auto sm:grid-cols-2">
+                  {shownStarters.map((a) => {
+                    const on = picked.includes(a.key);
+                    return (
+                      <button key={a.key} type="button" onClick={() => toggle(a.key)} aria-pressed={on} className={cn("flex items-start gap-3 rounded-xl border p-3 text-left", on ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
+                        <AgentGlyph kind={a.kind} icon={a.icon} category={a.kind_category} size="sm" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
+                            {a.name}
+                            {POPULAR_KEYS.includes(a.key) ? <span className="rounded-full bg-warn-soft px-1.5 text-[10.5px] font-medium text-warn">Popular</span> : null}
+                          </span>
+                          <span className="line-clamp-2 block text-[12px] text-ink-2">{a.everyday_use || a.tagline}</span>
+                        </span>
+                        <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border", on ? "border-accent bg-accent-solid text-white" : "border-line-strong")}>{on ? <Check className="size-3" /> : null}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-3 text-[12px] text-muted">{picked.length ? `${picked.length} selected` : "Starting empty"} · free agents here; premium agents follow the client&apos;s plan.</p>
               </div>
             )
           ) : null}
@@ -173,8 +200,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
                 <span>
                   <span className="block text-[13.5px] font-semibold text-ink">{name || "New client"}</span>
                   <span className="block text-[12px] text-muted">
-                    {industryLabel(industry)}
-                    {blueprint ? ` · ${bps.data?.items.find((b) => b.key === blueprint)?.name}` : " · empty"}
+                    {industryLabel(industry)} · {picked.length} starter agent{picked.length === 1 ? "" : "s"}
                   </span>
                 </span>
               </div>

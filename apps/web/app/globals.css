@@ -322,3 +322,77 @@ body {
   background-image: radial-gradient(var(--line) 1px, transparent 1px);
   background-size: 18px 18px;
 }
+
+/* ---------------- Wave 3 motion (all disabled for prefers-reduced-motion) ---------------- */
+@keyframes lf-pop {
+  0% { transform: scale(0.6); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.animate-pop { animation: lf-pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+
+@keyframes lf-burst {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) scale(0.4); opacity: 0; }
+}
+.burst-dot {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  animation: lf-burst 0.9s ease-out forwards;
+}
+
+@keyframes lf-slide-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.animate-slide-in { animation: lf-slide-in 0.35s ease-out both; }
+
+/* Soft pulse for the active step card */
+@keyframes lf-soft-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent) 28%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in oklab, var(--accent) 0%, transparent); }
+}
+.pulse-soft { animation: lf-soft-pulse 1.8s ease-in-out infinite; }
+
+/* Workflow connectors: vertical line with travelling dots while running */
+.flow-line { position: relative; width: 2px; border-radius: 2px; background: var(--line-strong); }
+.flow-line[data-state="done"] { background: var(--ok); }
+.flow-line[data-state="failed"] { background: var(--bad); }
+.flow-line[data-state="skipped"] { background: repeating-linear-gradient(to bottom, var(--line-strong) 0 4px, transparent 4px 8px); }
+.flow-line[data-state="running"] { background: color-mix(in oklab, var(--accent) 35%, var(--line)); overflow: visible; }
+@keyframes lf-flow {
+  0% { top: -3px; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { top: calc(100% - 3px); opacity: 0; }
+}
+.flow-line[data-state="running"]::before,
+.flow-line[data-state="running"]::after {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--accent);
+  animation: lf-flow 1.2s linear infinite;
+}
+.flow-line[data-state="running"]::after { animation-delay: 0.6s; }
+
+@keyframes lf-flame {
+  0%, 100% { transform: scale(1) rotate(-2deg); }
+  50% { transform: scale(1.08) rotate(2deg); }
+}
+.flame { animation: lf-flame 1.6s ease-in-out infinite; transform-origin: 50% 90%; }
+
+.glow-ok { box-shadow: 0 0 0 1px color-mix(in oklab, var(--warn) 35%, transparent), 0 6px 20px -6px color-mix(in oklab, var(--warn) 45%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pop, .animate-slide-in, .animate-in, .pulse-soft, .flame, .live-dot::after, .burst-dot { animation: none !important; }
+  .burst-dot { display: none; }
+  .flow-line[data-state="running"]::before, .flow-line[data-state="running"]::after { animation: none; top: 45%; }
+  .flow-line[data-state="running"]::after { display: none; }
+}

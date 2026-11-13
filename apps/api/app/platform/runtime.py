@@ -112,6 +112,8 @@ class RunContext:
     models_used: list[str] = field(default_factory=list)
     tools_used: list[str] = field(default_factory=list)
     model_calls: int = 0
+    model_tokens: int = 0
+    tool_calls: int = 0
     outputs: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -129,6 +131,7 @@ class RunContext:
                        agent_name=self.agent.name, level=level, data=data)
 
     def note_tool(self, key: str) -> None:
+        self.tool_calls += 1
         if key not in self.tools_used:
             self.tools_used.append(key)
 
@@ -161,6 +164,7 @@ class RunContext:
         max_tokens: int = 1200,
         model: str | None = None,
         validate: Callable[[T], list[str]] | None = None,
+        images: list[bytes] | None = None,
     ) -> T:
         """One schema-validated model call (validate + repair loop), logged in model_runs with tokens. When the
         writer model is unavailable and the agent allows it, the call falls back to the fast model."""
@@ -174,12 +178,15 @@ class RunContext:
                 self.models_used.append(model_name)
             self.model_calls += 1
             started = time.perf_counter()
-            obj, _ = await structured(
+            obj, model_run_id = await structured(
                 self.agent_ctx, agent=f"platform.{self.agent.kind}", task=task, system=system, prompt=prompt, schema=schema,
                 context=context, validate=validate, overrides={"model": model_name, "temperature": temperature, "max_tokens": max_tokens},
+                images=images,
             )
+            tokens = await _tokens(model_run_id)
+            self.model_tokens += tokens
             await self.event("model.called", f"{model_name} · {task}",
-                             data={"model": model_name, "task": task, "duration_ms": int((time.perf_counter() - started) * 1000)})
+                             data={"model": model_name, "task": task, "tokens": tokens, "duration_ms": int((time.perf_counter() - started) * 1000)})
             return obj
 
         try:
@@ -214,6 +221,14 @@ class RunContext:
         if items and failures == len(items):
             raise PermanentError(f"{label} failed for every item")
         return out
+
+
+async def _tokens(model_run_id: uuid.UUID) -> int:
+    from app.models import ModelRun
+
+    async with session_factory()() as db:
+        row = (await db.execute(select(ModelRun.prompt_tokens, ModelRun.completion_tokens).where(ModelRun.id == model_run_id))).first()
+    return int((row[0] or 0) + (row[1] or 0)) if row else 0
 
 
 # ---------------------------------------------------------------- kinds registry
@@ -524,7 +539,8 @@ async def execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
                     continue
                 now = utcnow()
                 step.update(status="failed", finished_at=now.isoformat(), duration_ms=int((time.perf_counter() - t0) * 1000),
-                            error=message[:1000], tools_used=rctx.tools_used, model_calls=rctx.model_calls)
+                            error=message[:1000], tools_used=rctx.tools_used, model_calls=rctx.model_calls, model_tokens=rctx.model_tokens,
+                            tool_calls=rctx.tool_calls)
                 step["logs"].append({"at": now.isoformat(), "level": "error", "message": message[:1000]})
                 await emit(tid, "step.failed", f"{agent.name}: {message[:300]}", run_id=run_id, step_id=sid, agent_id=agent.id,
                            agent_name=agent.name, level="error", data={"error": message[:500]})
@@ -542,7 +558,7 @@ async def execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
                 raise PermanentError(f"Run '{name}' failed at {agent.name}: {message[:300]}") from exc
             ms = int((time.perf_counter() - t0) * 1000)
             step.update(status="succeeded", finished_at=iso_now(), duration_ms=ms, items_out=len(out), tools_used=rctx.tools_used,
-                        model_calls=rctx.model_calls, output=_preview(out),
+                        model_calls=rctx.model_calls, model_tokens=rctx.model_tokens, tool_calls=rctx.tool_calls, output=_preview(out),
                         outputs={"content_ids": rctx.outputs.get("content_ids") or [i_.content_id for i_ in out if i_.content_id],
                                  "dataset_changes": rctx.outputs.get("dataset_changes"), "report": rctx.outputs.get("report")})
             items = out

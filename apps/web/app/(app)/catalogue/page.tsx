@@ -1,27 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, BookOpen, Check, Lock, Plus, Wrench, Zap } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Flame, Lock, Plus, Wrench, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { CAT_LABEL, CAT_ORDER, popular } from "@/components/platform/catalog-utils";
 import { AgentGlyph, CATEGORY_META, Empty, FilterChips, SearchInput, usePermissions } from "@/components/platform/kit";
 import { Badge, Button, Drawer, PageHeader, Skeleton, ErrorState, cn } from "@/components/ui";
 import { get, post } from "@/lib/api";
 import { useAction } from "@/lib/hooks";
 import type { CatalogAgent, CatalogCategory, ManagedAgent } from "@/lib/platform-ops-types";
 
-const CAT_LABEL: Record<CatalogCategory, string> = {
-  research: "Research",
-  content: "Content",
-  seo: "SEO",
-  data: "Data",
-  publishing: "Publishing",
-  sales: "Sales",
-  support: "Support",
-  operations: "Operations",
-  assist: "Assistants",
-};
+
 
 function TierBadge({ tier }: { tier: CatalogAgent["pricing"]["tier"] }) {
   if (tier === "free") return <Badge tone="neutral">Free</Badge>;
@@ -48,7 +39,7 @@ export default function CataloguePage() {
 
   const items = catalog.data?.items ?? [];
   const cats = useMemo(() => {
-    const present = [...new Set(items.map((i) => i.category))];
+    const present = CAT_ORDER.filter((c) => items.some((i) => i.category === c));
     return [{ value: "all" as const, label: "All", count: items.length }, ...present.map((c) => ({ value: c, label: CAT_LABEL[c] ?? c, count: items.filter((i) => i.category === c).length }))];
   }, [items]);
   const shown = items.filter((i) => (cat === "all" || i.category === cat) && (!q || `${i.name} ${i.tagline} ${i.capabilities.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
@@ -98,6 +89,35 @@ export default function CataloguePage() {
       ) : null}
       {catalog.data && !shown.length ? <Empty title="No agents match" body="Try another category or search term." /> : null}
 
+      {cat === "all" && !q && popular(items).length ? (
+        <section className="mb-10">
+          <h2 className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-ink">
+            <Flame className="size-4 text-warn" /> Popular
+          </h2>
+          <p className="mb-4 text-[13px] text-muted">What most people start with.</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {popular(items).map((a) => (
+              <div
+                key={a.key}
+                role="button"
+                tabIndex={0}
+                onClick={() => setOpen(a)}
+                onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setOpen(a))}
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-line bg-gradient-to-br from-accent-soft/60 to-surface p-4 shadow-sm transition-all hover:-translate-y-px hover:shadow-md"
+              >
+                <AgentGlyph kind={a.kind} icon={a.icon} category={a.kind_category} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13.5px] font-semibold text-ink">{a.name}</p>
+                  <p className="line-clamp-2 text-[12.5px] leading-snug text-ink-2">{a.everyday_use || a.tagline}</p>
+                </div>
+                {activateBtn(a)}
+              </div>
+            ))}
+          </div>
+          <h2 className="mt-10 text-[15px] font-semibold text-ink">All agents</h2>
+        </section>
+      ) : null}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {shown.map((a) => (
           <div
@@ -116,7 +136,8 @@ export default function CataloguePage() {
               </div>
             </div>
             <p className="mt-4 text-[15px] font-semibold text-ink">{a.name}</p>
-            <p className="mt-1 line-clamp-2 flex-1 text-[13px] leading-relaxed text-ink-2">{a.tagline}</p>
+            <p className="mt-1.5 line-clamp-2 flex-1 text-[14px] leading-snug font-medium text-ink">{a.everyday_use || a.tagline}</p>
+            {a.everyday_use ? <p className="mt-1 line-clamp-1 text-[12.5px] text-muted">{a.tagline}</p> : null}
             <div className="mt-4 flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs text-muted">
                 {a.activated_agent_ids.length ? (
@@ -163,6 +184,7 @@ export default function CataloguePage() {
                   <Badge>v{open.version}</Badge>
                   {open.availability === "beta" ? <Badge tone="warn">Beta</Badge> : null}
                 </div>
+                {open.everyday_use ? <p className="mt-2 text-[15px] leading-snug font-medium text-ink">{open.everyday_use}</p> : null}
                 <p className="mt-2 text-[13.5px] leading-relaxed text-ink-2">{open.description}</p>
                 {open.pricing.note ? <p className="mt-1 text-xs text-muted">{open.pricing.note}</p> : null}
               </div>

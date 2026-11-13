@@ -5,16 +5,17 @@ import {
   ArrowLeft,
   Braces,
   CheckCircle2,
+  ChevronDown,
   Ghost,
   Hash,
   Linkedin,
   Mail,
   MessageCircle,
   Newspaper,
-  Pencil,
   Plug,
   Plus,
   Send,
+  Settings2,
   Trash2,
   Triangle,
   Twitter,
@@ -24,16 +25,46 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
-import { Banner, Button, Card, Dialog, ErrorState, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, cn } from "@/components/ui";
+import { Banner, Button, Card, Dialog, Drawer, ErrorState, Field, Input, PageHeader, Select, Skeleton, Tabs, Textarea, Toggle, cn } from "@/components/ui";
 import { CodeBlock, Empty, Section, StatusPill, usePermissions } from "@/components/platform/kit";
-import { del, get, patch, post } from "@/lib/api";
+import { del, errorMessage, get, patch, post } from "@/lib/api";
 import { ago, dateTime, ms } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
+import type { WebhookDelivery } from "@/lib/platform-ops-types";
 import type { ConfigField, Connection, ConnectionKind, ConnectionKindInfo, ConnectionTestResult } from "@/lib/platform-types";
 
 /* ------------------------------------------------------------------ */
-/* Icons per connection kind                                            */
+/* Friendly names and icons per connection kind                         */
 /* ------------------------------------------------------------------ */
+
+const FRIENDLY_NAME: Record<ConnectionKind, string> = {
+  nextjs: "Your website (Next.js)",
+  wordpress: "WordPress site",
+  webhook: "Webhook",
+  linkedin: "LinkedIn",
+  telegram: "Telegram channel",
+  x: "X (Twitter)",
+  ghost: "Ghost blog",
+  slack: "Slack",
+  discord: "Discord",
+  email_smtp: "Email",
+  rest_api: "Any API",
+};
+
+const friendlyName = (kind: ConnectionKind, info?: ConnectionKindInfo | null) => FRIENDLY_NAME[kind] ?? info?.name ?? kind;
+
+/** Kinds that can send one real test message/post, and what we call it. */
+const SENDABLE: Partial<Record<ConnectionKind, "message" | "post">> = {
+  telegram: "message",
+  slack: "message",
+  discord: "message",
+  email_smtp: "message",
+  linkedin: "post",
+  x: "post",
+  webhook: "post",
+  nextjs: "post",
+  wordpress: "post",
+};
 
 const KIND_ICONS: Record<string, LucideIcon> = {
   Triangle,
@@ -68,7 +99,7 @@ function KindIcon({ kind, icon, size = "md" }: { kind: ConnectionKind; icon?: st
     <span
       className={cn(
         "inline-flex shrink-0 items-center justify-center border border-line bg-surface-2 text-ink",
-        size === "lg" ? "size-10 rounded-xl [&_svg]:size-5" : "size-9 rounded-xl [&_svg]:size-4",
+        size === "lg" ? "size-11 rounded-xl [&_svg]:size-5" : "size-10 rounded-xl [&_svg]:size-[18px]",
       )}
       aria-hidden
     >
@@ -77,22 +108,27 @@ function KindIcon({ kind, icon, size = "md" }: { kind: ConnectionKind; icon?: st
   );
 }
 
+/** "content.published" → "Content published". */
+function eventLabel(event: string): string {
+  const s = event.replace(/[._]/g, " ").trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : "Delivery";
+}
+
 /* ------------------------------------------------------------------ */
 /* Page                                                                 */
 /* ------------------------------------------------------------------ */
 
-type DialogState = { mode: "closed" } | { mode: "create"; kind?: ConnectionKind } | { mode: "edit"; connection: Connection };
+type DrawerState = { mode: "closed" } | { mode: "create"; kind?: ConnectionKind } | { mode: "edit"; connection: Connection };
 
 export default function ConnectionsPage() {
   const perms = usePermissions();
-  const canManage = perms.can("integrations.manage");
   const manageReason = perms.reason("integrations.manage");
 
   const connections = useQuery({ queryKey: ["connections"], queryFn: () => get<{ items: Connection[] }>("/connections") });
   const kinds = useQuery({ queryKey: ["connection-kinds"], queryFn: () => get<{ items: ConnectionKindInfo[] }>("/connection-kinds"), staleTime: 5 * 60_000 });
   const kindMap = new Map((kinds.data?.items ?? []).map((k) => [k.kind, k]));
 
-  const [dialog, setDialog] = useState<DialogState>({ mode: "closed" });
+  const [drawer, setDrawer] = useState<DrawerState>({ mode: "closed" });
   const [toDelete, setToDelete] = useState<Connection | null>(null);
 
   const remove = useAction((c: Connection) => del(`/connections/${c.id}`), {
@@ -107,18 +143,18 @@ export default function ConnectionsPage() {
     <div className="mx-auto max-w-[1200px]">
       <PageHeader
         title="Connections"
-        subtitle="Where your agents publish and deliver: your website, WordPress, social channels, chat apps and APIs."
+        subtitle="The places your agents can post to and send messages: your website, social accounts, chat apps and email."
         actions={
-          <Button variant="primary" size="md" icon={<Plus className="size-4" />} disabledReason={manageReason} onClick={() => setDialog({ mode: "create" })}>
+          <Button variant="primary" size="md" icon={<Plus className="size-4" />} disabledReason={manageReason} onClick={() => setDrawer({ mode: "create" })}>
             Add connection
           </Button>
         }
       />
 
       {connections.isPending ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-[168px] rounded-xl" />
+            <Skeleton key={i} className="h-[200px] rounded-xl" />
           ))}
         </div>
       ) : connections.isError ? (
@@ -128,39 +164,40 @@ export default function ConnectionsPage() {
       ) : items.length === 0 ? (
         <Empty
           icon={<Plug />}
-          title="No connections yet"
-          body="Connect your website or a channel so agents can publish there. Content always waits for approval when the workflow asks for it."
+          title="Nothing connected yet"
+          body="Connect your website or a channel so your agents can post there. You stay in control: content waits for your approval whenever the workflow asks for it."
           action={
-            <Button variant="primary" icon={<Plus className="size-3.5" />} disabledReason={manageReason} onClick={() => setDialog({ mode: "create" })}>
+            <Button variant="primary" icon={<Plus className="size-3.5" />} disabledReason={manageReason} onClick={() => setDrawer({ mode: "create" })}>
               Add your first connection
             </Button>
           }
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((c) => (
             <ConnectionCard
               key={c.id}
               connection={c}
               info={kindMap.get(c.kind)}
-              canManage={canManage}
               manageReason={manageReason}
-              onEdit={() => setDialog({ mode: "edit", connection: c })}
+              onOpen={() => setDrawer({ mode: "edit", connection: c })}
               onDelete={() => setToDelete(c)}
             />
           ))}
         </div>
       )}
 
-      <ConnectSite onSetup={(kind) => setDialog({ mode: "create", kind })} manageReason={manageReason} />
+      <ConnectSite onSetup={(kind) => setDrawer({ mode: "create", kind })} manageReason={manageReason} />
 
-      {dialog.mode !== "closed" ? (
-        <ConnectionDialog
-          key={dialog.mode === "edit" ? dialog.connection.id : `new-${dialog.kind ?? ""}`}
-          state={dialog}
+      {drawer.mode !== "closed" ? (
+        <ConnectionDrawer
+          key={drawer.mode === "edit" ? drawer.connection.id : `new-${drawer.kind ?? ""}`}
+          state={drawer}
           kinds={kinds.data?.items ?? []}
           kindsLoading={kinds.isPending}
-          onClose={() => setDialog({ mode: "closed" })}
+          kindsError={kinds.isError ? kinds.error : null}
+          manageReason={manageReason}
+          onClose={() => setDrawer({ mode: "closed" })}
         />
       ) : null}
 
@@ -168,20 +205,72 @@ export default function ConnectionsPage() {
         open={Boolean(toDelete)}
         onClose={() => setToDelete(null)}
         size="sm"
-        title="Delete connection?"
-        description={toDelete ? `${toDelete.name} will be removed and agents that publish to it will skip it.` : undefined}
+        title="Remove this connection?"
+        description={toDelete ? `${toDelete.name} will be removed. Agents that post there will skip it from now on.` : undefined}
         footer={
           <>
-            <Button onClick={() => setToDelete(null)}>Cancel</Button>
+            <Button onClick={() => setToDelete(null)}>Keep it</Button>
             <Button variant="danger" loading={remove.isPending} onClick={() => toDelete && remove.mutate(toDelete)}>
-              Delete
+              Remove
             </Button>
           </>
         }
       >
-        <p className="text-[13px] text-ink-2">Stored credentials are deleted too. You can add the connection again at any time.</p>
+        <p className="text-[13px] text-ink-2">The saved passwords and keys are deleted too. You can connect it again at any time.</p>
       </Dialog>
     </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Test result                                                          */
+/* ------------------------------------------------------------------ */
+
+function ResultBox({ result, what }: { result: ConnectionTestResult; what: "test" | "message" | "post" }) {
+  const title = result.ok
+    ? what === "test"
+      ? "Connected. Everything works."
+      : `Test ${what} sent. Go and check it arrived.`
+    : what === "test"
+      ? "We couldn't connect"
+      : `We couldn't send the test ${what}`;
+  return (
+    <div className={cn("flex items-start gap-3 rounded-xl border px-4 py-3", result.ok ? "border-ok/25 bg-ok-soft" : "border-bad/25 bg-bad-soft")} role={result.ok ? "status" : "alert"}>
+      {result.ok ? <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-ok" aria-hidden /> : <XCircle className="mt-0.5 size-5 shrink-0 text-bad" aria-hidden />}
+      <div className="min-w-0 flex-1 text-[13px] leading-relaxed">
+        <p className={cn("font-semibold", result.ok ? "text-ok" : "text-bad")}>{title}</p>
+        {result.ok ? (
+          <p className="mt-0.5 break-words text-ink-2">
+            {result.detail}
+            {result.latency_ms !== null ? <span className="text-muted"> · answered in {ms(result.latency_ms)}</span> : null}
+          </p>
+        ) : (
+          <>
+            <p className="mt-0.5 break-words text-ink">
+              <span className="font-medium">What to fix: </span>
+              {result.detail}
+            </p>
+            <p className="mt-1 text-[12.5px] text-ink-2">Check the details, save, and try again.</p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Test (or send a real test message) for a saved connection. */
+function useConnectionTest(id: string | null, send: boolean, onDone: (r: ConnectionTestResult) => void) {
+  return useAction(
+    () => {
+      if (!id) throw new Error("Save the connection first");
+      return post<ConnectionTestResult>(`/connections/${id}/test`, send ? { send: true } : {});
+    },
+    {
+      silent: true,
+      invalidate: [["connections"]],
+      onSuccess: (r) => onDone(r),
+      onError: (e) => onDone({ ok: false, detail: errorMessage(e), latency_ms: null }),
+    },
   );
 }
 
@@ -192,75 +281,133 @@ export default function ConnectionsPage() {
 function ConnectionCard({
   connection: c,
   info,
-  canManage,
   manageReason,
-  onEdit,
+  onOpen,
   onDelete,
 }: {
   connection: Connection;
   info?: ConnectionKindInfo;
-  canManage: boolean;
   manageReason: string | null;
-  onEdit: () => void;
+  onOpen: () => void;
   onDelete: () => void;
 }) {
   const [result, setResult] = useState<ConnectionTestResult | null>(null);
-  const test = useAction(() => post<ConnectionTestResult>(`/connections/${c.id}/test`), {
-    silent: true,
-    invalidate: [["connections"]],
-    onSuccess: (r) => setResult(r),
-    onError: (e) => setResult({ ok: false, detail: e instanceof Error ? e.message : "Test failed", latency_ms: null }),
+  const [showDeliveries, setShowDeliveries] = useState(false);
+  const test = useConnectionTest(c.id, false, setResult);
+  const deliveries = useQuery({
+    queryKey: ["connections", c.id, "deliveries"],
+    queryFn: () => get<{ items: WebhookDelivery[] }>(`/connections/${c.id}/deliveries`),
+    select: (d) => [...(d.items ?? [])].sort((a, b) => (a.at < b.at ? 1 : -1)),
+    retry: false,
+    staleTime: 30_000,
   });
+  const list = deliveries.data ?? [];
+  const last = list[0];
   const manual = info && !info.auto_publish;
 
   return (
-    <Card className="flex flex-col p-4">
-      <div className="flex items-start gap-3">
-        <KindIcon kind={c.kind} icon={info?.icon} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-semibold text-ink">{c.name}</p>
-          <p className="truncate text-[12.5px] text-muted">{info?.name ?? c.kind}</p>
+    <Card className="flex flex-col">
+      <div className="p-5">
+        <div className="flex items-start gap-3">
+          <KindIcon kind={c.kind} icon={info?.icon} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] font-semibold text-ink">{c.name}</p>
+            <p className="truncate text-[12.5px] text-muted">{friendlyName(c.kind, info)}</p>
+          </div>
+          <StatusPill status={c.status} />
         </div>
-        <StatusPill status={c.status} />
+
+        <div className="mt-4 space-y-1.5 text-[13px]">
+          {deliveries.isPending ? (
+            <Skeleton className="h-4 w-40" />
+          ) : last ? (
+            <p className="flex items-center gap-1.5" title={dateTime(last.at)}>
+              {last.ok ? <CheckCircle2 className="size-4 shrink-0 text-ok" aria-hidden /> : <XCircle className="size-4 shrink-0 text-bad" aria-hidden />}
+              <span className={last.ok ? "text-ink" : "text-bad"}>{last.ok ? "Last delivery worked" : "Last delivery failed"}</span>
+              <span className="text-muted">· {ago(last.at)}</span>
+            </p>
+          ) : (
+            <p className="text-muted">{c.last_used_at ? `Last used ${ago(c.last_used_at)}` : "Nothing sent here yet"}</p>
+          )}
+          {manual ? <p className="text-[12.5px] text-muted">Posts are prepared for you to copy and paste.</p> : null}
+          {c.status === "needs_setup" ? <p className="text-[12.5px] text-warn">A few details are missing. Open it to finish setting up.</p> : null}
+          {c.last_error ? <p className="line-clamp-2 text-[12.5px] text-bad">Last problem: {c.last_error}</p> : null}
+        </div>
+
+        {result ? (
+          <div className="mt-4">
+            <ResultBox result={result} what="test" />
+          </div>
+        ) : null}
+
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <Button variant="primary" icon={<Settings2 className="size-3.5" />} disabledReason={manageReason} onClick={onOpen}>
+            Set up &amp; test
+          </Button>
+          <Button icon={<Zap className="size-3.5" />} loading={test.isPending} disabledReason={manageReason} onClick={() => test.mutate(undefined)}>
+            Quick test
+          </Button>
+          <span className="flex-1" />
+          <Button variant="ghost" aria-label={`Remove ${c.name}`} title="Remove" disabledReason={manageReason} icon={<Trash2 className="size-3.5" />} onClick={onDelete} />
+        </div>
       </div>
 
-      <div className="mt-3 space-y-1 text-[12.5px] text-ink-2">
-        <p title={c.last_used_at ? dateTime(c.last_used_at) : undefined}>Last used {c.last_used_at ? ago(c.last_used_at) : "never"}</p>
-        {manual ? <p className="text-muted">Posts are prepared for manual copy.</p> : null}
-        {c.last_error ? <p className="line-clamp-2 text-bad">{c.last_error}</p> : null}
-      </div>
-
-      {result ? (
-        <div className={cn("mt-3 flex items-start gap-2 rounded-lg px-2.5 py-2 text-[12px]", result.ok ? "bg-ok-soft text-ok" : "bg-bad-soft text-bad")} role="status">
-          {result.ok ? <CheckCircle2 className="mt-px size-3.5 shrink-0" /> : <XCircle className="mt-px size-3.5 shrink-0" />}
-          <span className="min-w-0 break-words">
-            {result.detail}
-            {result.latency_ms !== null ? <span className="opacity-70"> · {ms(result.latency_ms)}</span> : null}
-          </span>
-        </div>
-      ) : null}
-
-      <div className="mt-auto flex items-center gap-1.5 pt-4">
-        <Button icon={<Zap className="size-3.5" />} loading={test.isPending} disabledReason={manageReason} onClick={() => test.mutate(undefined)}>
-          Test
-        </Button>
-        <Button variant="ghost" icon={<Pencil className="size-3.5" />} disabledReason={manageReason} onClick={onEdit}>
-          Edit
-        </Button>
-        <span className="flex-1" />
-        <Button variant="ghost" aria-label={`Delete ${c.name}`} title="Delete" disabled={!canManage} disabledReason={manageReason} icon={<Trash2 className="size-3.5" />} onClick={onDelete} />
+      <div className="border-t border-line">
+        {deliveries.isError ? (
+          <p className="px-5 py-3 text-[12.5px] text-muted">Delivery history isn&apos;t available right now.</p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowDeliveries((v) => !v)}
+            disabled={!list.length}
+            aria-expanded={showDeliveries}
+            className="flex w-full items-center justify-between gap-2 px-5 py-3 text-left text-[12.5px] font-medium text-ink-2 hover:text-ink disabled:cursor-default disabled:text-muted"
+          >
+            <span>
+              Recent deliveries
+              {list.length ? <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] text-ink-2 tabular">{list.length}</span> : <span className="ml-1 font-normal">· none yet</span>}
+            </span>
+            {list.length ? <ChevronDown className={cn("size-4 transition-transform", showDeliveries && "rotate-180")} aria-hidden /> : null}
+          </button>
+        )}
+        {showDeliveries && list.length ? (
+          <ul className="divide-y divide-line border-t border-line">
+            {list.slice(0, 10).map((d) => (
+              <DeliveryRow key={d.id} d={d} />
+            ))}
+          </ul>
+        ) : null}
       </div>
     </Card>
   );
 }
 
+function DeliveryRow({ d }: { d: WebhookDelivery }) {
+  return (
+    <li className="px-5 py-2.5 text-[12.5px]">
+      <div className="flex items-center gap-2">
+        {d.ok ? <CheckCircle2 className="size-3.5 shrink-0 text-ok" aria-hidden /> : <XCircle className="size-3.5 shrink-0 text-bad" aria-hidden />}
+        <span className="min-w-0 flex-1 truncate font-medium text-ink">{eventLabel(d.event)}</span>
+        <span className={cn("shrink-0", d.ok ? "text-ok" : "text-bad")}>{d.ok ? "Delivered" : "Failed"}</span>
+      </div>
+      <p className="mt-0.5 pl-[22px] text-[11.5px] text-muted tabular" title={dateTime(d.at)}>
+        {ago(d.at)}
+        {d.status_code !== null ? ` · code ${d.status_code}` : ""}
+        {d.duration_ms !== null ? ` · ${ms(d.duration_ms)}` : ""}
+        {d.attempts > 1 ? ` · ${d.attempts} tries` : ""}
+      </p>
+      {d.error ? <p className="mt-0.5 pl-[22px] text-[12px] leading-snug break-words text-bad">{d.error}</p> : null}
+    </li>
+  );
+}
+
 /* ------------------------------------------------------------------ */
-/* Add / edit dialog                                                    */
+/* Set-up drawer                                                        */
 /* ------------------------------------------------------------------ */
 
 type Values = Record<string, unknown>;
 
-function initialValues(info: ConnectionKindInfo, existing?: Connection): Values {
+function initialValues(info: ConnectionKindInfo, existing?: Connection | null): Values {
   const v: Values = {};
   for (const f of info.fields) {
     if (f.secret) v[f.key] = "";
@@ -271,37 +418,72 @@ function initialValues(info: ConnectionKindInfo, existing?: Connection): Values 
   return v;
 }
 
-function ConnectionDialog({
+function NumberCircle({ n, small }: { n: number; small?: boolean }) {
+  return (
+    <span className={cn("flex shrink-0 items-center justify-center rounded-full bg-accent-soft font-semibold text-accent tabular", small ? "size-7 text-[13px]" : "size-8 text-[14px]")} aria-hidden>
+      {n}
+    </span>
+  );
+}
+
+function DrawerSection({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="space-y-4">
+      <div>
+        <h3 className="text-[14px] font-semibold text-ink">{title}</h3>
+        {hint ? <p className="mt-0.5 text-[12.5px] text-muted">{hint}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function ConnectionDrawer({
   state,
   kinds,
   kindsLoading,
+  kindsError,
+  manageReason,
   onClose,
 }: {
-  state: Exclude<DialogState, { mode: "closed" }>;
+  state: Exclude<DrawerState, { mode: "closed" }>;
   kinds: ConnectionKindInfo[];
   kindsLoading: boolean;
+  kindsError: unknown;
+  manageReason: string | null;
   onClose: () => void;
 }) {
-  const editing = state.mode === "edit" ? state.connection : null;
-  const [kind, setKind] = useState<ConnectionKind | null>(editing?.kind ?? (state.mode === "create" ? state.kind ?? null : null));
+  // The saved connection: set from the start when editing, and after the first save when adding.
+  const [conn, setConn] = useState<Connection | null>(state.mode === "edit" ? state.connection : null);
+  const [kind, setKind] = useState<ConnectionKind | null>(state.mode === "edit" ? state.connection.kind : (state.kind ?? null));
   const info = kinds.find((k) => k.kind === kind) ?? null;
 
-  const [name, setName] = useState(editing?.name ?? "");
+  const [name, setName] = useState(conn?.name ?? "");
   const [values, setValues] = useState<Values>({});
   const [ready, setReady] = useState<ConnectionKind | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [testResult, setTestResult] = useState<ConnectionTestResult | null>(null);
+  const [sendResult, setSendResult] = useState<ConnectionTestResult | null>(null);
 
   // (Re)initialise the form whenever the chosen kind's schema becomes available.
   useEffect(() => {
     if (info && ready !== info.kind) {
-      setValues(initialValues(info, editing ?? undefined));
-      if (!editing) setName(info.name);
+      setValues(initialValues(info, conn));
+      if (!conn) setName(friendlyName(info.kind, info));
       setReady(info.kind);
     }
-  }, [info, ready, editing]);
+  }, [info, ready, conn]);
+
+  const change = (fn: () => void) => {
+    fn();
+    setDirty(true);
+    setTestResult(null);
+    setSendResult(null);
+  };
 
   const save = useAction(
     () => {
-      if (!info) throw new Error("Pick a connection type");
+      if (!info) throw new Error("Pick what you want to connect first");
       const config: Values = {};
       for (const f of info.fields) {
         const v = values[f.key];
@@ -313,113 +495,184 @@ function ConnectionDialog({
         else if (f.type === "string_list") config[f.key] = (Array.isArray(v) ? (v as string[]) : []).map((x) => x.trim()).filter(Boolean);
         else config[f.key] = v;
       }
-      return editing ? patch<Connection>(`/connections/${editing.id}`, { name: name.trim(), config }) : post<Connection>("/connections", { name: name.trim() || info.name, kind: info.kind, config });
+      const finalName = name.trim() || friendlyName(info.kind, info);
+      return conn ? patch<Connection>(`/connections/${conn.id}`, { name: finalName, config }) : post<Connection>("/connections", { name: finalName, kind: info.kind, config });
     },
     {
-      success: (c) => (editing ? `${c.name} saved` : `${c.name} connected${c.status === "needs_setup" ? " · finish setup to use it" : ""}`),
+      success: (c) => (c.status === "needs_setup" ? `${c.name} saved. A few details are still missing.` : `${c.name} saved. Now test it below.`),
+      error: "Couldn't save",
       invalidate: [["connections"]],
-      onSuccess: onClose,
+      onSuccess: (c) => {
+        setConn(c);
+        // Secrets are write-only: clear the inputs so they show "Saved ✓".
+        setValues((v) => {
+          const next = { ...v };
+          for (const f of info?.fields ?? []) if (f.secret) next[f.key] = "";
+          return next;
+        });
+        setDirty(false);
+        setTestResult(null);
+        setSendResult(null);
+      },
     },
   );
+
+  const test = useConnectionTest(conn?.id ?? null, false, setTestResult);
+  const send = useConnectionTest(conn?.id ?? null, true, setSendResult);
 
   const missing = info
     ? info.fields.filter((f) => {
         if (!f.required) return false;
         const v = values[f.key];
-        if (f.secret) return !(typeof v === "string" && v.trim()) && !editing?.secrets_set.includes(f.key);
+        if (f.secret) return !(typeof v === "string" && v.trim()) && !conn?.secrets_set.includes(f.key);
         return v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.some((x) => String(x).trim()));
       })
     : [];
 
-  // Step 1: pick a kind
+  /* -------- Step 0: pick what to connect -------- */
   if (!info) {
     return (
-      <Dialog open onClose={onClose} size="lg" title="Add a connection" description="Pick where your agents should publish or deliver.">
+      <Drawer open onClose={onClose} width="w-[640px]" title="What do you want to connect?">
+        <p className="mb-5 text-[13.5px] text-ink-2">Pick a place where your agents should post or send messages. We&apos;ll walk you through it step by step.</p>
         {kindsLoading ? (
           <div className="grid gap-3 sm:grid-cols-2">
             {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-[76px] rounded-xl" />
+              <Skeleton key={i} className="h-[84px] rounded-xl" />
             ))}
           </div>
+        ) : kindsError ? (
+          <ErrorState error={kindsError} />
         ) : kinds.length === 0 ? (
           <p className="py-6 text-center text-[13px] text-muted">No connection types are available on this server.</p>
         ) : (
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             {kinds.map((k) => (
               <button
                 key={k.kind}
                 type="button"
                 onClick={() => setKind(k.kind)}
-                className="flex items-start gap-3 rounded-xl border border-line bg-surface p-3 text-left transition-colors hover:border-line-strong hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
+                className="flex items-start gap-3 rounded-xl border border-line bg-surface p-3.5 text-left transition-colors hover:border-accent/40 hover:bg-accent-soft/40 focus-visible:ring-2 focus-visible:ring-accent/30 focus-visible:outline-none"
               >
                 <KindIcon kind={k.kind} icon={k.icon} />
                 <span className="min-w-0">
-                  <span className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
-                    {k.name}
-                    {!k.auto_publish ? <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10.5px] font-medium text-muted">Manual</span> : null}
+                  <span className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-ink">
+                    {friendlyName(k.kind, k)}
+                    {!k.auto_publish ? <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10.5px] font-medium text-muted">You paste it</span> : null}
                   </span>
-                  <span className="mt-0.5 line-clamp-2 block text-[12px] text-ink-2">{k.description}</span>
+                  <span className="mt-0.5 line-clamp-2 block text-[12.5px] text-ink-2">{k.description}</span>
                 </span>
               </button>
             ))}
           </div>
         )}
-      </Dialog>
+      </Drawer>
     );
   }
 
-  // Step 2: configure
+  const friendly = friendlyName(info.kind, info);
+  const steps = info.setup_steps ?? [];
+  const sendWhat = SENDABLE[info.kind];
+  const testReason = manageReason ?? (!conn ? "Save first, then you can test it" : dirty ? "Save your changes first" : null);
+
+  /* -------- Step 1+: guide, form, save & test -------- */
   return (
-    <Dialog
+    <Drawer
       open
       onClose={onClose}
+      width="w-[640px]"
       title={
-        <span className="flex items-center gap-2.5">
-          {!editing ? (
-            <button type="button" onClick={() => setKind(null)} className="rounded p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Back to connection types">
+        <span className="flex items-center gap-3">
+          {!conn ? (
+            <button type="button" onClick={() => setKind(null)} className="rounded-lg p-1 text-muted hover:bg-surface-2 hover:text-ink" aria-label="Back to the list">
               <ArrowLeft className="size-4" />
             </button>
           ) : null}
-          {editing ? `Edit ${editing.name}` : `Connect ${info.name}`}
+          <KindIcon kind={info.kind} icon={info.icon} />
+          <span className="min-w-0">
+            <span className="block truncate">{conn ? conn.name : `Connect ${friendly}`}</span>
+            <span className="block text-[12.5px] font-normal text-muted">{friendly}</span>
+          </span>
         </span>
       }
-      description={info.description}
       footer={
         <>
-          {missing.length ? <span className="mr-auto text-[12px] text-muted">Missing: {missing.map((f) => f.label).join(", ")}. You can save now and finish later.</span> : null}
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(undefined)}>
-            {editing ? "Save changes" : "Connect"}
-          </Button>
+          {conn ? <StatusPill status={conn.status} className="mr-auto" /> : null}
+          <Button onClick={onClose}>{conn && !dirty ? "Done" : "Close"}</Button>
         </>
       }
     >
-      <form
-        className="space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate(undefined);
-        }}
-      >
+      <div className="space-y-9 pb-4">
+        <p className="text-[13.5px] leading-relaxed text-ink-2">{info.description}</p>
+
         {!info.auto_publish ? (
-          <Banner tone="info" title="Posts are prepared for manual copy">
-            {info.name} doesn&apos;t publish automatically. Agents prepare each post, and you copy it from the content page with one click.
+          <Banner tone="info" title="You'll post these yourself">
+            {friendly} doesn&apos;t allow automatic posting here. Your agents prepare each post, and you copy it from the content page with one click.
           </Banner>
         ) : null}
-        <Field label="Name" hint="Shown in workflows and delivery logs.">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={info.name} />
-        </Field>
-        {info.fields.map((f) => (
-          <ConfigInput key={f.key} field={f} value={values[f.key]} secretSet={Boolean(editing?.secrets_set.includes(f.key))} onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))} />
-        ))}
-        {info.docs ? (
-          <p className="text-[12px] text-muted">
-            Setup guide: <span className="font-mono">{info.docs}</span>
-          </p>
+
+        {steps.length ? (
+          <DrawerSection title="Before you start" hint="Follow these steps. It usually takes a couple of minutes.">
+            <ol className="space-y-4">
+              {steps.map((step, i) => (
+                <li key={i} className="flex gap-3.5">
+                  <NumberCircle n={i + 1} />
+                  <p className="min-w-0 pt-1 text-[13.5px] leading-relaxed text-ink">{step}</p>
+                </li>
+              ))}
+            </ol>
+          </DrawerSection>
         ) : null}
-        <button type="submit" hidden />
-      </form>
-    </Dialog>
+
+        <DrawerSection title="Your details" hint="Passwords and keys are stored encrypted and never shown again.">
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!manageReason) save.mutate(undefined);
+            }}
+          >
+            <Field label="Name" hint="A name you'll recognise, shown in your workflows.">
+              <Input value={name} onChange={(e) => change(() => setName(e.target.value))} placeholder={friendly} />
+            </Field>
+            {info.fields.map((f) => (
+              <ConfigInput key={f.key} field={f} value={values[f.key]} secretSet={Boolean(conn?.secrets_set.includes(f.key))} onChange={(v) => change(() => setValues((s) => ({ ...s, [f.key]: v })))} />
+            ))}
+            <button type="submit" hidden />
+          </form>
+        </DrawerSection>
+
+        <DrawerSection title="Save and check it works" hint="Testing only checks the connection. Nothing is posted.">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" size="md" loading={save.isPending} disabledReason={manageReason ?? (conn && !dirty ? "Everything is saved" : null)} onClick={() => save.mutate(undefined)}>
+              {conn ? (dirty ? "Save changes" : "Saved ✓") : "Save"}
+            </Button>
+            <Button size="md" icon={<Zap className="size-3.5" />} loading={test.isPending} disabledReason={testReason} onClick={() => test.mutate(undefined)}>
+              Test connection
+            </Button>
+          </div>
+          {missing.length ? <p className="text-[12.5px] text-warn">Still needed: {missing.map((f) => f.label).join(", ")}. You can save now and finish later.</p> : null}
+          {testResult ? <ResultBox result={testResult} what="test" /> : null}
+        </DrawerSection>
+
+        {sendWhat ? (
+          <DrawerSection
+            title={sendWhat === "message" ? "Send a test message" : "Send a test post"}
+            hint={
+              sendWhat === "message"
+                ? `We'll send one short test message to ${friendly} so you can see it arrive.`
+                : `We'll send one real test post to ${friendly}. You can delete it afterwards.`
+            }
+          >
+            <div>
+              <Button size="md" icon={<Send className="size-3.5" />} loading={send.isPending} disabledReason={testReason} onClick={() => send.mutate(undefined)}>
+                {sendWhat === "message" ? "Send a test message" : "Send a test post"}
+              </Button>
+            </div>
+            {sendResult ? <ResultBox result={sendResult} what={sendWhat} /> : null}
+          </DrawerSection>
+        ) : null}
+      </div>
+    </Drawer>
   );
 }
 
@@ -433,8 +686,8 @@ function ConfigInput({ field: f, value, secretSet, onChange }: { field: ConfigFi
 
   if (f.secret) {
     return (
-      <Field label={label} hint={secretSet ? "Set ✓ — leave blank to keep" : f.help ?? "Write-only: stored encrypted and never shown again."}>
-        <Input type="password" autoComplete="new-password" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} placeholder={secretSet ? "••••••••  (unchanged)" : f.placeholder} />
+      <Field label={label} hint={secretSet ? <span className="text-ok">Saved ✓, leave blank to keep</span> : (f.help ?? "Stored encrypted and never shown again.")}>
+        <Input type="password" autoComplete="new-password" value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} placeholder={secretSet ? "••••••••" : f.placeholder} />
       </Field>
     );
   }

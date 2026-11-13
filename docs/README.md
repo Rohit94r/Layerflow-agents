@@ -4,6 +4,7 @@
 | Doc | What it covers |
 | --- | --- |
 | [product/PLATFORM.md](product/PLATFORM.md) | The multi-client agent platform: concepts, agent types, architecture, limits, roadmap |
+| [product/agents.md](product/agents.md) | Plain-language guide to all 48 catalogue agents |
 | [product/use-cases.md](product/use-cases.md) | Step-by-step client setups: news media autopilot and college portal |
 | [product/pitch-explainer.md](product/pitch-explainer.md) | VC / sales talk track (written for the original newsroom; still valid for the Newsroom module) |
 | [product/architecture-ten.html](product/architecture-ten.html) | Interactive architecture page of the newsroom engine (open in a browser) |

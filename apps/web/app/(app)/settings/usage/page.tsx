@@ -2,13 +2,14 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { Check } from "lucide-react";
+import { Check, Users } from "lucide-react";
+import Link from "next/link";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge, Banner, Card, PageHeader, QueryView, Skeleton, cn } from "@/components/ui";
-import { Kpi, Section, inr } from "@/components/platform/kit";
+import { AgentGlyph, Empty, Kpi, Section, inr } from "@/components/platform/kit";
 import { get } from "@/lib/api";
-import { dateTime, num } from "@/lib/format";
-import type { Plan, WorkspaceUsage } from "@/lib/platform-ops-types";
+import { ago, dateTime, ms, num, pct } from "@/lib/format";
+import type { AgentUsage, Plan, WorkspaceUsage, WorkspaceUsageWithAgents } from "@/lib/platform-ops-types";
 
 const limitText = (n: number) => (n === -1 ? "Unlimited" : num(n));
 const priceText = (p: Plan) => (p.price_inr_month === null ? "Custom" : p.price_inr_month === 0 ? "Free" : `${inr(p.price_inr_month)}/month`);
@@ -18,7 +19,7 @@ function compact(n: number): string {
 }
 
 export default function UsagePage() {
-  const usage = useQuery({ queryKey: ["usage"], queryFn: () => get<WorkspaceUsage>("/usage") });
+  const usage = useQuery({ queryKey: ["usage"], queryFn: () => get<WorkspaceUsageWithAgents>("/usage") });
 
   return (
     <div className="mx-auto max-w-[1040px]">
@@ -39,7 +40,7 @@ export default function UsagePage() {
   );
 }
 
-function UsageView({ u }: { u: WorkspaceUsage }) {
+function UsageView({ u }: { u: WorkspaceUsage & { by_agent?: AgentUsage[] } }) {
   const L = u.plan.limits;
   const meters: { label: string; used: number; limit: number; hint?: string }[] = [
     { label: "Agents", used: u.usage.agents, limit: L.agents },
@@ -119,12 +120,92 @@ function UsageView({ u }: { u: WorkspaceUsage }) {
         </div>
       </Section>
 
+      <UsageByAgent rows={u.by_agent ?? []} />
+
       <Banner tone="neutral" title="Billing">
         {u.billing_note}
       </Banner>
 
       <ComparePlans current={u.plan.key} />
     </div>
+  );
+}
+
+/** "48.2k", "1.3m": short token counts for the per-agent table. */
+function short(n: number): string {
+  return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n).toLowerCase();
+}
+
+function UsageByAgent({ rows }: { rows: AgentUsage[] }) {
+  const sorted = [...rows].sort((a, b) => b.runs - a.runs || a.name.localeCompare(b.name));
+  const totalRuns = sorted.reduce((sum, r) => sum + r.runs, 0);
+  return (
+    <Section title="Usage by agent" subtitle="This month, busiest agents first.">
+      {totalRuns === 0 ? (
+        <Empty icon={<Users />} title="No runs yet this month" body="When your agents run, you'll see here how much each one did and how much AI it used." />
+      ) : (
+        <Card className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-[13px]">
+            <thead className="border-b border-line">
+              <tr className="text-left text-[11px] font-semibold tracking-wider text-muted uppercase">
+                <th className="px-4 py-2.5">Agent</th>
+                <th className="px-3 py-2.5 text-right">Runs</th>
+                <th className="px-3 py-2.5">Share of runs</th>
+                <th className="px-3 py-2.5 text-right">Success</th>
+                <th className="px-3 py-2.5 text-right">Items</th>
+                <th className="px-3 py-2.5 text-right" title="AI model calls · tokens used">
+                  AI calls · tokens
+                </th>
+                <th className="px-3 py-2.5 text-right">Avg time</th>
+                <th className="px-4 py-2.5 text-right">Last run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sorted.map((a) => {
+                const share = totalRuns ? a.runs / totalRuns : 0;
+                const success = a.runs ? a.succeeded / a.runs : null;
+                return (
+                  <tr key={a.agent_id} className="border-b border-line last:border-0">
+                    <td className="px-4 py-3">
+                      <Link href={`/agents/${a.agent_id}`} className="group flex min-w-0 items-center gap-2.5">
+                        <AgentGlyph kind={a.kind} size="sm" />
+                        <span className="truncate font-medium text-ink group-hover:text-accent group-hover:underline">{a.name}</span>
+                      </Link>
+                    </td>
+                    <td className="px-3 py-3 text-right font-medium text-ink tabular">{num(a.runs)}</td>
+                    <td className="px-3 py-3">
+                      <div className="flex items-center gap-2" aria-label={`${pct(share)} of all runs`}>
+                        <div className="h-1.5 w-24 overflow-hidden rounded-full bg-surface-3" aria-hidden>
+                          <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(share > 0 ? 3 : 0, share * 100)}%` }} />
+                        </div>
+                        <span className="w-10 text-[12px] text-ink-2 tabular">{pct(share)}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-right tabular">
+                      {success === null ? (
+                        <span className="text-muted">—</span>
+                      ) : (
+                        <span className={cn(success >= 0.9 ? "text-ok" : success >= 0.7 ? "text-ink" : "text-warn")} title={`${num(a.succeeded)} succeeded, ${num(a.failed)} failed`}>
+                          {pct(success)}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-3 text-right text-ink-2 tabular">{num(a.items_out)}</td>
+                    <td className="px-3 py-3 text-right whitespace-nowrap text-ink-2 tabular" title={`${num(a.model_calls)} AI calls · ${num(a.model_tokens)} tokens`}>
+                      {num(a.model_calls)} · {short(a.model_tokens)}
+                    </td>
+                    <td className="px-3 py-3 text-right whitespace-nowrap text-ink-2 tabular">{ms(a.avg_duration_ms)}</td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap text-muted" title={a.last_run_at ? dateTime(a.last_run_at) : undefined}>
+                      {ago(a.last_run_at, "Never")}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+    </Section>
   );
 }
 

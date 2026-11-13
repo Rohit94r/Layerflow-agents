@@ -110,9 +110,11 @@ async def seo_analyze(rctx, html: str, url: str, status: int = 200) -> dict[str,
 
 # ---------------------------------------------------------------- ai
 @tool("ai.extract")
-async def ai_extract(rctx, fields: list[dict[str, Any]], title: str | None, text: str, url: str | None) -> dict[str, Any]:
-    from app.platform.extract import model_fields
+async def ai_extract(rctx, fields: list[dict[str, Any]], title: str | None, text: str, url: str | None, many: bool = False) -> Any:
+    from app.platform.extract import model_fields, model_rows
 
+    if many:
+        return await model_rows(rctx, fields, title=title, text=text, url=url)
     return await model_fields(rctx, fields, title=title, text=text, url=url)
 
 
@@ -243,3 +245,92 @@ async def notify_send(rctx, connection_id: str, text: str, subject: str | None =
     if not conns:
         raise ValueError("The notification connection no longer exists")
     return await send_message(conns[0], text, subject=subject, fetcher=rctx.fetcher)
+
+
+# ---------------------------------------------------------------- wave 3 tools
+@tool("links.collect")
+async def links_collect(rctx, html: str, url: str, same_site: bool = True, include: list[str] | None = None,
+                        exclude: list[str] | None = None) -> list[tuple[str, str]]:
+    from app.platform.extract import parse_html
+    from app.platform.webparse import keep_url, page_links
+
+    return [(u, t) for u, t in page_links(parse_html(html), url, same_site=same_site) if keep_url(u, include or [], exclude or [])]
+
+
+PDF_ACCEPT = ("application/pdf", "application/x-pdf", "application/octet-stream", "binary/octet-stream")
+
+
+@tool("doc.read")
+async def doc_read(rctx, url: str, max_pages: int = 20) -> dict[str, Any]:
+    """PDFs only through this tool: the fetcher's default accept list stays HTML/feeds/JSON. The size cap applies."""
+    import asyncio
+    import io
+
+    res = await rctx.fetcher.get(url, respect_robots=True, use_cache=False, accept=PDF_ACCEPT)
+    data = res.content
+    if not data.startswith(b"%PDF"):
+        raise ValueError(f"{url} is not a PDF file")
+
+    def parse() -> dict[str, Any]:
+        from pypdf import PdfReader
+        from pypdf.errors import PdfReadError
+
+        try:
+            reader = PdfReader(io.BytesIO(data))
+            if reader.is_encrypted and not reader.decrypt(""):
+                raise ValueError("The PDF is password-protected")
+            pages = reader.pages
+            texts = [(pages[i].extract_text() or "").strip() for i in range(min(len(pages), max_pages))]
+            meta = reader.metadata or {}
+            return {"text": "\n\n".join(t for t in texts if t), "pages": len(pages), "pages_read": len(texts),
+                    "title": (meta.get("/Title") or "").strip() or None, "author": (meta.get("/Author") or "").strip() or None}
+        except PdfReadError as exc:
+            raise ValueError(f"Could not read the PDF: {exc}") from exc
+
+    out = await asyncio.to_thread(parse)
+    out["bytes"] = len(data)
+    out["url"] = res.final_url or url
+    return out
+
+
+@tool("image.search")
+async def image_search(rctx, provider: str, query: str, limit: int = 10) -> list[dict[str, Any]]:
+    import json
+
+    from app.platform import media as m
+
+    url = m.openverse_url(query, limit) if provider == "openverse" else m.wikimedia_url(query, limit)
+    res = await rctx.fetcher.get(url, respect_robots=False, use_cache=True, accept=("application/json",))
+    data = json.loads(res.text or "{}")
+    return (m.parse_openverse if provider == "openverse" else m.parse_wikimedia)(data)[:limit]
+
+
+IMAGE_ACCEPT = ("image/jpeg", "image/png", "image/webp", "image/gif")
+IMAGE_MAX_BYTES = 2 * 1024 * 1024
+
+
+@tool("image.hash")
+async def image_hash(rctx, url: str) -> dict[str, Any]:
+    from app.platform.media import dhash
+
+    res = await rctx.fetcher.get(url, respect_robots=False, use_cache=False, accept=IMAGE_ACCEPT, max_bytes=IMAGE_MAX_BYTES)
+    return {"hash": dhash(res.content), "bytes": res.content}
+
+
+@tool("suggest.keywords")
+async def suggest_keywords(rctx, query: str, language: str = "en", region: str = "IN") -> list[str]:
+    """Keyless autocomplete: Google's Firefox endpoint, then Bing's OpenSearch endpoint. Both return
+    ["query", ["suggestion", …]]. Cached by the fetcher; failures return [] (never fatal)."""
+    import json
+
+    accept = ("application/json", "text/javascript", "application/x-javascript", "text/plain", "application/x-suggestions+json")
+    for url in (f"https://suggestqueries.google.com/complete/search?client=firefox&hl={language}&gl={region}&q={quote_plus(query)}",
+                f"https://api.bing.com/osjson.aspx?query={quote_plus(query)}&language={language}"):
+        try:
+            res = await rctx.fetcher.get(url, respect_robots=False, use_cache=True, accept=accept)
+            data = json.loads(res.text)
+            if isinstance(data, list) and len(data) > 1 and isinstance(data[1], list):
+                return [s for s in data[1] if isinstance(s, str)]
+        except (FetchError, ValueError, TypeError):
+            continue
+    return []

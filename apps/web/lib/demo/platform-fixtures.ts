@@ -915,7 +915,7 @@ const HACKFINDER: PlatformSeed = {
           { url: "https://mlh.io/seasons/2027/events", type: "html" },
           { url: "https://www.hackerearth.com/challenges/hackathon/", type: "html" },
         ],
-        extraction: "ai",
+        extraction: "auto",
         extract_fields: [
           { key: "name", label: "Name", type: "text" },
           { key: "organizer", label: "Organizer", type: "text" },

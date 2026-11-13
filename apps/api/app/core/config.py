@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     model_writer: str = "qwen2.5:7b-instruct"
     model_fast: str = "qwen2.5:3b-instruct"
     model_embed: str = "nomic-embed-text"
+    # Optional vision model (e.g. "moondream", "llava") for image alt text; empty = alt text from captions/context.
+    model_vision: str = ""
     model_timeout_s: int = 600
     model_concurrency: int = 1
     model_num_ctx: int = 8192

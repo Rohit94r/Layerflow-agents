@@ -121,7 +121,7 @@ async def test_workspace_switching_and_forbidden(client):
 async def test_agent_types_crud_and_validation(authed):
     types = (await authed.get(f"{API}/agent-types")).json()["items"]
     kinds = {t["kind"] for t in types}
-    assert len(types) == 19 and {"web_scraper", "data_transform", "comparison_assistant", "researcher", "http_action"} <= kinds
+    assert len(types) == 24 and {"web_scraper", "data_transform", "comparison_assistant", "researcher", "http_action"} <= kinds
     assert all(f["label"] and f["type"] for t in types for f in t["config_schema"])
 
     r = await authed.post(f"{API}/agents", json={"name": "Bad", "kind": "multi_format", "config": {"formats": ["tiktok"], "zzz": 1}})
@@ -505,7 +505,7 @@ async def test_seed_demo_platform_is_idempotent(tenant):
     async with session_factory()() as db:
         assert (await db.execute(select(DatasetRecord))).scalars().all().__len__() == 13
         runs = (await db.execute(select(PipelineRun))).scalars().all()
-        assert len(runs) == 2 and all(r.status == "succeeded" for r in runs)
+        assert len(runs) == 5 and all(r.status == "succeeded" for r in runs)
 
 
 # ---------------------------------------------------------------- connections, manual publish, helpers
