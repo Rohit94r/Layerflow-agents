@@ -502,13 +502,17 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   const sidebarInner = (
     <>
-      <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-        <span className="flex size-6 items-center justify-center rounded-md bg-ink text-bg">
-          <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-            <path d="M4 7h10M4 12h16M4 17h7" />
-          </svg>
-        </span>
-        <span className="text-[14px] font-semibold tracking-tight text-ink">LayerFlow</span>
+      <div className="flex items-center px-4 pt-4 pb-3">
+        <Link href="/" aria-label="ANETAZO home" className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40">
+          {/* White wordmark on its dark plate — keeps the mark legible in both themes. */}
+          <img
+            src="/brand/anetazo-logo.png"
+            alt="ANETAZO"
+            width={600}
+            height={169}
+            className="h-7 w-auto rounded-md"
+          />
+        </Link>
       </div>
       <div className="px-3 pb-1">
         <WorkspaceSwitcher me={me} />
