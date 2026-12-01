@@ -1,0 +1,26 @@
+key: code_patch_build
+name: Code Patch Builder
+team: seo
+kind: subagent
+group: optimise
+order: 50
+description: >
+  Turns the SEO block into a Next.js metadata change for each page file of a connected GitHub repository -
+  allowlisted files only, max 10 files / 200 lines, always a dry-run diff first, applied as a pull request only after
+  a human approves that exact diff. Without a repository it prepares a snippet to paste.
+plain_language: Prepares the website code change for page titles and asks you before opening a pull request.
+doing: Preparing a code change for review
+avatar: {color: "#334155", accessory: cap}
+base: seo_optimizer
+runner: aentazo.subagents.optimise.code_patch_build.run
+contract: packages/contracts/schemas/agents/code_patch_build.json
+model: none
+tools_allowlist: [repo.read, repo.patch]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 40, timeout_s: 600, max_items: 50}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {code_patch: true}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: code_patch
+version: 1.0.0

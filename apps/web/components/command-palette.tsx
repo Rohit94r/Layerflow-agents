@@ -12,6 +12,12 @@ import { Kbd, Spinner, cn } from "./ui";
 
 const PAGES = [
   { label: "Home", href: "/" },
+  { label: "All rooms", href: "/teams" },
+  { label: "SEO Room", href: "/teams/seo" },
+  { label: "Lead Room", href: "/teams/leads" },
+  { label: "Keyword map", href: "/keyword-map" },
+  { label: "Leads", href: "/leads" },
+  { label: "Onboard a website", href: "/onboarding" },
   { label: "Agent catalogue", href: "/catalogue" },
   { label: "My agents", href: "/agents" },
   { label: "Activity", href: "/activity" },

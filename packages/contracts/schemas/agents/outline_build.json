@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/outline_build.json",
+  "title": "Outline Planner",
+  "input": {
+    "description": "item.data of a topic item: target keyword, city/course, evidence lines and the local dataset record.",
+    "type": "object",
+    "properties": {
+      "keyword": {"type": "string"},
+      "city": {"type": ["string", "null"]},
+      "course": {"type": ["string", "null"]},
+      "evidence": {"type": "array", "items": {"type": "object", "required": ["id", "text"]}},
+      "local_data": {"type": ["object", "null"]}
+    }
+  },
+  "output": {
+    "description": "item.data of each output item: the outline and its image slots.",
+    "type": "object",
+    "required": ["outline", "image_slots"],
+    "properties": {
+      "outline": {
+        "type": "object",
+        "required": ["h1", "sections", "image_slots", "source"],
+        "properties": {
+          "h1": {"type": "string", "minLength": 5, "maxLength": 70},
+          "title_tag": {"type": "string"},
+          "sections": {
+            "type": "array", "minItems": 4, "maxItems": 7,
+            "items": {"type": "object", "required": ["heading", "evidence_ids"],
+                      "properties": {"heading": {"type": "string"}, "purpose": {"type": "string"},
+                                     "evidence_ids": {"type": "array", "items": {"type": "string"}}, "local": {"type": "boolean"}}}
+          },
+          "faq": {"type": "array", "items": {"type": "object", "required": ["q", "a", "evidence_ids"]}},
+          "source": {"enum": ["model", "rules"]}
+        }
+      },
+      "image_slots": {
+        "type": "array", "minItems": 1, "maxItems": 3,
+        "items": {"type": "object", "required": ["slot", "after_heading", "query"],
+                  "properties": {"slot": {"type": "string"}, "after_heading": {"type": "string"}, "query": {"type": "string"}, "purpose": {"type": "string"}}}
+      }
+    }
+  }
+}

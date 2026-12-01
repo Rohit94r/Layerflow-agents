@@ -1,0 +1,24 @@
+key: intent_classify
+name: Intent Classifier
+team: seo
+kind: subagent
+group: plan
+order: 20
+description: Labels every keyword with its search intent using transparent rules (transactional, commercial,
+  navigational, informational) and the reason the rule matched.
+plain_language: Works out what each searcher wants — to learn, to compare, or to apply right now.
+doing: Sorting keywords by what people want
+avatar: {color: "#0ea5e9", accessory: glasses}
+base: keyword_researcher
+runner: aentazo.subagents.plan.intent_classify.run
+contract: packages/contracts/schemas/agents/intent_classify.json
+model: none
+tools_allowlist: []
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 1, timeout_s: 60, max_items: 5000}
+retry: {attempts: 1, backoff_s: 0, retryable: []}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

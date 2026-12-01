@@ -1,4 +1,4 @@
-# LayerFlow — production stack for ONE VPS (tuned for Hostinger KVM 8: 8 vCPU · 32 GB RAM · 400 GB NVMe, no GPU).
+# Aentazo — production stack for ONE VPS (tuned for Hostinger KVM 4: 4 vCPU · 16 GB RAM · 200 GB NVMe, no GPU).
 #
 #   cp .env.example .env      # or let scripts/vps/install.sh generate it
 #   docker compose up -d --build
@@ -7,12 +7,12 @@
 # Only caddy publishes ports (80/443). The api container runs migrations + bootstrap on start.
 # Model on another machine (GPU box / Tailscale)? Remove `local-model` from COMPOSE_PROFILES and set OLLAMA_BASE_URL.
 #
-# RAM budget on 32 GB (approx. peak):
-#   ollama   ≤ 20 GB  (3B chat model + 7B writer + embeddings kept warm ≈ 8–9 GB; a 14B writer adds ≈ 5 GB)
-#   postgres ≤ 2 GB · api ≤ 1 GB · worker ≤ 2 GB · web ≤ 512 MB · caddy ≤ 128 MB
-#   ≈ 6 GB left for the OS, page cache and spikes.
+# RAM budget on 16 GB (approx. peak):
+#   ollama   ≤ 10 GB  (3B fast model + embeddings warm ≈ 2.5 GB; the 7B writer (≈ 4.7 GB) loads on demand, unloads after 30 min)
+#   postgres ≤ 1.5 GB · api ≤ 768 MB · worker ≤ 1.5 GB · web ≤ 512 MB · caddy ≤ 128 MB
+#   ≈ 1.5 GB left for the OS and page cache + 8 GB swap as a safety net. KVM 8 (32 GB)? raise OLLAMA_MEM_LIMIT to 20g.
 
-name: layerflow
+name: aentazo   # existing LayerFlow installs: set COMPOSE_PROJECT_NAME=layerflow in .env to keep your volumes
 
 x-app-env: &app-env
   DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-layerflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-layerflow}
@@ -34,19 +34,19 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-layerflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-layerflow}
-    # Sized for 32 GB host / many small tenants.
+    # Sized for a 16 GB host / many small tenants.
     command:
       - postgres
       - -c
-      - shared_buffers=512MB
+      - shared_buffers=256MB
       - -c
-      - effective_cache_size=2GB
+      - effective_cache_size=1GB
       - -c
       - work_mem=16MB
       - -c
       - maintenance_work_mem=128MB
       - -c
-      - max_connections=100
+      - max_connections=60
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
@@ -56,7 +56,7 @@ services:
       timeout: 5s
       retries: 20
     shm_size: 256m
-    mem_limit: 2g
+    mem_limit: 1536m
     logging: *logging
 
   ollama:
@@ -64,11 +64,11 @@ services:
     profiles: ["local-model"]
     restart: unless-stopped
     environment:
-      # Keep the chat model, the writer and the embedder all loaded: no cold starts for the real-time assistant.
-      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-4}
-      # 2 parallel requests per model: a visitor's chat is not stuck behind a long article generation.
-      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
-      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+      # KVM 4: keep the fast model + embedder warm; the 7B writer loads on demand and is freed after OLLAMA_KEEP_ALIVE.
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-2}
+      # One request at a time per model on 4 vCPU (the worker runs one model job at a time anyway).
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: q8_0
     volumes:
@@ -78,14 +78,14 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-    mem_limit: ${OLLAMA_MEM_LIMIT:-20g}
+    mem_limit: ${OLLAMA_MEM_LIMIT:-10g}
     logging: *logging
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    image: layerflow-api:latest
+    image: aentazo-api:latest
     restart: unless-stopped
     command: ["api"]
     env_file: .env
@@ -104,11 +104,11 @@ services:
       timeout: 10s
       retries: 10
       start_period: 40s
-    mem_limit: 1g
+    mem_limit: 768m
     logging: *logging
 
   worker:
-    image: layerflow-api:latest
+    image: aentazo-api:latest
     restart: unless-stopped
     command: ["worker"]
     env_file: .env
@@ -121,7 +121,7 @@ services:
       api:
         condition: service_healthy
     stop_grace_period: 30s
-    mem_limit: 2g
+    mem_limit: 1536m
     logging: *logging
 
   web:
@@ -129,7 +129,7 @@ services:
       context: apps/web
       args:
         API_INTERNAL_URL: http://api:8000
-    image: layerflow-web:latest
+    image: aentazo-web:latest
     restart: unless-stopped
     environment:
       NEXT_TELEMETRY_DISABLED: "1"

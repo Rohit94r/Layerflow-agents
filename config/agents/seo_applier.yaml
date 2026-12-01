@@ -1,0 +1,36 @@
+key: seo_applier
+name: SEO Applier (on-page + code)
+team: seo
+kind: primary
+order: 60
+description: >
+  Builds the on-page SEO block for every item by rules (title, meta description, slug, canonical, Open Graph) and,
+  when a GitHub repository is connected, a Next.js metadata diff that becomes a pull request only after a human
+  approves that exact diff. Without a repository it prepares snippets to paste. Never runs shell commands.
+plain_language: Sets the page titles and descriptions, and prepares the website code change for your approval.
+doing: Applying titles, descriptions and links
+avatar: {color: "#0f766e", accessory: headset}
+base: seo_optimizer
+runner: aentazo.agents.seo.seo_applier.run
+contract: packages/contracts/schemas/agents/seo_applier.json
+model: none
+tools_allowlist: [content.save]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 200, timeout_s: 1200, max_items: 50}
+retry: {attempts: 1, backoff_s: 2, retryable: [network]}
+approval: {code_patch: true}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, approval, rules, substeps, schedule]
+config:
+  - {key: site_url, label: Website address, type: text, default: "", placeholder: "https://www.example.com"}
+  - {key: path_prefix, label: Blog path, type: text, default: "/blog"}
+  - {key: brand_name, label: Brand name, type: text, default: ""}
+  - {key: primary_keywords, label: Preferred keywords, type: string_list, default: []}
+  - {key: repo_connection, label: GitHub connection (REST API to api.github.com), type: connections, default: [],
+     help: "Optional. Without it the agent prepares metadata snippets instead of pull requests."}
+  - {key: repo, label: Repository (owner/name), type: text, default: "", placeholder: "acme/website"}
+  - {key: repo_branch, label: Base branch, type: text, default: main}
+  - {key: page_path_pattern, label: Page file pattern, type: text, default: "app/blog/{slug}/page.tsx",
+     help: "Path of each page's file in the repository. {slug} = the page slug, {path} = the URL path."}
+effect: none
+version: 1.0.0

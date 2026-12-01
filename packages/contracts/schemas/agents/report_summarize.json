@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/report_summarize.json",
+  "title": "Report Writer",
+  "input": {"description": "Any items; the report is built from their real data and the team's report_facts.", "type": "object"},
+  "output": {
+    "description": "Items pass through unchanged; the markdown report is a step output (report).",
+    "type": "object"
+  }
+}

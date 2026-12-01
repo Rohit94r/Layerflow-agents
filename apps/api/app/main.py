@@ -39,6 +39,13 @@ log = logging.getLogger("app.http")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     get_engine()
+    # Agent registry: every manifest, team and runner is validated at startup (problems are logged and served by
+    # /api/v1/registry; invalid definitions are left out instead of breaking the API).
+    from aentazo.harness.registry import get_registry
+
+    reg = get_registry()
+    for problem in reg.check_runners():
+        log.warning("agent registry: %s", problem)
     yield
     await dispose_engine()
 
@@ -49,7 +56,7 @@ def create_app() -> FastAPI:
     if s.disable_auth:
         log.warning("DISABLE_AUTH=true — authentication, CSRF and session checks are OFF (local development only)")
     app = FastAPI(
-        title="LayerFlow Agents API",
+        title="Aentazo API",
         version="1.0.0",
         docs_url="/api/v1/docs" if not s.is_production else None,
         openapi_url="/api/v1/openapi.json" if not s.is_production else None,
@@ -86,6 +93,10 @@ def create_app() -> FastAPI:
         app.include_router(r, prefix=prefix)
     for r in (p_workspaces.router, p_agents.router, p_pipelines.router, p_content.router, p_datasets.router, p_connections.router, p_ops.router):
         app.include_router(r, prefix=prefix)
+    # Aentazo harness: registry, teams (rooms), live room state, keyword map, leads, onboarding.
+    from aentazo.api import teams as az_teams
+
+    app.include_router(az_teams.router, prefix=prefix)
     app.include_router(p_public.router)
 
     # Local staging site for the ten_static adapter (no SFTP host configured): /site/<tenant>/<route>/<slug>/

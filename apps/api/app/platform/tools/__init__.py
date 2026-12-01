@@ -174,6 +174,7 @@ async def invoke(rctx, key: str, summary: Callable[[Any], dict[str, Any]] | None
     if info is None or key not in _IMPLS:
         raise PermanentError(f"Unknown tool '{key}'")
     if key not in allowed_tools(rctx):
+        await rctx.event("tool.denied", f"{rctx.agent.name} may not use {info.name}", level="warn", data={"tool": key})
         raise ToolNotAllowed(f"{rctx.agent.name} is not allowed to use the tool '{key}'")
     # Small scalar arguments only: page bodies and texts would bloat every event.
     shown = {k: v for k, v in args.items() if (isinstance(v, int | float | bool) or v is None or (isinstance(v, str) and len(v) <= 300))

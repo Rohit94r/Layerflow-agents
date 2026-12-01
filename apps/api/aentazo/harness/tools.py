@@ -1,0 +1,330 @@
+"""Harness tools added to the platform tool registry (`app.platform.tools`). They go through the same `invoke()`:
+permission check against the agent's allowlist, timeout, retries, redacted `tool.called` / `tool.result` events and
+an audit row for side effects. Test runs (persist=False) never write or call out for side-effect tools.
+
+    image.upload      store a licensed image in the workspace media folder, return its public path
+    repo.read         read an allowlisted source file from a GitHub repository (REST API connection)
+    repo.patch        dry-run (default) or apply an approved patch as a pull request branch
+    dataset.query     filter / sort dataset records for page data (read-only)
+    indexnow.submit   notify IndexNow search engines about new or updated URLs
+    gsc.import        parse a Google Search Console CSV export (performance report) into rows
+"""
+
+from __future__ import annotations
+
+import base64
+import csv
+import hashlib
+import io
+import re
+import uuid
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+from app.platform.tools import TOOLS, ToolInfo, tool
+
+S = {"type": "string"}
+N = {"type": "number"}
+B = {"type": "boolean"}
+ARR = {"type": "array"}
+OBJ = {"type": "object"}
+
+
+def _obj(**props: Any) -> dict[str, Any]:
+    return {"type": "object", "properties": props}
+
+
+NEW_TOOLS = (
+    ToolInfo("image.upload", "Upload an image", "Download a licensed image (size-capped) into the workspace media folder.", "media",
+             ["media:write"], _obj(url=S, alt=S, credit=S, license=S), _obj(path=S, url=S, bytes=N, sha256=S), timeout_s=45, retries=1,
+             side_effects=True),
+    ToolInfo("repo.read", "Read a source file", "Read an allowlisted file (pages, layout, sitemap, robots, MDX) from a GitHub repository.",
+             "code", ["repo:read"], _obj(connection_id=S, repo=S, path=S, branch=S), _obj(path=S, content=S, sha=S),
+             requires_connection=["rest_api"], timeout_s=45, retries=1),
+    ToolInfo("repo.patch", "Propose or apply a code patch", "Unified diff on allowlisted SEO files (max 10 files / 200 lines). Dry run "
+             "by default; applying opens a pull request branch and needs approval.", "code", ["repo:write", "external:side_effect"],
+             _obj(connection_id=S, repo=S, branch=S, dry_run=B), _obj(diff_hash=S, files=ARR, pr_url=S), requires_connection=["rest_api"],
+             timeout_s=120, side_effects=True),
+    ToolInfo("dataset.query", "Query dataset records", "Filter, sort and limit records of a workspace dataset (read-only).", "data",
+             ["dataset:read"], _obj(dataset_id=S, filters=ARR, sort=S, limit=N), _obj(records=ARR), timeout_s=30),
+    ToolInfo("indexnow.submit", "Notify search engines", "Submit new or updated URLs to IndexNow (Bing, Yandex, Seznam, Naver).",
+             "seo", ["network:public", "external:side_effect"], _obj(urls=ARR, key=S), _obj(status=N, submitted=N), timeout_s=30,
+             side_effects=True),
+    ToolInfo("gsc.import", "Import Search Console data", "Parse a Google Search Console performance CSV export into rows.", "seo",
+             ["data:write"], _obj(csv_text=S), _obj(rows=ARR), timeout_s=30),
+    ToolInfo("content.list", "List workspace content", "Titles, slugs, status, SEO and text of the workspace's content (read-only), "
+             "for de-duplication, internal links and reports.", "data", ["content:read"], _obj(status=S, limit=N, q=S),
+             _obj(items=ARR), timeout_s=30),
+    ToolInfo("runs.pending", "List runs waiting for approval", "Runs paused for a human decision, with the paused step, its sub-steps "
+             "and the run's draft content (read-only).", "data", ["runs:read"], _obj(limit=N), _obj(items=ARR), timeout_s=30),
+)
+for _t in NEW_TOOLS:
+    TOOLS.setdefault(_t.key, _t)
+
+
+# ---------------------------------------------------------------- image.upload
+IMAGE_TYPES = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
+IMAGE_MAX_BYTES = 3 * 1024 * 1024
+
+
+@tool("image.upload")
+async def image_upload(rctx, url: str, alt: str | None = None, credit: str | None = None, license: str | None = None) -> dict[str, Any]:
+    """Copies the image into <SITE_ROOT>/<workspace>/media/ (served at /site/<workspace>/media/<file>) so the published
+    page never hot-links a third-party server. The licence and credit travel with the record."""
+    from app.core.config import get_settings
+
+    if not rctx.persist:
+        return {"dry_run": True, "url": url, "path": None, "bytes": 0, "sha256": None}
+    res = await rctx.fetcher.get(url, respect_robots=False, use_cache=False, accept=tuple(IMAGE_TYPES), max_bytes=IMAGE_MAX_BYTES)
+    data = res.content
+    ctype = (res.content_type or "").split(";")[0].strip().lower()
+    ext = IMAGE_TYPES.get(ctype) or _sniff(data)
+    if ext is None:
+        raise ValueError(f"{url} is not a JPEG/PNG/WebP/GIF image")
+    digest = hashlib.sha256(data).hexdigest()
+    s = get_settings()
+    folder = s.site_root / rctx.tenant.slug / "media"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"{digest[:24]}.{ext}"
+    path = folder / name
+    if not path.exists():
+        path.write_bytes(data)
+    public = f"{s.app_base_url.rstrip('/')}/site/{rctx.tenant.slug}/media/{name}"
+    return {"path": path.as_posix(), "url": public, "bytes": len(data), "sha256": digest, "alt": alt, "credit": credit, "license": license,
+            "source_url": url}
+
+
+def _sniff(data: bytes) -> str | None:
+    if data.startswith(b"\xff\xd8"):
+        return "jpg"
+    if data.startswith(b"\x89PNG"):
+        return "png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    return None
+
+
+# ---------------------------------------------------------------- repo.read / repo.patch (GitHub over a REST API connection)
+REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+async def _repo_conn(rctx, connection_id: str):
+    from app.platform.tools.impl import _connections
+
+    conns = await _connections(rctx, [connection_id])
+    if not conns:
+        raise ValueError("The repository connection no longer exists")
+    conn = conns[0]
+    host = urlsplit((conn.config or {}).get("base_url") or "").hostname or ""
+    if conn.kind != "rest_api" or not host.endswith("github.com"):
+        raise ValueError("Code patches need a REST API connection to https://api.github.com with a fine-grained token")
+    return conn
+
+
+@tool("repo.read")
+async def repo_read(rctx, connection_id: str, repo: str, path: str, branch: str = "main") -> dict[str, Any]:
+    from aentazo.harness.repo_rules import check_path
+    from app.platform.connections import rest_request
+
+    if not REPO_RE.match(repo or ""):
+        raise ValueError("repo must look like owner/name")
+    check_path(path)
+    conn = await _repo_conn(rctx, connection_id)
+    res = await rest_request(conn, "GET", f"/repos/{repo}/contents/{quote(path)}?ref={quote(branch)}", None, rctx.fetcher)
+    body = res.get("body") or {}
+    content = base64.b64decode(body.get("content") or "").decode("utf-8", errors="replace") if isinstance(body, dict) else ""
+    return {"path": path, "content": content, "sha": body.get("sha") if isinstance(body, dict) else None}
+
+
+@tool("repo.patch")
+async def repo_patch(rctx, patch: Any, connection_id: str | None = None, repo: str | None = None, branch: str = "main",
+                     dry_run: bool = True) -> dict[str, Any]:
+    """`patch` is an aentazo.harness.repo_rules.Patch. Dry run returns the diff + hash + rollback diff. Apply (after
+    approval) creates branch `aentazo/seo-<hash>`, commits each file through the contents API and opens a PR."""
+    from app.platform.connections import rest_request
+
+    problems = patch.validate()
+    if problems:
+        raise ValueError("Patch rejected: " + "; ".join(problems))
+    out = patch.summary()
+    if dry_run or not rctx.persist:
+        return {**out, "dry_run": True, "pr_url": None}
+    if not connection_id or not repo or not REPO_RE.match(repo):
+        raise ValueError("Applying a patch needs a GitHub connection and repo (owner/name)")
+    conn = await _repo_conn(rctx, connection_id)
+    ref = await rest_request(conn, "GET", f"/repos/{repo}/git/ref/heads/{quote(branch)}", None, rctx.fetcher)
+    base_sha = ((ref.get("body") or {}).get("object") or {}).get("sha")
+    if not base_sha:
+        raise ValueError(f"Branch '{branch}' was not found in {repo}")
+    new_branch = f"aentazo/seo-{out['diff_hash']}"
+    await rest_request(conn, "POST", f"/repos/{repo}/git/refs", {"ref": f"refs/heads/{new_branch}", "sha": base_sha}, rctx.fetcher)
+    for change in patch.changes:
+        body: dict[str, Any] = {"message": f"SEO: {patch.title} ({change.path})", "branch": new_branch,
+                                "content": base64.b64encode(change.after.encode("utf-8")).decode("ascii")}
+        if change.sha:
+            body["sha"] = change.sha
+        await rest_request(conn, "PUT", f"/repos/{repo}/contents/{quote(change.path)}", body, rctx.fetcher)
+    pr = await rest_request(conn, "POST", f"/repos/{repo}/pulls", {
+        "title": f"SEO: {patch.title}", "head": new_branch, "base": branch,
+        "body": "Proposed by the Aentazo SEO Applier and approved in the dashboard.\n\n"
+                f"Diff hash `{out['diff_hash']}` · {out['diff_lines']} changed line(s) · files: {', '.join(out['files'])}\n\n"
+                "Rollback: revert this PR (the rollback diff is stored in the run's delivery log).",
+    }, rctx.fetcher)
+    return {**out, "dry_run": False, "branch": new_branch, "pr_url": (pr.get("body") or {}).get("html_url")}
+
+
+# ---------------------------------------------------------------- dataset.query
+@tool("dataset.query")
+async def dataset_query(rctx, dataset_id: str, filters: list[dict[str, Any]] | None = None, sort: str | None = None,
+                        descending: bool = False, limit: int = 200) -> list[dict[str, Any]]:
+    """Records as plain dicts ({key, source_url, **data}) after `data_transform`-style filters, so agents never
+    touch the database session directly."""
+    from datetime import date
+
+    from app.platform.flow import FlowItem
+    from app.platform.kinds.data_transform import passes
+    from app.platform.tools.impl import dataset_read
+
+    rows = await dataset_read(rctx, dataset_id)
+    out = []
+    today = date.today()
+    for r in rows:
+        rec = {"key": r.key, "source_url": r.source_url, **(r.data or {})}
+        probe = FlowItem(title=str(r.key), data=dict(r.data or {}))
+        if all(passes(probe, f, today) for f in (filters or [])):
+            out.append(rec)
+    if sort:
+        def sort_key(rec: dict[str, Any]) -> tuple[int, Any]:
+            v = rec.get(sort)
+            if v is None:
+                return (1, 0)
+            return (0, v if isinstance(v, int | float) else str(v).lower())
+
+        out.sort(key=sort_key, reverse=descending)
+    return out[: max(1, min(int(limit), 5000))]
+
+
+# ---------------------------------------------------------------- indexnow.submit
+@tool("indexnow.submit")
+async def indexnow_submit(rctx, urls: list[str], key: str, key_location: str | None = None) -> dict[str, Any]:
+    """POST https://api.indexnow.org/indexnow. The key file must be served by the site (`<site>/<key>.txt`)."""
+    import json
+
+    urls = [u for u in urls if isinstance(u, str) and u.startswith(("http://", "https://"))][:10000]
+    if not urls:
+        return {"status": None, "submitted": 0}
+    if not re.fullmatch(r"[A-Za-z0-9-]{8,128}", key or ""):
+        raise ValueError("IndexNow key must be 8–128 letters, digits or dashes")
+    host = urlsplit(urls[0]).hostname
+    if not rctx.persist:
+        return {"dry_run": True, "status": None, "submitted": len(urls)}
+    payload = {"host": host, "key": key, "urlList": urls}
+    if key_location:
+        payload["keyLocation"] = key_location
+    resp = await rctx.fetcher.send("POST", "https://api.indexnow.org/indexnow", content=json.dumps(payload).encode(),
+                                   headers={"Content-Type": "application/json; charset=utf-8"})
+    if resp.status_code >= 400:
+        raise ValueError(f"IndexNow answered {resp.status_code}: {resp.text[:200]}")
+    return {"status": resp.status_code, "submitted": len(urls)}
+
+
+# ---------------------------------------------------------------- content.list / runs.pending
+@tool("content.list")
+async def content_list(rctx, status: str | None = None, limit: int = 200, q: str | None = None,
+                       with_text: bool = False) -> list[dict[str, Any]]:
+    """[{id, title, slug, status, summary, seo, quality, images, publications, source_url, created_at, published_at,
+    text?}] newest first. `status` filters (draft / approved / published / rejected); `q` is a title substring."""
+    from sqlalchemy import select
+
+    from app.core.db import session_factory
+    from app.models import ContentItem
+    from app.platform.content import primary_format, variant_body
+
+    async with session_factory()() as db:
+        stmt = select(ContentItem).where(ContentItem.tenant_id == rctx.tenant.id)
+        if status:
+            stmt = stmt.where(ContentItem.status == status)
+        if q:
+            stmt = stmt.where(ContentItem.title.ilike(f"%{q[:100]}%"))
+        rows = list((await db.execute(stmt.order_by(ContentItem.created_at.desc()).limit(max(1, min(int(limit), 2000))))).scalars())
+    out = []
+    for c in rows:
+        rec: dict[str, Any] = {"id": str(c.id), "title": c.title, "slug": c.slug, "status": c.status, "summary": c.summary,
+                               "seo": c.seo or {}, "quality": c.quality or {}, "images": c.images or [], "publications": c.publications or [],
+                               "source_url": c.source_url, "run_id": str(c.run_id) if c.run_id else None,
+                               "created_at": c.created_at.isoformat() if c.created_at else None,
+                               "published_at": c.published_at.isoformat() if c.published_at else None}
+        if with_text:
+            fmt = primary_format(c)
+            rec["text"] = (variant_body(c, fmt) if fmt else "") or c.source_text or ""
+        out.append(rec)
+    return out
+
+
+@tool("runs.pending")
+async def runs_pending(rctx, limit: int = 50) -> list[dict[str, Any]]:
+    from sqlalchemy import select
+
+    from app.core.db import session_factory
+    from app.models import Agent, ContentItem, Pipeline, PipelineRun
+
+    async with session_factory()() as db:
+        runs = list((await db.execute(select(PipelineRun).where(PipelineRun.tenant_id == rctx.tenant.id,
+                                                                 PipelineRun.status == "awaiting_approval")
+                                      .order_by(PipelineRun.created_at.desc()).limit(max(1, min(int(limit), 200))))).scalars())
+        out = []
+        for r in runs:
+            name = None
+            if r.pipeline_id:
+                p = await db.get(Pipeline, r.pipeline_id)
+                name = p.name if p else None
+            elif r.agent_id:
+                a = await db.get(Agent, r.agent_id)
+                name = a.name if a else None
+            step = (r.steps or [])[r.resume_step] if r.resume_step is not None and r.resume_step < len(r.steps or []) else {}
+            drafts = list((await db.execute(select(ContentItem).where(ContentItem.run_id == r.id, ContentItem.status == "draft"))).scalars())
+            out.append({"run_id": str(r.id), "name": name or "Run", "created_at": r.created_at.isoformat() if r.created_at else None,
+                        "paused_step": {"agent_name": step.get("agent_name"), "kind": step.get("kind"), "label": step.get("label"),
+                                        "logs": (step.get("logs") or [])[-3:], "substeps": step.get("substeps") or []},
+                        "items": [{"title": i.get("title"), "url": i.get("url"), "flags": i.get("flags") or [],
+                                   "data": {k: v for k, v in (i.get("data") or {}).items() if k in ("seo", "quality", "evidence", "patch", "keyword")}}
+                                  for i in (r.items or [])[:20]],
+                        "drafts": [{"id": str(c.id), "title": c.title, "slug": c.slug, "summary": c.summary, "seo": c.seo or {},
+                                    "quality": c.quality or {}, "images": c.images or []} for c in drafts]})
+    return out
+
+
+# ---------------------------------------------------------------- gsc.import
+GSC_COLUMNS = {"top queries": "query", "query": "query", "queries": "query", "top pages": "page", "page": "page", "pages": "page",
+               "clicks": "clicks", "impressions": "impressions", "ctr": "ctr", "position": "position"}
+
+
+@tool("gsc.import")
+async def gsc_import(rctx, csv_text: str) -> list[dict[str, Any]]:
+    """Search Console → Performance → Export → CSV (Queries.csv or Pages.csv). Numbers are parsed, never invented."""
+    reader = csv.reader(io.StringIO((csv_text or "").lstrip("﻿")))
+    rows = list(reader)
+    if not rows:
+        return []
+    header = [GSC_COLUMNS.get(h.strip().lower(), h.strip().lower()) for h in rows[0]]
+    if not ({"query", "page"} & set(header)) or "impressions" not in header:
+        raise ValueError("Not a Search Console performance export (needs Query or Page, Clicks, Impressions, CTR, Position)")
+    out = []
+    for raw in rows[1:]:
+        rec: dict[str, Any] = {}
+        for h, v in zip(header, raw, strict=False):
+            v = v.strip()
+            if h in ("clicks", "impressions"):
+                rec[h] = int(float(v.replace(",", ""))) if v else 0
+            elif h == "ctr":
+                rec[h] = float(v.rstrip("%")) / 100 if v.endswith("%") else (float(v) if v else 0.0)
+            elif h == "position":
+                rec[h] = float(v) if v else None
+            else:
+                rec[h] = v
+        if rec.get("query") or rec.get("page"):
+            rec["id"] = uuid.uuid5(uuid.NAMESPACE_URL, str(rec.get("page") or rec.get("query"))).hex[:12]
+            out.append(rec)
+    return out

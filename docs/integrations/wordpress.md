@@ -2,10 +2,10 @@
 
 ## Option A: no plugin (fastest)
 
-LayerFlow publishes straight into WordPress through its built-in REST API.
+Aentazo publishes straight into WordPress through its built-in REST API.
 
-1. In WordPress: **Users → Profile → Application Passwords** → name it `LayerFlow` → **Add**. Copy the password.
-2. In LayerFlow: **Connections → WordPress → Set up**:
+1. In WordPress: **Users → Profile → Application Passwords** → name it `Aentazo` → **Add**. Copy the password.
+2. In Aentazo: **Connections → WordPress → Set up**:
    - Site URL `https://clientblog.com`, username, application password
    - Post status: *Publish* or *Save as draft* (draft lets the client review in WP too)
    - **Test**: checks the credentials against `/wp-json/wp/v2/users/me`.
@@ -13,27 +13,27 @@ LayerFlow publishes straight into WordPress through its built-in REST API.
 
 Posts arrive with title, content, excerpt, tags and slug.
 
-## Option B: the LayerFlow Connector plugin (more features)
+## Option B: the Aentazo Connector plugin (more features)
 
 [`integrations/wordpress/layerflow-connector/`](../../integrations/wordpress/layerflow-connector/layerflow-connector.php) is one PHP file.
 
 **Install:** zip the `layerflow-connector` folder → WP Admin → Plugins → Add New → Upload → Activate.
 
-**Configure:** Settings → LayerFlow:
+**Configure:** Settings → Aentazo:
 
 | Field | Value |
 | --- | --- |
-| LayerFlow URL | `https://agents.yourcompany.com` |
+| Aentazo URL | `https://agents.yourcompany.com` |
 | Server API key | key with `content:read` + `datasets:read` (stays on the server) |
 | Assistant key (public) | key with **only** `assistant:chat` (visible in the page source) |
-| Webhook secret | the same secret as the LayerFlow **Webhook** connection |
+| Webhook secret | the same secret as the Aentazo **Webhook** connection |
 | New posts | Publish / Draft / Pending review |
 
-Then in LayerFlow add a **Webhook** connection with URL `https://clientblog.com/wp-json/layerflow/v1/publish` and that value as the signing secret.
+Then in Aentazo add a **Webhook** connection with URL `https://clientblog.com/wp-json/layerflow/v1/publish` and that value as the signing secret.
 
 What the plugin adds:
 
-- **Idempotent publishing**: re-publishing updates the same post (matched by LayerFlow id).
+- **Idempotent publishing**: re-publishing updates the same post (matched by Aentazo id).
 - **SEO meta** written for Yoast, Rank Math and AIOSEO (title tag + meta description from the SEO agent).
 - **Shortcodes** for any page or post:
 

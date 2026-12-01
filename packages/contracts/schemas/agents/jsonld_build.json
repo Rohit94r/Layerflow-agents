@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/jsonld_build.json",
+  "title": "JSON-LD Builder",
+  "input": {
+    "description": "Items with a page URL (data.seo.canonical_url, data.canonical, data.target_url or data.url) and/or an article body.",
+    "type": "object"
+  },
+  "output": {
+    "description": "item.data; items with a page URL gain data.seo.json_ld (list of schema.org blocks).",
+    "type": "object",
+    "properties": {
+      "seo": {
+        "type": "object",
+        "properties": {
+          "json_ld": {
+            "type": "array",
+            "items": {"type": "object", "required": ["@type"]}
+          }
+        }
+      }
+    }
+  }
+}

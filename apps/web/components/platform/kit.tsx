@@ -226,6 +226,23 @@ export const KIND_ICON: Record<string, string> = {
   keyword_researcher: "KeyRound",
   comparer: "Scale",
   approval: "UserCheck",
+  // Harness primary agents (config/agents/*.yaml). Unknown kinds fall back to a generic glyph.
+  site_crawler: "ScanSearch",
+  keyword_locale: "KeyRound",
+  topic_finder: "Radar",
+  blog_writer: "Feather",
+  image_agent: "Image",
+  seo_applier: "Search",
+  schema_agent: "Layers",
+  internal_linking: "Link",
+  publisher_verifier: "Send",
+  growth_advisor: "FileBarChart",
+  quality_fact_gate: "ShieldCheck",
+  web_collector: "Globe",
+  lead_finder: "Globe",
+  lead_scorer: "Filter",
+  onboarding: "Sparkles",
+  review_assistant: "UserCheck",
 };
 
 export const KIND_CATEGORY: Record<string, AgentCategory | "approval"> = {
@@ -254,7 +271,25 @@ export const KIND_CATEGORY: Record<string, AgentCategory | "approval"> = {
   keyword_researcher: "quality",
   comparer: "data",
   approval: "approval",
+  site_crawler: "quality",
+  keyword_locale: "quality",
+  topic_finder: "collect",
+  blog_writer: "create",
+  image_agent: "collect",
+  seo_applier: "quality",
+  schema_agent: "quality",
+  internal_linking: "quality",
+  publisher_verifier: "deliver",
+  growth_advisor: "create",
+  quality_fact_gate: "quality",
+  web_collector: "collect",
+  lead_finder: "collect",
+  lead_scorer: "data",
+  onboarding: "assist",
+  review_assistant: "assist",
 };
+
+const FALLBACK_CATEGORY = { label: "Agent", color: "var(--muted)", hint: "" };
 
 export const CATEGORY_META: Record<AgentCategory | "approval", { label: string; color: string; hint: string }> = {
   collect: { label: "Collect", color: "var(--cat-collect)", hint: "Bring data in: scrape, monitor, research" },
@@ -268,7 +303,9 @@ export const CATEGORY_META: Record<AgentCategory | "approval", { label: string; 
 
 export function categoryOf(kind: string | null | undefined, types?: AgentType[]): AgentCategory | "approval" {
   if (!kind) return "create";
-  return types?.find((t) => t.kind === kind)?.category ?? KIND_CATEGORY[kind] ?? "create";
+  const fromTypes = types?.find((t) => t.kind === kind)?.category;
+  if (fromTypes && fromTypes in CATEGORY_META) return fromTypes;
+  return KIND_CATEGORY[kind] ?? "create";
 }
 
 /** Rounded square tile with the agent's icon, tinted by its category colour. */
@@ -289,7 +326,7 @@ export function AgentGlyph({ kind, icon, category, size = "md", className }: { k
 }
 
 export function CategoryTag({ category }: { category: AgentCategory | "approval" }) {
-  const m = CATEGORY_META[category];
+  const m = CATEGORY_META[category] ?? FALLBACK_CATEGORY;
   return (
     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-2">
       <span className="size-1.5 rounded-full" style={{ background: m.color }} aria-hidden />

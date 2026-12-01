@@ -1,0 +1,76 @@
+# CollegeApplier — the ONE sample project shipped with Aentazo (opt-in: `python -m app.cli seed-sample`).
+#
+# Everything here is clearly labelled SAMPLE: the college names are fictional ("Sample …") and every number is
+# illustrative. It exists so you can open the SEO Room and the Lead Room and watch real runs (real fetches, real
+# model calls, real approvals) on a realistic configuration. Nothing is published: no publishing connection is set,
+# so approved content stays approved until you connect your own website. Replace the sample data before going live.
+workspace:
+  slug: collegeapplier
+  name: CollegeApplier
+  domain: collegeapplier.example.com   # reserved example domain: set your real domain in Settings → Workspace
+  industry: education
+  brand_color: "#0f766e"
+  plan: business
+  timezone: Asia/Kolkata
+
+teams: [seo, leads]
+
+datasets:
+  - slug: colleges
+    name: Colleges (SAMPLE data)
+    key_field: name
+    description: SAMPLE DATA — fictional colleges with illustrative figures for the CollegeApplier sample project.
+      The Keyword & Locale Engine uses these real-looking local fields for its doorway-page guard. Replace with your data.
+    fields:
+      - {key: name, label: College, type: text}
+      - {key: city, label: City, type: text}
+      - {key: state, label: State, type: text}
+      - {key: type, label: Type, type: text}
+      - {key: nirf_rank, label: NIRF rank, type: number, compare: true, higher_is_better: false}
+      - {key: fees_total, label: Total fees, type: currency, unit: "₹", compare: true, higher_is_better: false}
+      - {key: avg_package, label: Average package, type: number, unit: LPA, compare: true, higher_is_better: true}
+      - {key: placement_rate, label: Placement rate, type: number, unit: "%", compare: true, higher_is_better: true}
+      - {key: courses, label: Courses, type: list}
+      - {key: entrance_exams, label: Entrance exams, type: list}
+      - {key: website, label: Website, type: url}
+    records:
+      # Six cities with enough local data → pages are planned for them.
+      - {name: "Sample Institute of Technology Mumbai", city: mumbai, state: Maharashtra, type: Private, nirf_rank: 41, fees_total: 820000, avg_package: 9.4, placement_rate: 88, courses: [btech, mba], entrance_exams: [JEE Main, MHT CET]}
+      - {name: "Sample Business School Mumbai", city: mumbai, state: Maharashtra, type: Private, nirf_rank: 57, fees_total: 1450000, avg_package: 14.2, placement_rate: 92, courses: [mba], entrance_exams: [CAT, CMAT]}
+      - {name: "Sample Engineering College Delhi", city: delhi, state: Delhi, type: Government, nirf_rank: 33, fees_total: 640000, avg_package: 11.1, placement_rate: 90, courses: [btech, bca], entrance_exams: [JEE Main]}
+      - {name: "Sample Medical College Delhi", city: delhi, state: Delhi, type: Government, nirf_rank: 18, fees_total: 280000, placement_rate: 97, courses: [mbbs], entrance_exams: [NEET UG]}
+      - {name: "Sample Institute of Technology Pune", city: pune, state: Maharashtra, type: Private, nirf_rank: 64, fees_total: 760000, avg_package: 7.8, placement_rate: 84, courses: [btech, bca], entrance_exams: [JEE Main, MHT CET]}
+      - {name: "Sample School of Management Pune", city: pune, state: Maharashtra, type: Private, nirf_rank: 72, fees_total: 980000, avg_package: 8.9, placement_rate: 86, courses: [mba], entrance_exams: [CAT, MAT]}
+      - {name: "Sample Technical University Bengaluru", city: bangalore, state: Karnataka, type: Private, nirf_rank: 48, fees_total: 900000, avg_package: 10.6, placement_rate: 89, courses: [btech, mba, bca], entrance_exams: [KCET, COMEDK]}
+      - {name: "Sample Institute of Science Hyderabad", city: hyderabad, state: Telangana, type: Private, nirf_rank: 55, fees_total: 720000, avg_package: 8.2, placement_rate: 85, courses: [btech, bca], entrance_exams: [TS EAMCET, JEE Main]}
+      - {name: "Sample Medical Sciences Hyderabad", city: hyderabad, state: Telangana, type: Private, fees_total: 1150000, placement_rate: 95, courses: [mbbs], entrance_exams: [NEET UG]}
+      - {name: "Sample College of Engineering Chennai", city: chennai, state: Tamil Nadu, type: Private, nirf_rank: 60, fees_total: 680000, avg_package: 7.4, placement_rate: 83, courses: [btech, mba], entrance_exams: [TNEA, JEE Main]}
+      # Two cities with too little local data → the doorway-page guard holds their pages back (needs_data).
+      - {name: "Sample College Kolkata", city: kolkata, state: West Bengal, courses: [btech, bca]}
+      - {name: "Sample College Jaipur", city: jaipur, state: Rajasthan, courses: [mba]}
+
+# Agent settings for the sample (only keys the agents actually have are applied; "@slug" = a dataset id).
+overrides:
+  keyword_locale:
+    site_url: https://collegeapplier.example.com
+    cities: [mumbai, delhi, pune, bangalore, hyderabad, chennai, kolkata, jaipur]
+    courses: [btech, mba, bca, mbbs]
+    seed_templates: ["best {course} colleges in {city}", "top {course} colleges in {city}", "{course} fees in {city}",
+                     "{course} admission in {city}"]
+    modifiers: []
+    local_dataset: "@colleges"
+    min_local_fields_required: 2
+    max_pages_per_run: 3
+  site_crawler: {site_url: https://collegeapplier.example.com, max_pages: 40}
+  internal_linking: {site_url: https://collegeapplier.example.com, max_pages: 40}
+  topic_finder: {search_from_items: true, max_urls: 20}
+  blog_writer: {site_url: https://collegeapplier.example.com, brand_name: CollegeApplier, audience: "students and parents choosing a college"}
+  seo_applier: {site_url: https://collegeapplier.example.com, brand_name: CollegeApplier, path_prefix: /blog}
+  lead_scorer:
+    service_cities: [mumbai, delhi, pune, bangalore, hyderabad, chennai]
+    active_courses: [btech, mba, bca, mbbs]
+    budget_threshold: 100000
+    owners: ["mumbai: mumbai-desk@collegeapplier.example.com", "pune: pune-desk@collegeapplier.example.com",
+             "delhi: delhi-desk@collegeapplier.example.com"]
+    default_owner: admissions@collegeapplier.example.com
+  lead_finder: {business_only: true}

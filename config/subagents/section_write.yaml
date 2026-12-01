@@ -1,0 +1,30 @@
+key: section_write
+name: Section Writer
+team: seo
+kind: subagent
+group: create
+order: 20
+description: >
+  Writes the article section by section with the writer model from the evidence only (a number not in the evidence
+  is sent back for repair; a section that still fails is written from its evidence verbatim), then rules assemble it -
+  H1, keyword in the first 100 words, sections, FAQ, banned phrases and template residue removed, length within the
+  configured range. A city section is written only with real local data.
+plain_language: Writes the article in your house style, using only facts it was given.
+doing: Writing sections from the evidence
+avatar: {color: "#6d28d9", accessory: glasses}
+base: persona_rewriter
+runner: aentazo.subagents.create.section_write.run
+contract: packages/contracts/schemas/agents/section_write.json
+model: writer
+prompts: {system: prompts/agents/section_write.md}
+temperature: 0.4
+max_tokens: 900
+tools_allowlist: []
+budgets: {max_model_calls: 90, max_tokens: 260000, max_tool_calls: 1, timeout_s: 3600, max_items: 20}
+retry: {attempts: 2, backoff_s: 5, retryable: [model_unavailable, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [prompts]
+effect: none
+version: 1.0.0

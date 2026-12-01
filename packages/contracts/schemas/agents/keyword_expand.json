@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/keyword_expand.json",
+  "title": "Keyword Expander",
+  "input": {
+    "description": "Optional seed items (their titles are used as templates when no seed templates are configured).",
+    "type": "object"
+  },
+  "output": {
+    "description": "item.data of each generated keyword.",
+    "type": "object",
+    "required": ["keyword", "source"],
+    "properties": {
+      "keyword": {"type": "string", "minLength": 1},
+      "city": {"type": ["string", "null"]},
+      "course": {"type": ["string", "null"]},
+      "modifier": {"type": ["string", "null"]},
+      "template": {"type": ["string", "null"]},
+      "source": {"enum": ["template", "suggest"]}
+    }
+  }
+}

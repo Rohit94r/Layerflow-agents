@@ -8,7 +8,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FilterChips } from "@/components/platform/kit";
 import { Button, Card, ErrorState, Skeleton, cn } from "@/components/ui";
 import { activeWorkspace, apiUrl, get } from "@/lib/api";
-import { isDemoMode } from "@/lib/demo/mode";
 import { num, pct } from "@/lib/format";
 import type { ActivityItem, WorkspaceProgress } from "@/lib/platform-ops-types";
 import { useWorkspace } from "@/lib/workspace";
@@ -111,7 +110,7 @@ export default function ActivityPage() {
   }, [feed.data, cursor]);
   // real mode: refresh instantly on live execution events (SSE), polling stays as a fallback
   useEffect(() => {
-    if (isDemoMode() || typeof EventSource === "undefined") return;
+    if (typeof EventSource === "undefined") return;
     const es = new EventSource(apiUrl("/events/stream", { workspace: activeWorkspace() ?? undefined }), { withCredentials: true });
     let t: ReturnType<typeof setTimeout> | null = null;
     const bump = () => {

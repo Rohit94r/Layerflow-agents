@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-__all__ = ["LayerFlow", "LayerFlowError", "verify_webhook"]
+__all__ = ["Aentazo", "AentazoError", "LayerFlow", "LayerFlowError", "verify_webhook"]
 __version__ = "1.0.0"
 
 TERMINAL = {"succeeded", "failed", "cancelled", "awaiting_approval"}
@@ -141,3 +141,8 @@ def verify_webhook(raw_body: bytes, signature_header: str | None, secret: str) -
         return False
     expected = "sha256=" + hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature_header)
+
+
+# Aentazo names (the product was renamed from LayerFlow; the old names stay as aliases).
+Aentazo = LayerFlow
+AentazoError = LayerFlowError

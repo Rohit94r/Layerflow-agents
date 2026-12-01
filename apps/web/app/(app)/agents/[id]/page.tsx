@@ -576,6 +576,20 @@ function AgentPage() {
           Review its settings under Configuration, press Run now to see it work, or add it to a workflow.
         </Banner>
       ) : null}
+      {a.package_key?.startsWith("team:") ? (
+        <Banner
+          tone="info"
+          title="This agent runs as a team of sub-agents"
+          className="mb-5"
+          action={
+            <Link href={`/teams/${a.package_key.slice(5)}/${a.kind}`} className="text-[12.5px] font-medium text-info underline underline-offset-2">
+              Open in its room
+            </Link>
+          }
+        >
+          Watch its sub-agents work, see its harness (tools, budgets, approvals) and customise its rules with version history from its room.
+        </Banner>
+      ) : null}
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           <AgentGlyph kind={a.kind} icon={type?.icon} category={categoryOf(a.kind, types.data?.items)} size="lg" />

@@ -2,7 +2,7 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* LayerFlow: calm neutral surfaces, one accent (the active workspace's brand colour). */
+/* Aentazo: calm neutral surfaces, one accent (the active workspace's brand colour). */
 :root {
   --brand: #0f766e;
   --bg: #f7f7f8;
@@ -323,6 +323,68 @@ body {
   background-size: 18px 18px;
 }
 
+/* ---------------- Interaction polish ---------------- */
+/* Buttons: quick colour change and a small press. No bounce, no glow. */
+.btn {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    opacity 150ms ease,
+    transform 120ms ease;
+}
+.btn:not(:disabled):active {
+  transform: scale(0.98);
+}
+/* Cards that link somewhere rise by one pixel on hover. */
+.lift {
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+.lift:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+/* Dense data tables: quiet row hover, sticky-looking header surface. */
+.data-table thead {
+  background: var(--surface-2);
+}
+.data-table tbody tr {
+  border-top: 1px solid var(--line);
+  transition: background-color 120ms ease;
+}
+.data-table tbody tr:hover {
+  background: color-mix(in oklab, var(--surface-2) 60%, transparent);
+}
+/* Chips (filters, editable proposal values) */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 9999px;
+  padding: 0.2rem 0.6rem;
+  font-size: 12px;
+  color: var(--ink-2);
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+.chip[data-active="true"] {
+  border-color: color-mix(in oklab, var(--accent) 45%, var(--line));
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+button.chip:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
 /* ---------------- Wave 3 motion (all disabled for prefers-reduced-motion) ---------------- */
 @keyframes lf-pop {
   0% { transform: scale(0.6); opacity: 0; }
@@ -391,6 +453,7 @@ body {
 .glow-ok { box-shadow: 0 0 0 1px color-mix(in oklab, var(--warn) 35%, transparent), 0 6px 20px -6px color-mix(in oklab, var(--warn) 45%, transparent); }
 
 @media (prefers-reduced-motion: reduce) {
+  .btn:not(:disabled):active, .lift:hover { transform: none; }
   .animate-pop, .animate-slide-in, .animate-in, .pulse-soft, .flame, .live-dot::after, .burst-dot { animation: none !important; }
   .burst-dot { display: none; }
   .flow-line[data-state="running"]::before, .flow-line[data-state="running"]::after { animation: none; top: 45%; }

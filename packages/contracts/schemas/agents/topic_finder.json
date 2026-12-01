@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/topic_finder.json",
+  "title": "Topic / Blog Finder",
+  "input": {
+    "description": "Planned pages from the Keyword & Locale Engine, or nothing (then feeds / pages / searches are the only input).",
+    "type": "object"
+  },
+  "output": {
+    "description": "One topic per planned page, each with at least one live source URL.",
+    "type": "object",
+    "required": ["keyword", "keywords", "sources", "score"],
+    "properties": {
+      "keyword": {"type": "string", "minLength": 1},
+      "keywords": {"type": "array", "items": {"type": "string"}},
+      "sources": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "required": ["url"],
+          "properties": {"url": {"type": "string", "minLength": 1}, "title": {"type": ["string", "null"]},
+                         "published_at": {"type": ["string", "null"]}, "text": {"type": "string"}}
+        }
+      },
+      "score": {"type": "integer", "minimum": 0, "maximum": 100},
+      "evidence_count": {"type": "integer", "minimum": 0},
+      "cluster_id": {"type": "string"},
+      "target_url": {"type": "string"}
+    }
+  }
+}

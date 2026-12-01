@@ -14,9 +14,6 @@ COPY . .
 # Rewrites are resolved at build time; point them at the api service on the compose network.
 ARG API_INTERNAL_URL=http://api:8000
 ENV API_INTERNAL_URL=${API_INTERNAL_URL}
-# "true" builds a backend-free demo (sample data only). The VPS build keeps it off.
-ARG NEXT_PUBLIC_DEMO_MODE=false
-ENV NEXT_PUBLIC_DEMO_MODE=${NEXT_PUBLIC_DEMO_MODE}
 RUN pnpm run build
 
 FROM node:22-alpine AS run

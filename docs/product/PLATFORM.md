@@ -1,12 +1,12 @@
-# LayerFlow: universal AI agent platform
+# Aentazo: universal AI agent platform
 
 **Any company connects AI agents to its existing website or app, with no AI infrastructure of its own.**
 A company gets a workspace, activates agents from the catalogue, configures them, chains them into workflows,
 triggers them on a schedule, from its website or from its app, and watches every agent work live.
-One shared LayerFlow install runs every customer, and each customer's agents, data, credentials and history stay isolated.
+One shared Aentazo install runs every customer, and each customer's agents, data, credentials and history stay isolated.
 
-> LayerFlow started as the newsroom engine for The Executive Narrative (TEN). That engine still runs unchanged as the
-> **Newsroom module**. The original plan is in [`original-ten-plan.md`](./original-ten-plan.md).
+> Aentazo started as the newsroom engine for The Executive Narrative (TEN). That engine still runs unchanged as the
+> **Newsroom module**. The original plan is archived in [`legacy/ten/docs/original-ten-plan.md`](../../legacy/ten/docs/original-ten-plan.md).
 
 ---
 
@@ -18,7 +18,7 @@ Sign up (or you create the client) ─► Connect website/app ─► Activate ag
    ─► Watch live activity ─► Approve ─► Results land on their site, CRM, channels and datasets
 ```
 
-| Customer | What LayerFlow does for them |
+| Customer | What Aentazo does for them |
 | --- | --- |
 | College discovery portal | Researches institutions, extracts courses, fees, placements and facilities into a dataset, finds permitted images, detects changes, writes SEO content, keeps the site fresh, and powers a real-time "compare colleges" assistant |
 | The Executive Narrative | The governed editorial newsroom: discovery → research with citations → write → edit → SEO → QA → review → publish → LinkedIn |
@@ -135,9 +135,8 @@ Details: [`docs/integrations/`](../integrations/README.md). Endpoint contract: [
 
 | Mode | Command | Use it for |
 | --- | --- | --- |
-| **Demo (frontend only)** | `pnpm dev` with demo mode on | Showing the product from a laptop (MacBook) with no backend and no model. Sample data. [Guide](../setup/frontend-demo.md) |
 | **Local dev** | API + worker + web, SQLite, Ollama or mock | Development. [Guide](../setup/local-dev.md) |
-| **Production** | `sudo bash scripts/vps/install.sh` | The real thing on the VPS. [Guide](../setup/vps-hostinger-kvm8.md) |
+| **Production** | `sudo bash scripts/vps/install.sh` | The real thing on the VPS. [Guide](../setup/vps-kvm4.md) |
 
 ## 7. Honest limits
 

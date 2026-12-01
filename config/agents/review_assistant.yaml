@@ -1,0 +1,31 @@
+key: review_assistant
+name: Review & Approval Assistant
+team: platform
+kind: primary
+order: 20
+description: Gathers everything waiting for a human — runs paused for approval with their paused step, sub-steps and
+  drafts, and drafts waiting in Content — into one review card each, with what changed, the evidence, the quality
+  checklist and the exact approve / reject actions. Read-only, it never approves anything itself.
+plain_language: Puts everything that needs your yes or no in one place, with the proof next to it.
+doing: Preparing your review queue
+avatar: {color: "#334155", accessory: bow}
+base: report_builder
+runner: aentazo.agents.platform.review_assistant.run
+contract: packages/contracts/schemas/agents/review_assistant.json
+model: fast
+prompts: {system: prompts/agents/review_assistant.md}
+temperature: 0.2
+max_tokens: 500
+tools_allowlist: [runs.pending, content.list]
+budgets: {max_model_calls: 3, max_tokens: 15000, max_tool_calls: 10, timeout_s: 300, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [prompts, budgets, rules, model, substeps, schedule]
+effect: none
+config:
+  - {key: max_cards, label: Max review cards, type: number, default: 50, min: 1, max: 200}
+  - {key: report_narrative, label: Add a short written summary, type: boolean, default: true}
+  - {key: report_title, label: Report title, type: text, default: "", help: "Empty = the agent name + report."}
+version: 1.0.0

@@ -225,3 +225,13 @@ export async function verifyWebhook(rawBody: string, signatureHeader: string | n
 }
 
 export default LayerFlow;
+
+/* Aentazo names. The product was renamed from LayerFlow; the old names stay as aliases so existing code keeps working.
+ *
+ *   import { Aentazo } from "@aentazo/sdk";
+ *   const az = new Aentazo({ apiKey: process.env.AENTAZO_KEY!, baseUrl: "https://app.example.com" });
+ *   await az.workflows.run("<pipeline id>", { input: { data: { city: "mumbai" } } }, { idempotencyKey: "city-mumbai-2026-12-01" });
+ *
+ * Outbound webhooks carry X-Aentazo-Signature (and X-LayerFlow-Signature with the same value): verifyWebhook accepts either. */
+export { LayerFlow as Aentazo, LayerFlowError as AentazoError };
+export type { LayerFlowOptions as AentazoOptions };

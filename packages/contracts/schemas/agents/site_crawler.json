@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/site_crawler.json",
+  "title": "Site Crawler & Auditor",
+  "input": {
+    "description": "Nothing, or items with a start URL. The team reads the sitemap and fetches pages before the audit.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per audited page.",
+    "type": "object",
+    "required": ["url", "issues", "severity", "findings", "indexable"],
+    "properties": {
+      "url": {"type": "string", "minLength": 1},
+      "status": {"type": ["integer", "null"]},
+      "title": {"type": ["string", "null"]},
+      "indexable": {"type": "boolean"},
+      "issues": {"type": "array", "items": {"type": "string"}},
+      "severity": {"enum": ["critical", "major", "minor", "info", "ok"]},
+      "findings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["check", "severity", "evidence"],
+          "properties": {
+            "check": {"type": "string"},
+            "severity": {"enum": ["critical", "major", "minor", "info"]},
+            "evidence": {"type": "string", "minLength": 1}
+          }
+        }
+      },
+      "words": {"type": "integer", "minimum": 0},
+      "alt_coverage": {"type": ["number", "null"]},
+      "fingerprint": {"type": ["string", "null"]}
+    }
+  }
+}

@@ -1,0 +1,93 @@
+"use client";
+// Data hooks for the harness API (rooms, agents, keyword map, leads, onboarding). Real data only: every hook reads
+// the backend; nothing is simulated in the browser.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { get, post } from "./api";
+import type {
+  AgentDetail,
+  InstallReport,
+  KeywordMapOut,
+  LeadsOut,
+  OnboardingApplyIn,
+  OnboardingApplyOut,
+  OnboardingDiscoverOut,
+  RegistryOut,
+  RoomLive,
+  TeamDetail,
+  TeamSummary,
+} from "./aentazo-types";
+
+export const roomKeys = {
+  registry: ["registry"] as const,
+  teams: ["teams"] as const,
+  team: (key: string) => ["teams", key] as const,
+  live: (key: string, runId?: string | null) => ["teams", key, "live", runId ?? "latest"] as const,
+  agent: (key: string) => ["registry", "agents", key] as const,
+  keywordMap: ["seo", "keyword-map"] as const,
+  leads: ["leads"] as const,
+};
+
+export function useRegistry() {
+  return useQuery({ queryKey: roomKeys.registry, queryFn: () => get<RegistryOut>("/registry"), staleTime: 60_000 });
+}
+
+export function useTeams() {
+  return useQuery({
+    queryKey: roomKeys.teams,
+    queryFn: async () => (await get<{ items: TeamSummary[] }>("/teams")).items,
+    refetchInterval: 8_000,
+  });
+}
+
+export function useTeam(key: string) {
+  return useQuery({ queryKey: roomKeys.team(key), queryFn: () => get<TeamDetail>(`/teams/${key}`), refetchInterval: 8_000 });
+}
+
+/** Live room state: polls fast while something runs, slowly when idle. */
+export function useRoomLive(key: string, runId?: string | null) {
+  return useQuery({
+    queryKey: roomKeys.live(key, runId),
+    queryFn: () => get<RoomLive>(`/teams/${key}/live`, { run_id: runId ?? undefined }),
+    refetchInterval: (q) => {
+      const status = q.state.data?.run?.status;
+      return status === "running" || status === "queued" ? 1_500 : 6_000;
+    },
+  });
+}
+
+export function useAgentDetail(key: string) {
+  return useQuery({ queryKey: roomKeys.agent(key), queryFn: () => get<AgentDetail>(`/registry/agents/${key}`) });
+}
+
+export function useKeywordMap() {
+  return useQuery({ queryKey: roomKeys.keywordMap, queryFn: () => get<KeywordMapOut>("/keyword-map") });
+}
+
+export function useLeads() {
+  return useQuery({ queryKey: roomKeys.leads, queryFn: () => get<LeadsOut>("/leads"), refetchInterval: 15_000 });
+}
+
+export function useActivateTeam(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (overrides?: Record<string, Record<string, unknown>>) =>
+      post<InstallReport>(`/teams/${key}/activate`, { overrides: overrides ?? {} }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: roomKeys.teams });
+      qc.invalidateQueries({ queryKey: ["agents"] });
+      qc.invalidateQueries({ queryKey: ["pipelines"] });
+    },
+  });
+}
+
+export function useOnboardingDiscover() {
+  return useMutation({ mutationFn: (url: string) => post<OnboardingDiscoverOut>("/onboarding/discover", { url }) });
+}
+
+export function useOnboardingApply() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: OnboardingApplyIn) => post<OnboardingApplyOut>("/onboarding/apply", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: roomKeys.teams }),
+  });
+}

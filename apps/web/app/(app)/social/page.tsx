@@ -47,7 +47,7 @@ function cardSvg(title: string, kicker: string, brand: string, color: string): s
   <text x="80" y="230" font-family="Georgia, 'Times New Roman', serif" font-size="64" font-weight="700" fill="#17191e">${tspans}</text>
   <line x1="80" y1="540" x2="1120" y2="540" stroke="#cfc5b2" stroke-width="2"/>
   <text x="80" y="585" font-family="Georgia, serif" font-size="30" font-weight="700" fill="#17191e">${escapeXml(brand)}</text>
-  <text x="1120" y="585" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" fill="#7b7f88">Powered by LayerFlow</text>
+  <text x="1120" y="585" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="22" fill="#7b7f88">Powered by Aentazo</text>
 </svg>`;
 }
 

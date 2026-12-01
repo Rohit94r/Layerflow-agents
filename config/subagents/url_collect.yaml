@@ -1,0 +1,24 @@
+key: url_collect
+name: Link Collector
+team: content
+kind: subagent
+group: collect
+order: 13
+description: Collects candidate URLs from your start pages (and their links, filtered by patterns), from news search
+  queries and from one search per incoming keyword; de-duplicated and capped.
+plain_language: Gathers the links worth reading from the pages and searches you chose.
+doing: Collecting links to read
+avatar: {color: "#0891b2", accessory: glasses}
+base: link_collector
+runner: aentazo.subagents.collect.url_collect.run
+contract: packages/contracts/schemas/agents/url_collect.json
+model: none
+tools_allowlist: [web.fetch, links.collect, web.search]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 80, timeout_s: 600, max_items: 1000}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

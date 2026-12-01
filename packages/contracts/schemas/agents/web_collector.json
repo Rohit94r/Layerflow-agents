@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/web_collector.json",
+  "title": "Web Scraper",
+  "input": {"description": "Nothing (the start pages and searches come from the settings) or items with URLs to read.", "type": "object"},
+  "output": {
+    "description": "One item per page that was really read (robots.txt refusals and errors are reported, not returned).",
+    "type": "object",
+    "required": ["source_url"],
+    "properties": {
+      "source_url": {"type": "string", "minLength": 1},
+      "fields": {"type": "object"},
+      "http_status": {"type": ["integer", "null"]},
+      "fetched": {"const": true},
+      "word_count": {"type": "integer", "minimum": 0}
+    }
+  }
+}

@@ -1,0 +1,29 @@
+key: outline_build
+name: Outline Planner
+team: seo
+kind: subagent
+group: create
+order: 10
+description: >
+  Plans the article from the evidence - an H1 with the target keyword, 4-7 sections each tied to the evidence it may
+  use, image slots and an FAQ answered from the evidence. Rules repair the plan; a rule-based outline replaces an
+  answer that cannot be repaired.
+plain_language: Plans the article before anyone writes - headline, sections and where pictures go.
+doing: Planning the headline and sections
+avatar: {color: "#8b5cf6", accessory: cap}
+base: persona_rewriter
+runner: aentazo.subagents.create.outline_build.run
+contract: packages/contracts/schemas/agents/outline_build.json
+model: fast
+prompts: {system: prompts/agents/outline_build.md}
+temperature: 0.3
+max_tokens: 1200
+tools_allowlist: []
+budgets: {max_model_calls: 20, max_tokens: 80000, max_tool_calls: 1, timeout_s: 900, max_items: 20}
+retry: {attempts: 1, backoff_s: 2, retryable: [model_unavailable, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [prompts]
+effect: none
+version: 1.0.0

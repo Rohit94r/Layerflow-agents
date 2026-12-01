@@ -783,7 +783,7 @@ function ConnectSite({ onSetup, manageReason }: { onSetup: (kind: ConnectionKind
     <Section
       className="mt-12"
       title="Connect your site"
-      subtitle="Copy-ready snippets for your stack. Use an API key from API keys & SDK; the API base is this LayerFlow server."
+      subtitle="Copy-ready snippets for your stack. Use an API key from API keys & SDK; the API base is this Aentazo server."
     >
       <Card>
         <Tabs<SiteTab>
@@ -835,7 +835,7 @@ async function lf<T>(path: string): Promise<T> {
     headers: { Authorization: \`Bearer \${KEY}\`, Accept: "application/json" },
     next: { revalidate: 300, tags: ["layerflow"] },
   });
-  if (!res.ok) throw new Error(\`LayerFlow \${path} failed: \${res.status}\`);
+  if (!res.ok) throw new Error(\`Aentazo \${path} failed: \${res.status}\`);
   return res.json() as Promise<T>;
 }
 
@@ -894,7 +894,7 @@ export async function POST(req: Request) {
 
   return (
     <div className="space-y-6">
-      <p className="text-[13px] text-ink-2">Content stays in LayerFlow. Your site fetches it with ISR caching, and LayerFlow pings the site the moment something is published. No rebuilds, no redeploys.</p>
+      <p className="text-[13px] text-ink-2">Content stays in Aentazo. Your site fetches it with ISR caching, and Aentazo pings the site the moment something is published. No rebuilds, no redeploys.</p>
       <Step n={1} title="Add the environment variables">
         <CodeBlock code={env} title=".env.local" />
       </Step>
@@ -948,7 +948,7 @@ function WidgetSnippets({ origin }: { origin: string }) {
         </table>
       </div>
       <p className="text-[12.5px] text-muted">
-        Control it from the page: <code className="font-mono text-ink-2">window.LayerFlow.open()</code>, <code className="font-mono text-ink-2">.close()</code>,{" "}
+        Control it from the page: <code className="font-mono text-ink-2">window.Aentazo.open()</code>, <code className="font-mono text-ink-2">.close()</code>,{" "}
         <code className="font-mono text-ink-2">.ask(&quot;Compare IIT Bombay and BITS Pilani&quot;)</code>.
       </p>
     </div>
@@ -964,7 +964,7 @@ function WordpressSnippets({ origin, onSetup, manageReason }: { origin: string; 
         <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Option A · fastest</p>
         <p className="mt-1 text-[14px] font-semibold text-ink">No plugin: application password</p>
         <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-[13px] text-ink-2">
-          <li>In WordPress: Users → Profile → Application Passwords → name it “LayerFlow” → Add. Copy the password.</li>
+          <li>In WordPress: Users → Profile → Application Passwords → name it “Aentazo” → Add. Copy the password.</li>
           <li>Create a WordPress connection with the site URL, username and that password.</li>
           <li>Test it, then add it to your workflow&apos;s Auto Publisher.</li>
         </ol>
@@ -974,13 +974,13 @@ function WordpressSnippets({ origin, onSetup, manageReason }: { origin: string; 
       </div>
       <div className="rounded-xl border border-line p-4">
         <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Option B · more features</p>
-        <p className="mt-1 text-[14px] font-semibold text-ink">LayerFlow Connector plugin</p>
+        <p className="mt-1 text-[14px] font-semibold text-ink">Connector plugin for WordPress</p>
         <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-[13px] text-ink-2">
           <li>
             Zip <span className="font-mono text-[12px]">integrations/wordpress/layerflow-connector</span> → Plugins → Add New → Upload → Activate.
           </li>
           <li>
-            Settings → LayerFlow: URL <span className="font-mono text-[12px] break-all">{origin}</span>, a server key (content:read + datasets:read) and an assistant key (assistant:chat only).
+            The plugin&apos;s settings page (Settings → LayerFlow): URL <span className="font-mono text-[12px] break-all">{origin}</span>, a server key (content:read + datasets:read) and an assistant key (assistant:chat only).
           </li>
           <li>
             Add a Webhook connection to <span className="font-mono text-[12px] break-all">https://your-blog.com/wp-json/layerflow/v1/publish</span> with the same secret.

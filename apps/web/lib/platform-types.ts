@@ -1,6 +1,7 @@
-// LayerFlow Platform — shared API contract (dashboard ⇄ FastAPI).
+// Aentazo platform — shared API contract (dashboard ⇄ FastAPI).
 // Mirrors apps/api/app/platform/serializers.py. Change both in the same commit.
 // Full endpoint list: docs/platform/API.md
+import type { HarnessRunStepExtras } from "./aentazo-types";
 
 /* ------------------------------------------------------------------ */
 /* Workspaces (= clients / tenants)                                    */
@@ -261,11 +262,13 @@ export interface RunLog {
   message: string;
 }
 
-export interface RunStep {
+/** A run step. Steps of harness primary agents (config/agents/*.yaml) carry their kind key (e.g. "keyword_locale")
+ * and the harness extras: nested sub-step rows, the shared budget snapshot and real usage counters. */
+export interface RunStep extends HarnessRunStepExtras {
   step_id: string;
   agent_id: string;
   agent_name: string;
-  kind: AgentKind | "approval";
+  kind: AgentKind | "approval" | (string & {});
   type?: "agent" | "approval";
   label?: string | null;
   attempts?: number;

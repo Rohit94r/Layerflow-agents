@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/publisher_verifier.json",
+  "title": "Publisher & Verifier",
+  "input": {"description": "Items with a content_id and their stored SEO block (data.seo), after the quality gate.", "type": "object"},
+  "output": {
+    "description": "Every input item; published ones carry data.publication and, once checked, data.verification.",
+    "type": "object",
+    "properties": {
+      "publication": {
+        "type": "object",
+        "required": ["results", "live_url"],
+        "properties": {"results": {"type": "array"}, "live_url": {"type": ["string", "null"]}, "note": {"type": "string"}}
+      },
+      "verification": {
+        "type": "object",
+        "required": ["url", "passed", "mismatches"],
+        "properties": {
+          "url": {"type": "string"},
+          "http_status": {"type": ["integer", "null"]},
+          "passed": {"type": "boolean"},
+          "mismatches": {"type": "array", "items": {"type": "string"}},
+          "image_ok": {"type": ["boolean", "null"]}
+        }
+      }
+    }
+  }
+}

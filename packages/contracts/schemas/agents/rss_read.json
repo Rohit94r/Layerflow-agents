@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/rss_read.json",
+  "title": "Feed Reader",
+  "input": {"description": "Any items (they pass through unchanged).", "type": "object"},
+  "output": {
+    "description": "Input items unchanged, then one item per new feed entry (title, url, summary, published_at, source_name).",
+    "type": "object",
+    "properties": {
+      "source": {"type": "string"},
+      "feed": {"type": "string", "minLength": 1}
+    }
+  }
+}

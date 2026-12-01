@@ -1,0 +1,28 @@
+key: reason_write
+name: Reason Writer
+team: leads
+kind: subagent
+group: create
+order: 40
+description: Writes one plain sentence explaining a lead's score for the sales team. The score, category, breakdown and
+  owner were already decided by rules and can never be changed by the model; a rule-based sentence is used when the
+  model is unavailable or strays from the facts.
+plain_language: Explains in one sentence why a lead is hot, warm or cold — without changing the score.
+doing: Explaining each lead's score in plain words
+avatar: {color: "#a855f7", accessory: glasses}
+base: custom_llm
+runner: aentazo.subagents.create.reason_write.run
+contract: packages/contracts/schemas/agents/reason_write.json
+model: fast
+prompts: {system: prompts/agents/reason_write.md}
+temperature: 0.2
+max_tokens: 200
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 100, max_tokens: 80000, max_tool_calls: 5, timeout_s: 900, max_items: 200}
+retry: {attempts: 2, backoff_s: 5, retryable: [model_unavailable, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

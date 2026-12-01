@@ -4,8 +4,8 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "LayerFlow", template: "%s · LayerFlow" },
-  description: "LayerFlow: AI agents for every client. Activate agents, chain them into workflows, and publish to any site.",
+  title: { default: "Aentazo", template: "%s · Aentazo" },
+  description: "Aentazo: SEO and lead agent teams for every website you run — real runs, real approvals, verified publishing.",
   icons: { icon: "/favicon.svg" },
   robots: { index: false, follow: false },
 };

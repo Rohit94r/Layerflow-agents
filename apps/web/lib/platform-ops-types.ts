@@ -1,4 +1,4 @@
-// LayerFlow Platform — wave 2 contract: teams & roles, agent catalogue & plans, agent lifecycle + live activity,
+// Aentazo platform — wave 2 contract: teams & roles, agent catalogue & plans, agent lifecycle + live activity,
 // tool registry, workflow steps v2, packages, external execution API, usage/quotas, audit, notifications, platform admin.
 // Mirrors the FastAPI serializers. Endpoint list: docs/platform/API.md §5–§7.
 

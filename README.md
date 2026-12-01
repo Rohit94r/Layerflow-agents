@@ -1,74 +1,78 @@
-# LayerFlow
+# Aentazo
 
-**A multi-client AI agent platform.** One self-hosted install runs a different team of AI agents for every client. The agents scrape and collect data, rewrite it in the client's voice, produce every format (article, LinkedIn, X thread, Instagram, newsletter, video script), check quality and SEO, and publish to the client's website and channels. A real-time AI assistant answers and compares from live datasets.
-
-Local open-weight models (Ollama): **no per-token API bill**.
+**Self-hosted AI agent teams for your clients' websites, sold as agents plus the harness that keeps them safe.**
+One install serves many provider workspaces. Each workspace gets rooms of agents (SEO first, then Leads) that do
+real work: they crawl and audit the site, build a city × course keyword map, write evidence-backed blogs with
+licensed images, prepare metadata and code diffs, publish after a human approves, verify the live page, and score
+and route leads. All of it runs on local open-weight models (Ollama), with no per-token bill.
 
 | | |
 | --- | --- |
-| **See it now (no backend)** | `cd apps/web && pnpm install && NEXT_PUBLIC_DEMO_MODE=true pnpm dev` → http://localhost:3000 · [guide](docs/setup/frontend-demo.md) |
-| **Deploy on the VPS** | `sudo bash scripts/vps/install.sh` · [Hostinger KVM 8 guide](docs/setup/vps-hostinger-kvm8.md) · [models](docs/setup/models.md) |
-| **Product** | [Platform overview](docs/product/PLATFORM.md) · [Client playbooks: news site · college portal · hackathon site](docs/product/use-cases.md) |
-| **Connect client sites** | [Next.js](docs/integrations/nextjs.md) · [WordPress](docs/integrations/wordpress.md) · [Embed widget](docs/integrations/embed-widget.md) · [Webhooks](docs/integrations/webhook.md) · [SDKs + run API](docs/integrations/sdk.md) |
+| **Run it locally (Windows/macOS/Linux)** | [docs/setup/local-dev.md](docs/setup/local-dev.md): `pnpm dev` starts API + worker + dashboard |
+| **Deploy on a Hostinger KVM 4** | `sudo bash scripts/vps/install.sh` · [runbook](docs/setup/vps-kvm4.md) · [models](docs/setup/models.md) |
+| **How agents run** | [The harness](docs/platform/harness.md) · [Agent roster](docs/platform/agents.md) |
+| **Connect client sites** | [Next.js](docs/integrations/nextjs.md) · [WordPress](docs/integrations/wordpress.md) · [Webhooks](docs/integrations/webhook.md) · [SDKs + run API](docs/integrations/sdk.md) · [Embed widget](docs/integrations/embed-widget.md) |
 | **All docs** | [docs/README.md](docs/README.md) |
 
-## What's inside
+## What a client sees
 
-```
-Workspace (client) ─► Agents ─► Pipelines ─► Runs ─► Content ─► Connections ─► client site / social
-                            └─► Datasets ─► Assistant (dashboard + website widget)
-```
+- **Rooms.** The SEO Room and the Lead Room (plus Quality, Content and Client Desk). Each agent is a character at a
+  desk. Its bubble says what it is really doing right now, taken from the run's event log: reading a page,
+  thinking with the model, saving a record, waiting for approval. Click an agent to open its own room and watch its
+  sub-agents pass the work along. A clearly labelled **Walkthrough** explains a team when nothing is running.
+- **Customise.** Every agent's rules (cities, templates, word counts, owners…), prompts, switched-off steps,
+  blocked tools, approval policy, budgets and model. Every save is a version, and restoring one takes one click.
+- **Approve.** Publishing, CRM pushes, notifications and code patches wait for a human by default, and code
+  patches always do. A run pauses at the exact step and resumes there after approval.
+- **Integrate.** API keys, signed webhooks, SDKs (`@aentazo/sdk`, `aentazo-sdk`), Next.js/WordPress connectors,
+  embed widget.
 
-| Agent type | Does |
-| --- | --- |
-| Web scraper · News monitor | Collect from pages, RSS, sitemaps, Google News (robots-aware, rate-limited) |
-| Persona rewriter · Multi-format | Write in the client's voice; one story → 9 formats |
-| Data transform | Dedupe, filter, sort, limit, rename, AI-categorize (e.g. open hackathons by deadline) |
-| SEO optimizer · Quality gate | Metadata + JSON-LD; grounding, banned phrases, duplicates |
-| Auto publisher | Next.js · WordPress · webhook · LinkedIn · Telegram · X · Ghost |
-| Dataset builder · Comparison assistant | Structured data (colleges, products, prices) + real-time side-by-side answers |
-| Custom LLM | Your own prompt and output fields |
+## The harness in one paragraph
 
-Plus the original **Newsroom module** (research with citations, six editorial categories, review queue, scheduler) that runs The Executive Narrative.
+Every agent has a manifest (`config/agents/*.yaml`, `config/subagents/*.yaml`): runner, typed I/O contract, model
+role, versioned prompt, tool allowlist (deny by default), budgets, retry policy, approval policy and error policy.
+A primary agent runs as a team of sub-agent steps with one shared budget. Steps are nested rows in the run log
+(`2.1 keyword_expand`, `2.2 intent_classify`, …), and each step is checkpointed, so approvals and worker crashes
+resume exactly where they stopped. Calls go through the tool registry and the model gateway, which emit redacted
+events. Rules come first and the model second: a model output never overrides a rule. Details:
+[docs/platform/harness.md](docs/platform/harness.md).
+
+## Sample project
+
+`python -m app.cli seed-sample` creates **CollegeApplier**, the one sample project. It has an SEO Room and a Lead
+Room on a SAMPLE-labelled colleges dataset (fictional names, illustrative figures). It creates no runs, content or
+leads: everything you see comes from runs you start. Everything else in the product starts empty and fills from
+real work.
 
 ## Stack
 
-Next.js 16 dashboard · FastAPI + SQLAlchemy · Postgres (state + job queue) · Python worker · Ollama (Qwen2.5 3B/7B + nomic-embed) · Caddy (auto HTTPS) · Docker Compose.
+Next.js 16 dashboard · FastAPI + SQLAlchemy · Postgres (state + job queue) · Python worker (model lane + io lane) ·
+Ollama (qwen2.5 3B fast / 7B writer, nomic-embed) · Caddy (auto HTTPS) · Docker Compose.
 
 ## Repository layout
 
 ```
-apps/web          Next.js dashboard (platform + newsroom screens, demo mode, embeddable widget.js)
-apps/api          FastAPI API, public API, agent runtime, worker, CLI, Alembic migrations, tests
-integrations/     Copy-paste kits for client sites: Next.js, WordPress plugin, webhook receivers, MCP adapter
-packages/         Shared libraries: sdk-typescript, sdk-python (public API clients), contracts (JSON schemas)
-prompts/          Versioned prompts used by the newsroom agents (runtime data)
-config/           News sources, competitors, tenant seed
-templates/        Newsroom article template (static publishing)
-evals/            Golden evaluation set
-scripts/          VPS install/update/models, backup/restore, benchmarks, local model setup
-infra/            Postgres init, systemd units
-docs/             Everything else: product, setup, integrations, API, ops, decisions
+apps/api/aentazo/   agents + harness (registry, team runner, budgets, contracts, tools, rooms API, sample project)
+apps/api/app/       platform core reused by the harness (auth, tenancy, models, queue, tool registry, model gateway)
+apps/web/           dashboard (rooms + animation, agents, runs, keyword map, leads, onboarding, developers)
+config/             agent registry: agents/, subagents/, teams/, cities/, samples/ (+ legacy catalogue and tenants)
+packages/           contracts (JSON schemas), sdk-typescript (@aentazo/sdk), sdk-python (aentazo-sdk)
+prompts/agents/     versioned, client-overridable agent prompts
+scripts/            dev.mjs (pnpm dev), vps/ (install, update, models, backup), backup/restore checks, benchmarks
+docs/               setup, platform, integrations, ops, decisions
+legacy/ten/         the original newsroom (still runs for the `ten` workspace; see its README)
+archive/            staged deletions, with the reason for each
 ```
 
-### Code map (where new things go)
+Where to add things: [AGENTS.md](AGENTS.md).
 
-| Add… | Put it in | Registered by |
-| --- | --- | --- |
-| A new agent engine | `apps/api/app/platform/kinds/<kind>.py` | `kinds/__init__.py` registry + `platform/catalog.py` schema |
-| A catalogue agent (preset of an engine) | `apps/api/app/platform/catalog_agents.py` | no code: a data entry |
-| A tool agents can call | `apps/api/app/platform/tools/` | tool registry (`invoke()` enforces permissions, timeouts, audit) |
-| A connection type (CRM, channel) | `apps/api/app/platform/connections.py` | `CONNECTION_KINDS` |
-| A sample workspace for demos/seeding | `apps/api/app/platform/seed.py` | `python -m app.cli seed-demo-platform` |
-| Plans / limits | `apps/api/app/platform/plans.py` | enforced at enqueue |
-| Database change | `apps/api/alembic/versions/` | `python -m app.cli migrate` |
-| A dashboard screen | `apps/web/app/(app)/<route>/page.tsx` + `components/platform/` | add demo handler in `apps/web/lib/demo/` |
+## Tests
 
-Shared backend infrastructure lives in `core/` (auth, tenancy, permissions), `models/`, `providers/` (model gateway), `queue/` and `services/` (fetcher, extraction, SEO rules). The original TEN newsroom keeps its own `agents/`, `adapters/` and `routers/` and is untouched by platform changes.
+`cd apps/api && .venv/Scripts/python -m pytest` (`.venv/bin/python` on macOS/Linux) runs fully offline with SQLite,
+a mock model and a mocked internet. The mock model exists only for tests and is refused when `APP_ENV=production`.
 
-## Local development
-
-See [docs/setup/local-dev.md](docs/setup/local-dev.md) for running API, worker and web with SQLite and Ollama (or the mock model). The backend tests run fully offline: `cd apps/api && .venv/Scripts/python -m pytest` (`.venv/bin/python` on macOS/Linux).
+No ranking guarantees: the SEO agents report coverage, uniqueness, freshness, internal links and measurements,
+never promised positions.
 
 ## License
 

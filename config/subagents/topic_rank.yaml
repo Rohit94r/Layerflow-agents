@@ -1,0 +1,25 @@
+key: topic_rank
+name: Topic Ranker
+team: seo
+kind: subagent
+group: plan
+order: 40
+description: >-
+  Scores every candidate source by freshness, fit with the planned keywords and the facts it contains, and drops
+  anything that duplicates content the workspace already has.
+plain_language: Picks the freshest, most relevant sources and skips anything you have already covered.
+doing: Ranking the best sources
+avatar: {color: "#ca8a04", accessory: cap}
+base: news_monitor
+runner: aentazo.subagents.plan.topic_rank.run
+contract: packages/contracts/schemas/agents/topic_rank.json
+model: none
+tools_allowlist: [content.list]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 3, timeout_s: 120, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

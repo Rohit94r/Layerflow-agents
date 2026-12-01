@@ -54,6 +54,7 @@ class AgentKindInfo:
     inputs: str
     outputs: str
     config_schema: list[dict[str, Any]] = field(default_factory=list)
+    harness: bool = False  # a registered primary agent (config/agents) rather than a built-in engine
 
     def out(self) -> dict[str, Any]:
         return {
@@ -845,3 +846,16 @@ def _copy(value: Any) -> Any:
 
 def field_of(kind: str, key: str) -> dict[str, Any] | None:
     return next((f for f in AGENT_KINDS[kind].config_schema if f["key"] == key), None)
+
+
+def register_harness_kinds() -> None:
+    """Primary agents declared in config/agents (the Aentazo registry) become agent kinds: validated configs,
+    dashboard forms, versions, runs and pipelines work for them exactly like for the engines above. They are
+    marked `harness=True` and listed under /registry and /teams instead of /agent-types."""
+    from aentazo.harness.bridge import harness_kind_infos
+
+    for info in harness_kind_infos(AgentKindInfo):
+        AGENT_KINDS.setdefault(info.kind, info)
+
+
+register_harness_kinds()

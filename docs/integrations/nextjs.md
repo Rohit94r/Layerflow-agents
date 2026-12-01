@@ -1,8 +1,8 @@
 # Next.js sites
 
-About 10 minutes. Content stays in LayerFlow. The site fetches it with ISR caching, and LayerFlow pings the site to refresh the moment something is published.
+About 10 minutes. Content stays in Aentazo. The site fetches it with ISR caching, and Aentazo pings the site to refresh the moment something is published.
 
-## 1. In LayerFlow (client workspace)
+## 1. In Aentazo (client workspace)
 
 1. **Connections → API keys → New key**: name `website`, scopes `content:read` + `datasets:read`. Copy the secret.
 2. **Connections → Next.js site → Set up**:

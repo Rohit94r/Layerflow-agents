@@ -4,7 +4,6 @@ import { format, parseISO } from "date-fns";
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleDot, Clock, Cpu, Hand, Play, RotateCcw, SkipForward, Square, Terminal, Wrench, XCircle } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { activeWorkspace, apiUrl, get } from "@/lib/api";
-import { isDemoMode } from "@/lib/demo/mode";
 import type { ExecutionEvent, ExecutionEventType } from "@/lib/platform-ops-types";
 import { cn } from "@/components/ui";
 
@@ -18,7 +17,7 @@ function pollPath(s: Scope): string {
 
 /**
  * Live execution events. Real backend: SSE on /events/stream (workspace passed as a query param since EventSource
- * can't send headers) with a polling fallback. Demo mode: polling only (the mock has no stream).
+ * can't send headers) with a polling fallback.
  */
 export function useExecutionEvents(scope: Scope, opts: { intervalMs?: number; enabled?: boolean } = {}) {
   const [events, setEvents] = useState<ExecutionEvent[]>([]);
@@ -59,7 +58,7 @@ export function useExecutionEvents(scope: Scope, opts: { intervalMs?: number; en
       void tick();
       timer = setInterval(tick, interval);
     };
-    if (isDemoMode() || typeof EventSource === "undefined") {
+    if (typeof EventSource === "undefined") {
       startPolling();
     } else {
       void tick().then(() => {

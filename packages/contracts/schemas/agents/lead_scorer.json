@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_scorer.json",
+  "title": "Lead Scorer & Router",
+  "input": {
+    "description": "Leads from the Lead Finder, or enquiries from the Lead Desk webhook (form fields in item.data).",
+    "type": "object",
+    "properties": {
+      "name": {"type": "string"}, "email": {"type": "string"}, "phone": {"type": "string"}, "city": {"type": "string"},
+      "course": {"type": "string"}, "budget": {"type": ["number", "string"]}, "timeline_days": {"type": "number"},
+      "timeline": {"type": "string"}, "source": {"type": "string"}, "message": {"type": "string"}
+    }
+  },
+  "output": {
+    "description": "One item per lead with its deterministic score, category, breakdown and owner (same input → same output).",
+    "type": "object",
+    "required": ["lead_id", "score", "category", "score_breakdown", "owner", "status", "captured_at"],
+    "properties": {
+      "lead_id": {"type": "string", "minLength": 4},
+      "score": {"type": "integer", "minimum": 0, "maximum": 100},
+      "category": {"enum": ["hot", "warm", "cold"]},
+      "score_breakdown": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+      "owner": {"type": ["string", "null"]},
+      "status": {"const": "open"},
+      "duplicate_of_open": {"type": "boolean"},
+      "submission_id": {"type": "string"},
+      "budget": {"type": ["number", "null"]},
+      "timeline_days": {"type": ["integer", "null"]},
+      "captured_at": {"type": "string"},
+      "signals": {"type": "object"}
+    }
+  }
+}

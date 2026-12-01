@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/duplicate_check.json",
+  "title": "Duplicate Checker",
+  "input": {
+    "description": "Items with a title and a body (an article format or text).",
+    "type": "object"
+  },
+  "output": {
+    "description": "item.data with the duplicate verdict.",
+    "type": "object",
+    "required": ["duplicate"],
+    "properties": {
+      "duplicate": {
+        "type": "object",
+        "required": ["is_duplicate", "similarity"],
+        "properties": {
+          "is_duplicate": {"type": "boolean"},
+          "similarity": {"type": "number", "minimum": 0, "maximum": 1},
+          "of": {"type": ["object", "null"]}
+        }
+      }
+    }
+  }
+}

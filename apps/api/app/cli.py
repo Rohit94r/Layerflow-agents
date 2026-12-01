@@ -9,7 +9,9 @@
   run              --type discover|crawl_inventory|crawl_competitors|eval [--suite …]  run one job inline
   drain            process queued jobs until the queue is empty (no long-running worker)
   migrate          alembic upgrade head
-  seed-demo-platform  idempotent: demo client workspaces (marketpulse, collegecompass, hackfinder) with sample data
+  seed-sample      idempotent: the CollegeApplier sample project (SEO Room + Lead Room, clearly labelled SAMPLE colleges)
+                   [--admin-email you@example.com] gives that user access to it
+  doctor           check the agent registry (manifests, teams, runners, contracts, prompts) and the model settings
 """
 
 from __future__ import annotations
@@ -55,8 +57,14 @@ async def ensure_tenant(slug: str | None = None) -> Tenant:
         else:
             # Fill keys added to the seed later without overwriting anything edited in Settings.
             tenant.settings = deep_merge(seed.get("settings", {}), tenant.settings or {})
-        if not tenant.modules:
-            # The seeded tenant is the original newsroom: keep its dashboard as it was, plus pipelines.
+        if not tenant.modules and seed.get("modules"):
+            # A seed that declares its modules (config/tenants/aentazo.json: the operator's home workspace).
+            tenant.modules = list(seed["modules"])
+            tenant.industry = seed.get("industry", tenant.industry or "other")
+            tenant.brand_color = seed.get("brand_color", tenant.brand_color or "#0f766e")
+            tenant.plan = seed.get("plan", tenant.plan or "free")
+        elif not tenant.modules:
+            # The legacy TEN newsroom tenant: keep its dashboard as it was, plus pipelines.
             tenant.modules = ["newsroom", "pipelines"]
             tenant.industry = "executive_media"
             tenant.brand_color = "#8a3b12"
@@ -314,6 +322,31 @@ async def drain() -> None:
     print(f"processed {n} job(s)")
 
 
+def doctor() -> bool:
+    """Static checks a deploy should pass before serving clients. Prints a short report; False on any problem."""
+    from aentazo.harness.contracts import load_contract
+    from aentazo.harness.registry import get_registry
+
+    s = get_settings()
+    reg = get_registry()
+    problems = list(reg.problems) + reg.check_runners()
+    for m in reg.agents.values():
+        if load_contract(m.output_ref) is None:
+            problems.append(f"{m.key}: contract {m.contract} missing or has no 'output'")
+        if m.uses_model and m.model != "embed" and not (s.prompts_dir / "agents" / f"{m.key}.md").is_file():
+            problems.append(f"{m.key}: prompt file prompts/agents/{m.key}.md missing")
+    if s.is_production and s.model_provider.lower() == "mock":
+        problems.append("MODEL_PROVIDER=mock in production")
+    print(f"teams: {', '.join(t.key for t in reg.ordered_teams())}")
+    print(f"primary agents: {len(reg.primaries())} · sub-agents: {len(reg.subagents())}")
+    print(f"model provider: {s.model_provider} · fast={s.model_fast} · writer={s.model_writer} · embed={s.model_embed}"
+          + (f" · vision={s.model_vision}" if s.model_vision else ""))
+    for p in problems:
+        print(f"PROBLEM: {p}")
+    print("OK" if not problems else f"{len(problems)} problem(s)")
+    return not problems
+
+
 def migrate() -> None:
     from alembic.config import Config
 
@@ -336,7 +369,9 @@ def main(argv: list[str] | None = None) -> None:
     bi = sub.add_parser("backfill-images")
     bi.add_argument("--limit", type=int, default=200)
     bi.add_argument("--refresh", action="store_true", help="also refresh stories that already have an image")
-    sub.add_parser("seed-demo-platform")
+    sp = sub.add_parser("seed-sample")
+    sp.add_argument("--admin-email", help="user who gets owner access to the sample workspace (default: the platform admin)")
+    sub.add_parser("doctor")
     sub.add_parser("drain")
     sub.add_parser("migrate")
     ca = sub.add_parser("create-admin")
@@ -363,11 +398,15 @@ def main(argv: list[str] | None = None) -> None:
                 print("content cleared; tenant, users, sources and eval cases kept")
             elif args.cmd == "backfill-images":
                 await backfill_images(args.limit, refresh=args.refresh)
-            elif args.cmd == "seed-demo-platform":
-                from app.platform.seed import seed_demo_platform
+            elif args.cmd == "seed-sample":
+                from aentazo.sample.collegeapplier import seed_collegeapplier
 
                 await ensure_tenant()
-                _print(await seed_demo_platform())
+                _print(await seed_collegeapplier(admin_email=args.admin_email))
+            elif args.cmd == "doctor":
+                ok = doctor()
+                if not ok:
+                    raise SystemExit(1)
             elif args.cmd == "create-admin":
                 tenant = await ensure_tenant()
                 print(f"{args.email}: {await create_user(tenant, args.email, args.password, name=args.name, role=args.role)}")

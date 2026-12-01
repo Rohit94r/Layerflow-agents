@@ -792,7 +792,7 @@ function SchemaTab({ ds, denied }: { ds: Dataset; denied: string | null }) {
 /* ---------------- Public API ---------------- */
 
 function ApiTab({ ds, denied }: { ds: Dataset; denied: string | null }) {
-  const [origin, setOrigin] = useState("https://your-layerflow-host");
+  const [origin, setOrigin] = useState("https://your-aentazo-host");
   useEffect(() => setOrigin(window.location.origin), []);
   const togglePublic = useAction((pub: boolean) => patch<Dataset>(`/datasets/${ds.id}`, { public: pub }), {
     success: (d) => (d.public ? `${d.name} is now public` : `${d.name} is now private`),

@@ -240,7 +240,7 @@ function Meter({ label, used, limit, hint }: { label: string; used: number; limi
 function ComparePlans({ current }: { current: Plan["key"] }) {
   const plans = useQuery({ queryKey: ["plans"], queryFn: () => get<{ items: Plan[] }>("/plans"), staleTime: 5 * 60_000 });
   return (
-    <Section title="Compare plans" subtitle="Plan changes are made by a LayerFlow platform admin. There is no self-serve checkout yet.">
+    <Section title="Compare plans" subtitle="Plan changes are made by an Aentazo platform admin. There is no self-serve checkout yet.">
       <QueryView query={plans} isEmpty={(d) => d.items.length === 0} empty={<p className="text-[13px] text-muted">No plans are configured on this server.</p>}>
         {(d) => (
           <Card className="overflow-x-auto">

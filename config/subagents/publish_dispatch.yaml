@@ -1,0 +1,25 @@
+key: publish_dispatch
+name: Publisher
+team: seo
+kind: subagent
+group: deliver
+order: 50
+description: Delivers approved content to the client's website and channels (Next.js, WordPress, webhook, Ghost,
+  Telegram, LinkedIn) after a human approved it. Content that failed the quality gate, duplicates and unapproved
+  drafts are never sent. Without a publishing connection it says so and sends nothing.
+plain_language: Publishes the approved articles to your website — only after you say yes.
+doing: Publishing the approved articles
+avatar: {color: "#059669", accessory: cap}
+base: auto_publisher
+runner: aentazo.subagents.deliver.publish_dispatch.run
+contract: packages/contracts/schemas/agents/publish_dispatch.json
+model: none
+tools_allowlist: [content.list, publish.connection, indexnow.submit]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 120, timeout_s: 900, max_items: 50}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {publish: true}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: publish
+version: 1.0.0

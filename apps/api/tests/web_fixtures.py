@@ -181,4 +181,7 @@ def route(request: httpx.Request) -> httpx.Response | None:
             return _json({"name": "LF hook", "channel_id": "1"})
         SENT.append(request)
         return httpx.Response(204)
-    return None
+    # Aentazo harness agents: each module in tests/fixtures/ serves its own example sites.
+    from tests.fixtures import route as harness_route
+
+    return harness_route(request)

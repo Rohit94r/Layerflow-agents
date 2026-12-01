@@ -1,8 +1,8 @@
-# LayerFlow — Operations Runbook
+# Aentazo — Operations Runbook
 
-> **Fast path:** `sudo bash scripts/vps/install.sh` does sections 1–2 for you — see [../setup/vps-hostinger-kvm8.md](../setup/vps-hostinger-kvm8.md). This runbook is the manual reference.
+> **Fast path:** `sudo bash scripts/vps/install.sh` does sections 1–2 for you — see [../setup/vps-kvm4.md](../setup/vps-kvm4.md). This runbook is the manual reference.
 
-Operational guide for running LayerFlow (all client workspaces, including the TEN newsroom): first deploy, updates, local development, split model hosting, backups, alerts and troubleshooting.
+Operational guide for running Aentazo (all client workspaces, including the TEN newsroom): first deploy, updates, local development, split model hosting, backups, alerts and troubleshooting.
 
 Services (see `docker-compose.yml`):
 

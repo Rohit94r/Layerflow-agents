@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_extract.json",
+  "title": "Contact Extractor",
+  "input": {"description": "Fetched public pages (HTML in the team's scratch space).", "type": "object"},
+  "output": {
+    "description": "One item per published business contact, with the page it was found on.",
+    "type": "object",
+    "required": ["source", "source_url", "captured_at"],
+    "properties": {
+      "name": {"type": ["string", "null"]},
+      "company": {"type": ["string", "null"]},
+      "email": {"type": ["string", "null"]},
+      "phone": {"type": ["string", "null"]},
+      "city": {"type": ["string", "null"]},
+      "website": {"type": ["string", "null"]},
+      "source": {"const": "public_page"},
+      "source_url": {"type": "string", "minLength": 1},
+      "captured_at": {"type": "string", "minLength": 10},
+      "found_by": {"enum": ["json-ld", "listing", "page"]}
+    }
+  }
+}

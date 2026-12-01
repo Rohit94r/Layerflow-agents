@@ -132,6 +132,11 @@ class MockProvider:
 
         if task in PLATFORM_TASKS:
             return PLATFORM_TASKS[task](c)
+        from app.providers.mock_tasks import harness_tasks
+
+        tasks = harness_tasks()
+        if task in tasks:
+            return tasks[task](c)
         return {}
 
     async def embed(self, *, model: str, texts: list[str]) -> list[list[float]]:

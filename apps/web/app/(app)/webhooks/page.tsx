@@ -11,13 +11,13 @@ import { ago, dateTime, ms } from "@/lib/format";
 import type { WebhookDelivery } from "@/lib/platform-ops-types";
 import type { Connection, ConnectionKind, Pipeline } from "@/lib/platform-types";
 
-/** Connection kinds that LayerFlow calls over HTTP (first in the list). */
+/** Connection kinds that Aentazo calls over HTTP (first in the list). */
 const OUTBOUND: ConnectionKind[] = ["nextjs", "webhook", "slack", "discord", "rest_api", "wordpress", "ghost", "telegram", "linkedin", "email_smtp", "x"];
 
 export default function WebhooksPage() {
   return (
     <div className="mx-auto max-w-[1200px]">
-      <PageHeader title="Webhooks" subtitle="Start workflows from anywhere with an inbound URL, and see every delivery LayerFlow sends to your sites and channels." />
+      <PageHeader title="Webhooks" subtitle="Start workflows from anywhere with an inbound URL, and see every delivery Aentazo sends to your sites and channels." />
       <div className="space-y-12">
         <Inbound />
         <Outbound />
@@ -106,7 +106,7 @@ function Outbound() {
   const selected = list.find((c) => c.id === picked) ?? list[0];
 
   return (
-    <Section title="Outbound deliveries" subtitle="Signed POSTs and posts LayerFlow sent through your connections. Failed deliveries retry 3 times (30s, 2m, 10m).">
+    <Section title="Outbound deliveries" subtitle="Signed POSTs and posts Aentazo sent through your connections. Failed deliveries retry 3 times (30s, 2m, 10m).">
       <QueryView
         query={connections}
         skeleton={

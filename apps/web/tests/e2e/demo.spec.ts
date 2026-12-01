@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The 10-minute demo (docs/ops/demo-script-ten.md) as an end-to-end test. Run against a stack started with
+ * The 10-minute demo (legacy/ten/docs/demo-script-ten.md) as an end-to-end test. Run against a stack started with
  * MODEL_PROVIDER=mock so the pipeline completes in seconds and deterministically.
  */
 const email = process.env.E2E_EMAIL ?? "admin@example.com";

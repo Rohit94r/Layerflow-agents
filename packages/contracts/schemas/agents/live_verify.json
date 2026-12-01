@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/live_verify.json",
+  "title": "Live Checker",
+  "input": {"description": "Items with data.publication.live_url and the stored data.seo (or a content_id).", "type": "object"},
+  "output": {
+    "description": "Every input item; verified items carry data.verification (the proof).",
+    "type": "object",
+    "properties": {
+      "verification": {
+        "type": "object",
+        "required": ["url", "http_status", "passed", "mismatches", "checked_at"],
+        "properties": {
+          "url": {"type": "string", "minLength": 1},
+          "http_status": {"type": ["integer", "null"]},
+          "passed": {"type": "boolean"},
+          "checked": {"type": "array", "items": {"type": "string"}},
+          "mismatches": {"type": "array", "items": {"type": "string"}},
+          "image_ok": {"type": ["boolean", "null"]},
+          "live": {"type": "object"},
+          "checked_at": {"type": "string"}
+        }
+      }
+    }
+  }
+}

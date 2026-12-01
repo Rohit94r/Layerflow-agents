@@ -214,6 +214,14 @@ async def pipeline_hook(pipeline_id: str, request: Request, token: str = "", db:
     payload: dict = {}
     ctype = request.headers.get("content-type", "")
     raw = await request.body()
+    # Optional body signature: X-Aentazo-Signature = "sha256=" + HMAC-SHA256(raw body, key = the webhook token).
+    # When the header is sent it must match; senders that cannot sign rely on the secret token alone.
+    sig = request.headers.get("x-aentazo-signature")
+    if sig is not None:
+        from app.platform.connections import signature
+
+        if not constant_time_equals(signature(stored, raw), sig.strip()):
+            raise ApiError(401, "invalid_signature", "X-Aentazo-Signature does not match the body (HMAC-SHA256 keyed with the webhook token)")
     if raw:
         if "json" in ctype or raw.lstrip()[:1] in (b"{", b"["):
             try:
@@ -234,7 +242,19 @@ async def pipeline_hook(pipeline_id: str, request: Request, token: str = "", db:
         }]}
     else:
         run_input = None
-    run = await start_run(db, p, trigger="webhook", input=run_input)
+    # Idempotent by event id: the same form submission / Zapier retry never starts a second run (24 h window).
+    event_id = (request.headers.get("idempotency-key") or request.headers.get("x-event-id")
+                or (payload.get("event_id") if isinstance(payload.get("event_id"), str) else None) or "").strip()
+    idem = f"hook:{event_id}"[:128] if event_id else None
+    if idem:
+        from datetime import timedelta
+
+        prior = (await db.execute(select(PipelineRun).where(
+            PipelineRun.tenant_id == p.tenant_id, PipelineRun.idempotency_key == idem,
+            PipelineRun.created_at >= utcnow() - timedelta(hours=IDEMPOTENCY_HOURS)).order_by(PipelineRun.created_at).limit(1))).scalar_one_or_none()
+        if prior is not None:
+            return {"run_id": str(prior.id), "duplicate": True}
+    run = await start_run(db, p, trigger="webhook", input=run_input, idempotency_key=idem)
     await db.commit()
     return {"run_id": str(run.id)}
 

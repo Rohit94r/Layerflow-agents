@@ -1,6 +1,6 @@
 # Style calibration samples
 
-The mentor's voice is the product (plan §6.3). Instead of fine-tuning, LayerFlow measures the voice from real examples and injects the measured targets into the writer prompt.
+The mentor's voice is the product (plan §6.3). Instead of fine-tuning, Aentazo measures the voice from real examples and injects the measured targets into the writer prompt.
 
 This folder is intentionally empty until real, mentor-approved articles are added. **Do not add invented or AI-written samples** — they would calibrate the writer to the wrong voice.
 

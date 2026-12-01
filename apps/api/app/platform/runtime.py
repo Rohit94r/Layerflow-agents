@@ -46,11 +46,12 @@ RUN_JOB_ATTEMPTS = 2
 
 
 class AwaitingApproval(Exception):
-    """Raised by the publisher when items still need a human decision."""
+    """Raised by the publisher (or a team's approval gate) when items still need a human decision."""
 
-    def __init__(self, pending: int) -> None:
-        super().__init__(f"{pending} item(s) waiting for approval")
+    def __init__(self, pending: int, reason: str | None = None) -> None:
+        super().__init__(reason or f"{pending} item(s) waiting for approval")
         self.pending = pending
+        self.reason = reason
 
 
 class RunCancelled(Exception):
@@ -114,7 +115,13 @@ class RunContext:
     model_calls: int = 0
     model_tokens: int = 0
     tool_calls: int = 0
+    model_fallbacks: int = 0
     outputs: dict[str, Any] = field(default_factory=dict)
+    # Harness (aentazo) teams: the run step record being executed (sub-step rows + checkpoints are written into it),
+    # its 1-based number, and the sub-step currently running (added to every event's data).
+    step: dict[str, Any] | None = None
+    step_no: int = 1
+    substep: dict[str, Any] | None = None
 
     @property
     def tenant(self) -> TenantSnapshot:
@@ -127,6 +134,9 @@ class RunContext:
     async def event(self, type: str, message: str, *, level: str = "info", data: dict[str, Any] | None = None) -> None:
         """Execution event for real work in a real run (test runs record nothing)."""
         if self.persist and self.run_id is not None:
+            if self.substep:
+                data = {**(data or {}), "substep": self.substep.get("path"), "subagent": self.substep.get("key"),
+                        "subagent_name": self.substep.get("name")}
             await emit(self.tenant.id, type, message, run_id=self.run_id, step_id=self.step_id, agent_id=self.agent.id,
                        agent_name=self.agent.name, level=level, data=data)
 
@@ -196,6 +206,7 @@ class RunContext:
                 raise
             await self.event("model.called", f"{name} unavailable; falling back to {fast}", level="warn",
                              data={"model": name, "task": task, "fallback": fast, "error": str(exc)[:200]})
+            self.model_fallbacks += 1
             return await call(fast)
 
     async def for_each(
@@ -237,13 +248,20 @@ def kind_runner(kind: str) -> KindRunner:
 
     runner = RUNNERS.get(kind)
     if runner is None:
+        # Registered primary agents (config/agents) run as a team of sub-agents in the Aentazo harness.
+        from aentazo.harness.bridge import harness_runner
+
+        runner = harness_runner(kind)
+    if runner is None:
         raise PermanentError(f"No runtime for agent kind '{kind}'")
     return runner
 
 
 def step_config(agent: Agent, overrides: dict[str, Any] | None) -> dict[str, Any]:
     """Agent config + per-step overrides, re-validated so a stale override cannot break a run silently."""
-    merged = {**(agent.config or {}), **(overrides or {})}
+    from aentazo.harness.bridge import prune_config
+
+    merged = prune_config(agent.kind, {**(agent.config or {}), **(overrides or {})})
     return validate_config(agent.kind, merged)
 
 
@@ -423,6 +441,18 @@ async def execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
             return {"deferred": "concurrency limit"}
         steps = copy.deepcopy(run.steps or [])
         resume_at = run.resume_step
+        if status == "running" and not cancel:
+            # The worker died mid-run (the job was re-delivered): continue after the last finished step with the
+            # items it produced instead of redoing finished work. A harness team also resumes at its checkpoint.
+            # (resume_step may be stale from an earlier approval: steps finished after it win, since run.items
+            # holds the output of the last finished step.)
+            done = 0
+            for s in steps:
+                if s.get("status") not in ("succeeded", "skipped"):
+                    break
+                done += 1
+            if 0 < done < len(steps) and (resume_at is None or done > resume_at):
+                resume_at = done
         items = [FlowItem.from_dict(i) for i in run.items or []] if resume_at is not None else items_from_input(run.input)
         counters = {"content_created": run.content_created or 0}
         started_at = run.started_at
@@ -506,6 +536,7 @@ async def execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
             pipeline_id=pipeline.id if pipeline is not None else None, pipeline_name=pipeline.name if pipeline is not None else None,
             require_approval=require_approval, workspace_name=tenant.name if tenant else "", workspace_domain=tenant.domain if tenant else None,
             logs=step["logs"], on_log=persist_logs, counters=counters, is_cancelled=lambda: _cancel_requested(run_id),
+            step=step, step_no=i + 1,
         )
         attempt = 0
         while True:
@@ -522,7 +553,7 @@ async def execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
                                              timeout=int(limits.get("timeout_s") or DEFAULT_TIMEOUT_S))
             except AwaitingApproval as exc:
                 step["tools_used"], step["model_calls"] = rctx.tools_used, rctx.model_calls
-                return await pause(i, f"Waiting for approval: {exc.pending} content item(s) need review in Content")
+                return await pause(i, exc.reason or f"Waiting for approval: {exc.pending} content item(s) need review in Content")
             except RunCancelled:
                 step.update(status="skipped", finished_at=iso_now())
                 return await finish_cancelled(i + 1)

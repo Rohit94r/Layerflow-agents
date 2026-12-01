@@ -1,0 +1,47 @@
+key: topic_finder
+name: Topic / Blog Finder
+team: seo
+kind: primary
+order: 30
+description: >-
+  Finds fresh, relevant sources for every planned page (your feeds, pages you list and a news search per keyword),
+  ranks them by freshness, fit and evidence, skips anything you already published, and hands one sourced topic per
+  page to the writer.
+plain_language: Finds the best current news and sources for each page so the writer works from real facts.
+doing: Looking for fresh sources
+avatar: {color: "#b45309", accessory: beanie}
+base: news_monitor
+runner: aentazo.agents.seo.topic_finder.run
+contract: packages/contracts/schemas/agents/topic_finder.json
+model: none
+tools_allowlist: [content.list]
+budgets: {max_model_calls: 5, max_tokens: 20000, max_tool_calls: 200, timeout_s: 900, max_items: 50}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: feeds, label: RSS feeds, type: string_list, default: [], placeholder: "https://example.com/feed.xml"}
+  - {key: start_urls, label: Pages to collect links from, type: string_list, default: []}
+  - {key: search_queries, label: Extra news searches, type: string_list, default: []}
+  - {key: search_from_items, label: Search news for every planned page, type: boolean, default: true}
+  - {key: include_patterns, label: Only links matching, type: string_list, default: []}
+  - {key: exclude_patterns, label: Skip links matching, type: string_list, default: []}
+  - {key: max_urls, label: Max sources collected, type: number, default: 30, min: 1, max: 300}
+  - {key: results_per_query, label: Results per news search, type: number, default: 5, min: 1, max: 20}
+  - {key: search_hours, label: News from the last (hours), type: number, default: 720, min: 1, max: 8760}
+  - {key: same_site, label: Only links on the same site as each start page, type: boolean, default: true}
+  - {key: include_start_pages, label: Use the start pages themselves as sources, type: boolean, default: true}
+  - {key: max_feed_items, label: Max entries per feed, type: number, default: 20, min: 1, max: 200}
+  - {key: region, label: News region, type: text, default: IN}
+  - {key: language, label: Language, type: text, default: en}
+  - {key: max_topics, label: Max sources ranked, type: number, default: 30, min: 1, max: 300}
+  - {key: min_score, label: "Minimum source score (0-100)", type: number, default: 0, min: 0, max: 100}
+  - {key: min_fit, label: "Minimum topic fit (0-1)", type: number, default: 0.3, min: 0, max: 1}
+  - {key: sources_per_topic, label: Sources per topic, type: number, default: 3, min: 1, max: 10}
+  - {key: topics_per_run, label: Topics per run, type: number, default: 5, min: 1, max: 50}
+  - {key: page_plan_dataset, label: Page plan dataset, type: dataset, default: ""}
+sample_input: {text: "btech colleges in pune"}
+version: 1.0.0

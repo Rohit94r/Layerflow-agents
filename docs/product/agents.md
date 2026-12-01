@@ -1,6 +1,6 @@
 # Agent guide
 
-Every agent in the LayerFlow catalogue (48 agents, catalogue v3.0.0), in plain language.
+Every engine preset in the Aentazo catalogue (48 agents, catalogue v3.0.0), in plain language.
 Activate one from **Agents → Catalogue**, fill in the highlighted fields, press **Test**, then use it alone or chain it with others in a workflow.
 
 > Generated from `config/catalog/agents.json` by `scripts/sync_catalog.py`. Edit the JSON, not this file.
@@ -490,7 +490,7 @@ Turns what your agents found (leads, prices, changes, audits) into a clear repor
 
 **Keep a live spreadsheet of everything your agents find.** (Free)
 
-Adds each item as a new row in a Google Sheet through a small Apps Script web app (setup steps included). No Google login is stored in LayerFlow.
+Adds each item as a new row in a Google Sheet through a small Apps Script web app (setup steps included). No Google login is stored in Aentazo.
 
 - **Can do:** One row per item, Column mapping, No OAuth needed
 - **You fill in:** `connections`

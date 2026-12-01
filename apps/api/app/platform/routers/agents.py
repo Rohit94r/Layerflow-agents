@@ -44,7 +44,8 @@ router = APIRouter(tags=["agents"])
 
 @router.get("/agent-types")
 async def agent_types(_: Principal = Depends(current_principal)):
-    return {"items": [k.out() for k in AGENT_KINDS.values()]}
+    """Built-in engines. Registered primary agents (harness teams) are served by /registry and /teams."""
+    return {"items": [k.out() for k in AGENT_KINDS.values() if not k.harness]}
 
 
 @router.get("/tools")

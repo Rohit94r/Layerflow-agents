@@ -1,0 +1,30 @@
+# Content Studio: polite collection of public web data (robots.txt, per-domain rate limits and budgets).
+key: content
+name: Content Studio
+order: 4
+color: "#0284c7"
+icon: Globe
+tagline: Collect public pages, feeds and fields into clean, sourced records.
+description: >
+  The content team collects public pages, feeds and sitemaps you list, extracts the text and the fields you name and
+  keeps the source URL of every record. It never logs in, never bypasses paywalls and stays within a per-domain budget.
+
+agents:
+  - web_collector
+
+compositions:
+  web_collector:
+    - url_collect
+    - page_fetch
+    - html_extract
+    - {use: ai_extract, on_error: skip}
+    - "@self"
+
+workflows:
+  - key: web_collection
+    name: Web collection
+    description: Collect the configured sources and save every record with its source URL.
+    trigger: manual
+    require_approval: false
+    steps:
+      - web_collector

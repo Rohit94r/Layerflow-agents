@@ -1,10 +1,10 @@
-# LayerFlow Platform API
+# Aentazo Platform API
 
 Two APIs, one server:
 
 | API | Base | Auth | Used by |
 | --- | --- | --- | --- |
-| **Dashboard API** | `/api/v1` | Session cookie + CSRF header (same as before) | The LayerFlow dashboard |
+| **Dashboard API** | `/api/v1` | Session cookie + CSRF header (same as before) | The Aentazo dashboard |
 | **Public API** | `/api/public/v1` | API key (`Authorization: Bearer lf_…` or `X-API-Key`, or `?key=` for the widget) | Client websites (Next.js, WordPress, any blog), the embed widget |
 
 Types for every payload live in [`apps/web/lib/platform-types.ts`](../../apps/web/lib/platform-types.ts).
@@ -135,7 +135,7 @@ CORS is open (`*`) on this prefix. Responses are cached for `s-maxage=60` where 
 
 ## 4. Outbound webhooks (Next.js / webhook connections)
 
-When content is published to a `nextjs` or `webhook` connection, LayerFlow sends a POST:
+When content is published to a `nextjs` or `webhook` connection, Aentazo sends a POST:
 
 ```http
 POST https://client-site.com/api/layerflow

@@ -1,0 +1,24 @@
+key: page_fetch
+name: Page Fetcher
+team: content
+kind: subagent
+group: collect
+order: 11
+description: Downloads each page politely (robots.txt, one request per second per site, size cap) and records the
+  HTTP status, final URL and content type; failures stay visible instead of disappearing.
+plain_language: Opens each page like a careful visitor and notes whether it loaded.
+doing: Opening the pages one by one
+avatar: {color: "#0369a1", accessory: headset}
+base: web_scraper
+runner: aentazo.subagents.collect.page_fetch.run
+contract: packages/contracts/schemas/agents/page_fetch.json
+model: none
+tools_allowlist: [web.fetch]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 200, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 3, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

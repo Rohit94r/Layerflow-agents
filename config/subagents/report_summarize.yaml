@@ -1,0 +1,28 @@
+key: report_summarize
+name: Report Writer
+team: seo
+kind: subagent
+group: deliver
+order: 52
+description: Builds a markdown report of what the step produced — counts, statuses, flags, published and verified URLs,
+  recommendations, leads — from the real items. An optional short narrative may only rephrase these computed facts,
+  and any number that is not in them is rejected.
+plain_language: Writes a short, honest summary of what was done, using only real numbers.
+doing: Writing the summary report
+avatar: {color: "#64748b", accessory: bow}
+base: report_builder
+runner: aentazo.subagents.deliver.report_summarize.run
+contract: packages/contracts/schemas/agents/report_summarize.json
+model: fast
+prompts: {system: prompts/agents/report_summarize.md}
+temperature: 0.2
+max_tokens: 500
+tools_allowlist: []
+budgets: {max_model_calls: 3, max_tokens: 12000, max_tool_calls: 1, timeout_s: 300, max_items: 500}
+retry: {attempts: 2, backoff_s: 5, retryable: [model_unavailable, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

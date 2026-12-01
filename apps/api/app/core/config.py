@@ -125,6 +125,9 @@ class Settings(BaseSettings):
             raise ValueError("APP_SECRET_KEY must be set to 32+ random characters in production")
         if self.disable_auth and self.is_production:
             raise ValueError("DISABLE_AUTH=true is only allowed outside production")
+        if self.is_production and self.model_provider.lower() == "mock":
+            # The mock model writes deterministic test output; it must never produce content for a real client.
+            raise ValueError("MODEL_PROVIDER=mock is for tests only; use ollama or openai_compat when APP_ENV=production")
         return self
 
     @property

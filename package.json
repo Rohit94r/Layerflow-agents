@@ -1,11 +1,12 @@
 {
-  "name": "layerflow-agents",
-  "version": "1.0.0",
+  "name": "aentazo",
+  "version": "2.0.0",
   "private": true,
-  "description": "Repository-level convenience scripts. The dashboard app lives in apps/web.",
+  "description": "Aentazo: self-hosted AI agent teams (SEO + leads) with a real harness. Repository-level convenience scripts.",
   "scripts": {
     "postinstall": "pnpm --dir apps/web install",
-    "dev": "pnpm --dir apps/web run dev",
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "pnpm --dir apps/web run dev",
     "build": "pnpm --dir apps/web run build",
     "start": "pnpm --dir apps/web run start",
     "typecheck": "pnpm --dir apps/web run typecheck",

@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { errorMessage, get } from "./api";
-import { isDemoMode } from "./demo/mode";
 import { useToast } from "./toast";
 import type { Health, Me, Playbook } from "./types";
 
@@ -86,11 +85,4 @@ export function useHotkey(key: string, handler: (e: KeyboardEvent) => void, enab
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [key, handler, enabled]);
-}
-
-/** Demo mode flag that is safe for SSR/hydration (false on the server and the first client render). */
-export function useIsDemo(): boolean {
-  const [demo, setDemo] = useState(false);
-  useEffect(() => setDemo(isDemoMode()), []);
-  return demo;
 }

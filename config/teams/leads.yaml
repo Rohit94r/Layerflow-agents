@@ -1,0 +1,77 @@
+# Lead Room: find public business leads, score every enquiry with fixed rules (same input → same score), let the
+# model write only the reason, route by city, then (after approval) push to the CRM and notify the team.
+key: leads
+name: Lead Room
+order: 2
+color: "#7c3aed"
+icon: Users
+tagline: Public-source leads and inbound enquiries, scored by rules, routed to the right person.
+description: >
+  The lead team collects business contacts from public pages only (robots.txt and rate limits respected, no personal
+  data harvesting), normalises and de-duplicates them, scores every lead with transparent rules, routes it to an
+  owner by city, and records every CRM push and notification.
+
+agents:
+  - lead_finder
+  - lead_scorer
+
+compositions:
+  lead_finder:
+    - url_collect
+    - page_fetch
+    - lead_extract
+    - {use: ai_extract, enabled: false, on_error: skip}
+    - "@self"
+  lead_scorer:
+    - "@self"
+    - {use: reason_write, on_error: skip}
+    - {use: crm_push, on_error: skip}
+    - {use: team_notify, on_error: skip}
+
+datasets:
+  - slug: leads
+    name: Leads
+    key_field: lead_id
+    description: Every lead with its source, score, category, owner and delivery status. Never pre-filled.
+    fields:
+      - {key: lead_id, label: Lead, type: text}
+      - {key: name, label: Name, type: text}
+      - {key: company, label: Company, type: text}
+      - {key: email, label: Email, type: text}
+      - {key: phone, label: Phone, type: text}
+      - {key: city, label: City, type: text}
+      - {key: course, label: Course / interest, type: text}
+      - {key: budget, label: Budget, type: currency, unit: "₹"}
+      - {key: timeline_days, label: Timeline (days), type: number}
+      - {key: source, label: Source, type: text}
+      - {key: source_url, label: Source URL, type: url}
+      - {key: captured_at, label: Captured at, type: date}
+      - {key: score, label: Score, type: number}
+      - {key: category, label: Category, type: text}
+      - {key: owner, label: Owner, type: text}
+      - {key: reason, label: Why this score, type: text}
+      - {key: score_breakdown, label: Score breakdown, type: list}
+      - {key: status, label: Status, type: text}
+      - {key: crm_status, label: CRM delivery, type: text}
+
+defaults:
+  lead_finder: {leads_dataset: "@leads"}
+  lead_scorer: {leads_dataset: "@leads"}
+
+workflows:
+  - key: lead_desk
+    name: Lead Desk
+    description: Every enquiry from your website form (webhook) is scored, routed, pushed to the CRM after approval and
+      announced to the owner.
+    trigger: webhook
+    require_approval: true
+    steps:
+      - lead_scorer
+  - key: lead_finder_run
+    name: Lead Finder
+    description: Collect business contacts from the public pages you list, de-duplicate, then score and route them.
+    trigger: manual
+    require_approval: true
+    steps:
+      - lead_finder
+      - lead_scorer

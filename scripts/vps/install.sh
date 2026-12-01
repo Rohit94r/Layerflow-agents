@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# LayerFlow — one-command install on a fresh Ubuntu 22.04/24.04 VPS (tested target: Hostinger KVM 8).
+# Aentazo — one-command install on a fresh Ubuntu 22.04/24.04 VPS (target: Hostinger KVM 4, 4 vCPU / 16 GB; KVM 8 works too).
 #
 #   ssh root@YOUR_VPS_IP
-#   git clone https://github.com/Rohit94r/Layerflow-agents.git /opt/layerflow
-#   cd /opt/layerflow && sudo bash scripts/vps/install.sh
+#   git clone https://github.com/Rohit94r/Layerflow-agents.git /opt/aentazo
+#   cd /opt/aentazo && sudo bash scripts/vps/install.sh
 #
 # What it does (safe to re-run):
 #   1. firewall (22/80/443), 8 GB swap, unattended security updates
 #   2. Docker Engine + Compose plugin
 #   3. .env with generated secrets (asks for domain + admin login once)
-#   4. builds and starts the stack, pulls the models, seeds demo workspaces (optional)
+#   4. builds and starts the stack, pulls the models, optionally creates the CollegeApplier sample project
 #   5. systemd units: start on boot + daily backup at 02:00
 set -euo pipefail
 
@@ -36,7 +36,7 @@ ok "firewall: 22, 80, 443 open"
 if ! swapon --show | grep -q '/swapfile'; then
   fallocate -l 8G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
   grep -q '/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
-  sysctl -q vm.swappiness=10 && echo 'vm.swappiness=10' > /etc/sysctl.d/99-layerflow.conf
+  sysctl -q vm.swappiness=10 && echo "vm.swappiness=10" > /etc/sysctl.d/99-aentazo.conf
   ok "8 GB swap enabled (safety net for model loads)"
 else
   ok "swap already configured"
@@ -55,7 +55,7 @@ ok "$(docker --version)"
 say "Configuration (.env)"
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  read -r -p "   Domain for LayerFlow (e.g. agents.yourcompany.com): " DOMAIN
+  read -r -p "   Domain for Aentazo (e.g. agents.yourcompany.com): " DOMAIN
   read -r -p "   Admin email: " ADMIN_EMAIL
   read -r -s -p "   Admin password (10+ chars): " ADMIN_PASSWORD; echo
   [[ ${#ADMIN_PASSWORD} -ge 10 ]] || die "Password must be at least 10 characters"
@@ -71,7 +71,7 @@ if [[ ! -f .env ]]; then
   set_env POSTGRES_PASSWORD "$(openssl rand -hex 24)"
   # Fernet key = 32 random bytes, urlsafe base64
   set_env TOKEN_ENCRYPTION_KEY "$(openssl rand -base64 32 | tr '+/' '-_')"
-  set_env FETCH_USER_AGENT "\"LayerFlowBot/1.0 (+https://$DOMAIN/bot; $ADMIN_EMAIL)\""
+  set_env FETCH_USER_AGENT "\"AentazoBot/1.0 (+https://$DOMAIN/bot; $ADMIN_EMAIL)\""
   chmod 600 .env
   ok ".env created (secrets generated, file mode 600)"
 else
@@ -84,7 +84,7 @@ set -a; source .env; set +a
 COMPOSE="docker compose -f docker-compose.yml"
 
 # --------------------------------------------------------------- 4. stack --
-say "Building and starting LayerFlow (first build takes 5–10 minutes)"
+say "Building and starting Aentazo (first build takes 5–15 minutes on 4 vCPU)"
 $COMPOSE up -d --build
 ok "containers started"
 
@@ -103,9 +103,9 @@ else
   warn "COMPOSE_PROFILES has no local-model: using the remote model at ${OLLAMA_BASE_URL}"
 fi
 
-read -r -p "   Create the two demo client workspaces (MarketPulse news + CollegeCompass)? [y/N] " SEED
+read -r -p "   Create the CollegeApplier sample project (SEO Room + Lead Room, SAMPLE-labelled data)? [y/N] " SEED
 if [[ "${SEED,,}" == "y" ]]; then
-  $COMPOSE exec -T api python -m app.cli seed-demo-platform && ok "demo workspaces created"
+  $COMPOSE exec -T api python -m app.cli seed-sample && ok "CollegeApplier sample project created (switch workspace in the dashboard)"
 fi
 
 # ------------------------------------------------------------- 5. systemd --

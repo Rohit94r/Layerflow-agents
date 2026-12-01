@@ -1,0 +1,25 @@
+key: evidence_build
+name: Evidence Builder
+team: seo
+kind: subagent
+group: plan
+order: 50
+description: >-
+  Builds the evidence list every writer must stay within: factual sentences (numbers first) from the item's live
+  sources and one line per field of the client's own local records, each with its source.
+plain_language: Collects the facts and figures the article is allowed to use, each with where it came from.
+doing: Collecting facts with their sources
+avatar: {color: "#15803d", accessory: glasses}
+base: research
+runner: aentazo.subagents.plan.evidence_build.run
+contract: packages/contracts/schemas/agents/evidence_build.json
+model: none
+tools_allowlist: []
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 1, timeout_s: 120, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: []
+effect: none
+version: 1.0.0

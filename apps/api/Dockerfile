@@ -1,4 +1,6 @@
-# LayerFlow API + worker image (same image, different command). Build context: repository root.
+# Aentazo API + worker image (same image, different command). Build context: repository root.
+# The Python packages are `app` (platform core) and `aentazo` (agents + harness); the agent registry (config/),
+# prompts and the typed contracts (packages/contracts) are copied under CONTENT_ROOT and read at runtime.
 FROM python:3.12-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -29,6 +31,7 @@ COPY config/ /srv/layerflow/config/
 COPY templates/ /srv/layerflow/templates/
 COPY evals/ /srv/layerflow/evals/
 COPY scripts/ /srv/layerflow/scripts/
+COPY packages/contracts/ /srv/layerflow/packages/contracts/
 
 RUN mkdir -p /data/site /data/artifacts /data/cache /data/backups \
     && chown -R layerflow:layerflow /data /srv/layerflow/evals

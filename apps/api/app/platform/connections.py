@@ -432,6 +432,9 @@ async def deliver(
                              ensure_ascii=False, default=str).encode("utf-8")
             resp = await _send(fetcher, "POST", url, log=(conn, "content.published"), content=raw, headers={
                 "Content-Type": "application/json",
+                "X-Aentazo-Event": "content.published",
+                "X-Aentazo-Signature": signature(secret, raw),
+                # Same values under the previous names, so receivers installed before the rename keep working.
                 "X-LayerFlow-Event": "content.published",
                 "X-LayerFlow-Signature": signature(secret, raw),
                 "Idempotency-Key": f"{content.id}:{fmt}",
@@ -519,7 +522,8 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
             secret = secrets["signing_secret"] if conn.kind == "nextjs" else secrets["secret"]
             raw = json.dumps({"event": "ping", "workspace": tenant.slug, "id": uuid.uuid4().hex}).encode()
             resp = await _send(fetcher, "POST", url, content=raw, headers={
-                "Content-Type": "application/json", "X-LayerFlow-Event": "ping", "X-LayerFlow-Signature": signature(secret, raw)})
+                "Content-Type": "application/json", "X-Aentazo-Event": "ping", "X-Aentazo-Signature": signature(secret, raw),
+                "X-LayerFlow-Event": "ping", "X-LayerFlow-Signature": signature(secret, raw)})
             _check(resp, "Receiver")
             return done(True, f"Receiver answered {resp.status_code} to a signed ping")
         if conn.kind == "wordpress":
@@ -593,7 +597,8 @@ async def send_message(conn: Connection, text: str, *, subject: str | None, fetc
     elif conn.kind == "webhook":
         raw = json.dumps({"event": "message", "subject": subject, "text": text}, ensure_ascii=False).encode()
         resp = await _send(fetcher, "POST", cfg["url"], log=(conn, "message"), content=raw, headers={
-            "Content-Type": "application/json", "X-LayerFlow-Event": "message", "X-LayerFlow-Signature": signature(secrets["secret"], raw)})
+            "Content-Type": "application/json", "X-Aentazo-Event": "message", "X-Aentazo-Signature": signature(secrets["secret"], raw),
+            "X-LayerFlow-Event": "message", "X-LayerFlow-Signature": signature(secrets["secret"], raw)})
         _check(resp, "Webhook")
     elif conn.kind == "email_smtp":
         await _smtp(conn, secrets, subject or "LayerFlow", text, to, fetcher=fetcher)

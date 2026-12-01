@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/claim_verify.json",
+  "title": "Claim Verifier",
+  "input": {
+    "description": "item.formats.article (or item.text) plus item.data evidence / local_data / sources.",
+    "type": "object",
+    "properties": {"evidence": {"type": "array"}, "local_data": {"type": ["object", "null"]}, "sources": {"type": "array"}}
+  },
+  "output": {
+    "description": "item.data.claims of every item; untraced numbers that remain also flag the item 'untraced_numbers'.",
+    "type": "object",
+    "required": ["claims"],
+    "properties": {
+      "claims": {
+        "type": "object",
+        "required": ["total", "traced", "removed", "untraced", "checked_against"],
+        "properties": {
+          "total": {"type": "integer", "minimum": 0},
+          "traced": {"type": "integer", "minimum": 0},
+          "removed": {"type": "array", "items": {"type": "string"}},
+          "untraced": {"type": "array", "items": {"type": "string"}},
+          "checked_against": {"type": "string"}
+        }
+      }
+    }
+  }
+}

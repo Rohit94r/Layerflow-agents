@@ -1,0 +1,29 @@
+# Quality Desk: deterministic gates first (structure, numbers traced to evidence, placeholders, duplicates, SEO block,
+# images with licence), a model rubric second. A model opinion never overrides a failed rule.
+key: quality
+name: Quality Desk
+order: 3
+color: "#b45309"
+icon: ShieldCheck
+tagline: Same input, same verdict. Nothing invented reaches your website.
+description: >
+  The quality team checks every draft before publishing: every number must trace to its evidence, no placeholder
+  text, no duplicate of what you already published, the SEO block in range and images with alt text and a licence.
+
+agents:
+  - quality_fact_gate
+
+compositions:
+  quality_fact_gate:
+    - {use: duplicate_check, locked: true}
+    - {use: claim_verify, locked: true}
+    - "@self"
+
+workflows:
+  - key: quality_check
+    name: Quality check
+    description: Run the quality gate on drafts you send in (API or webhook) and get a pass/fail verdict with reasons.
+    trigger: manual
+    require_approval: false
+    steps:
+      - quality_fact_gate

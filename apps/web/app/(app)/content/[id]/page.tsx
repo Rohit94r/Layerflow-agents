@@ -501,7 +501,7 @@ function LinkedInPreview({ body }: { body: string }) {
 function XThreadPreview({ body }: { body: string }) {
   const ws = useWorkspace();
   const name = ws.name || "Your workspace";
-  const handle = `@${(ws.slug ?? "layerflow").replace(/[^a-z0-9_]/gi, "")}`;
+  const handle = `@${(ws.slug ?? "aentazo").replace(/[^a-z0-9_]/gi, "")}`;
   const posts = splitThread(body);
   return (
     <div className="mx-auto max-w-[560px]">
@@ -535,7 +535,7 @@ function XThreadPreview({ body }: { body: string }) {
 
 function InstagramPreview({ title, body }: { title: string; body: string }) {
   const ws = useWorkspace();
-  const handle = (ws.slug ?? "layerflow").replace(/[^a-z0-9_.]/gi, "");
+  const handle = (ws.slug ?? "aentazo").replace(/[^a-z0-9_.]/gi, "");
   return (
     <div className="mx-auto grid max-w-[880px] gap-5 md:grid-cols-2">
       <div

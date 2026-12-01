@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/schema_agent.json",
+  "title": "Schema & Structured Data",
+  "input": {
+    "description": "Items with data.seo (from the SEO Applier) and a page URL.",
+    "type": "object"
+  },
+  "output": {
+    "description": "item.data; data.seo.json_ld holds only valid blocks and data.seo.schema_issues lists what was removed.",
+    "type": "object",
+    "properties": {
+      "seo": {
+        "type": "object",
+        "properties": {
+          "json_ld": {"type": "array", "items": {"type": "object", "required": ["@type"]}},
+          "schema_issues": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

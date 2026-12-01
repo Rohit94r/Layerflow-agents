@@ -1,0 +1,28 @@
+key: schema_agent
+name: Schema & Structured Data
+team: seo
+kind: primary
+order: 70
+description: >-
+  Builds JSON-LD (Article, CollectionPage, ItemList, FAQPage, BreadcrumbList) from real page data and validates it
+  against schema.org rules. Invalid blocks are removed and reported, never published.
+plain_language: Adds correct search-engine labels to every page and throws away anything that is not valid.
+doing: Checking the search-engine labels
+avatar: {color: "#6d28d9", accessory: antenna}
+base: seo_optimizer
+runner: aentazo.agents.seo.schema_agent.run
+contract: packages/contracts/schemas/agents/schema_agent.json
+model: none
+tools_allowlist: [content.save]
+budgets: {max_model_calls: 1, max_tokens: 2000, max_tool_calls: 120, timeout_s: 300, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: brand_name, label: Brand or organisation name, type: text, default: "", help: "Empty = the workspace name."}
+  - {key: logo_url, label: Logo URL, type: text, default: "", help: "Absolute URL of your logo (publisher logo in Article)."}
+  - {key: site_url, label: Website URL, type: text, default: "", help: "Empty = the workspace domain."}
+version: 1.0.0

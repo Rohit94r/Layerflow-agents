@@ -494,7 +494,7 @@ async def test_blueprints_apply_idempotently(authed):
 
 
 async def test_seed_demo_platform_is_idempotent(tenant):
-    from app.platform.seed import seed_demo_platform
+    from tests.legacy_demo_seed import seed_demo_platform
 
     first = await seed_demo_platform()
     assert first["platform_admin"] == ADMIN_EMAIL

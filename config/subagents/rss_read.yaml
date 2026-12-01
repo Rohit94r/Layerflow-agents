@@ -1,0 +1,24 @@
+key: rss_read
+name: Feed Reader
+team: content
+kind: subagent
+group: collect
+order: 12
+description: Reads the RSS / Atom feeds you list and adds every new entry (title, link, summary, date, publisher),
+  without duplicates.
+plain_language: Checks your news feeds for anything new.
+doing: Reading the news feeds
+avatar: {color: "#f97316", accessory: beanie}
+base: news_monitor
+runner: aentazo.subagents.collect.rss_read.run
+contract: packages/contracts/schemas/agents/rss_read.json
+model: none
+tools_allowlist: [rss.read]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 30, timeout_s: 300, max_items: 1000}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

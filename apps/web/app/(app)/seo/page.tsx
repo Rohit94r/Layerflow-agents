@@ -25,12 +25,11 @@ import {
   th,
 } from "@/components/ui";
 import { ApiError, apiUrl, errorMessage, get, patch, post } from "@/lib/api";
-import { isDemoMode } from "@/lib/demo/mode";
 import { ago, hostOf, initials, pathOf } from "@/lib/format";
 import { useAction, useDebounced, useMe } from "@/lib/hooks";
 import { useJobs } from "@/lib/jobs";
 import { useToast } from "@/lib/toast";
-import type { ArticleSummary, Competitor, FixRow, Job, Paginated, SeoPayload, SiteAudit, SitePage } from "@/lib/types";
+import type { ArticleSummary, Competitor, Job, Paginated, SeoPayload, SiteAudit, SitePage } from "@/lib/types";
 
 type Tab = "article" | "audit" | "inventory" | "competitors";
 const sevTone = { critical: "bad", major: "warn", minor: "neutral", info: "info" } as const;
@@ -269,28 +268,6 @@ function ArticleSeo({ canContent }: { canContent: boolean }) {
 }
 
 /* ---------------- Audit tab ---------------- */
-function downloadText(name: string, type: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const el = document.createElement("a");
-  el.href = url;
-  el.download = name;
-  el.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function fixListCsv(rows: FixRow[]): string {
-  const cell = (v: string | null) => `"${(v ?? "").replace(/"/g, '""')}"`;
-  const head = ["url", "category", "current_title", "proposed_title", "current_description", "proposed_description", "proposed_canonical", "proposed_slug", "issues"];
-  const body = rows.map((r) => [r.url, r.category, r.current_title, r.proposed_title, r.current_description, r.proposed_description, r.proposed_canonical, r.proposed_slug, r.issues.join("; ")].map(cell).join(","));
-  return [head.join(","), ...body].join("\n");
-}
-
-function sitemapXml(rows: FixRow[]): string {
-  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const urls = rows.map((r) => `  <url><loc>${esc(r.proposed_canonical)}</loc></url>`).join("\n");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
-}
-
 function AuditTab({ canContent }: { canContent: boolean }) {
   const jobs = useJobs();
   const audit = useQuery({ queryKey: ["audit"], queryFn: () => get<SiteAudit>("/seo/audit") });
@@ -373,17 +350,7 @@ function AuditTab({ canContent }: { canContent: boolean }) {
           title={`Fix list (${a.fix_count} pages)`}
           subtitle="New titles, descriptions, canonicals and slugs for existing posts — no new content needed"
           actions={
-            isDemoMode() ? (
-              // Demo mode: build the files in the browser from the fix list already on screen.
-              <>
-                <Button size="xs" icon={<Download className="size-3" />} onClick={() => downloadText("seo-fix-list.csv", "text/csv", fixListCsv(a.fix_list))} disabledReason={!a.fix_count ? "Run the audit to build the fix list" : null}>
-                  CSV
-                </Button>
-                <Button size="xs" icon={<Download className="size-3" />} onClick={() => downloadText("sitemap.xml", "application/xml", sitemapXml(a.fix_list))}>
-                  Corrected sitemap.xml
-                </Button>
-              </>
-            ) : (
+            (
               <>
                 <a href={apiUrl("/seo/audit/export")} download>
                   <Button size="xs" icon={<Download className="size-3" />} disabledReason={!a.fix_count ? "Run the audit to build the fix list" : null}>

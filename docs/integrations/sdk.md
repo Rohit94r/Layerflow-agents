@@ -1,6 +1,6 @@
 # SDKs, external runs and MCP
 
-Use these when a client's **app or backend** (not only its website) needs to work with LayerFlow: read content and data, ask the assistant, or **start agents and workflows** and fetch their results.
+Use these when a client's **app or backend** (not only its website) needs to work with Aentazo: read content and data, ask the assistant, or **start agents and workflows** and fetch their results.
 
 ## API keys and scopes
 
@@ -19,9 +19,9 @@ Create keys in **Integrations → API keys**. Each key belongs to one workspace 
 Zero dependencies. Works in Node 18+, Next.js (server), Bun, Deno, edge runtimes. Install from the repo (`npm i ./packages/sdk-typescript`), or copy `src/index.ts` into your project.
 
 ```ts
-import { LayerFlow, verifyWebhook } from "@layerflow/sdk";
+import { Aentazo, verifyWebhook } from "@aentazo/sdk";
 
-const lf = new LayerFlow({ baseUrl: "https://agents.yourcompany.com", apiKey: process.env.LAYERFLOW_API_KEY! });
+const lf = new Aentazo({ baseUrl: "https://agents.yourcompany.com", apiKey: process.env.LAYERFLOW_API_KEY! });
 
 // read
 const { items: posts } = await lf.content.list({ limit: 10, tag: "markets" });
@@ -44,9 +44,9 @@ const ok = await verifyWebhook(rawBody, req.headers.get("x-layerflow-signature")
 Standard library only (Python 3.9+). Install with `pip install ./packages/sdk-python`.
 
 ```python
-from layerflow import LayerFlow, verify_webhook
+from aentazo_sdk import Aentazo, verify_webhook   # (the old import name `layerflow` still works)
 
-lf = LayerFlow("https://agents.yourcompany.com", api_key="lf_pk_...")
+lf = Aentazo("https://agents.yourcompany.com", api_key="lf_pk_...")
 colleges = lf.datasets.records("colleges", sort="nirf_rank:asc")["items"]
 run = lf.workflows.run("PIPELINE_ID", input={"url": "https://example.org"}, wait=True, idempotency_key="lead-123")
 print(run["status"], run["output"])
@@ -66,7 +66,7 @@ The same `Idempotency-Key` within 24 hours returns the original run instead of s
 
 ## MCP (optional): [`integrations/mcp/layerflow_mcp.py`](../../integrations/mcp/layerflow_mcp.py)
 
-Exposes a workspace to MCP clients (Claude Desktop, IDE agents) as tools: `list_content`, `search_dataset`, `ask_assistant`, `run_workflow`, `get_run`. It's a thin layer over the public API, so it only sees what its API key's scopes allow. LayerFlow itself does not depend on MCP.
+Exposes a workspace to MCP clients (Claude Desktop, IDE agents) as tools: `list_content`, `search_dataset`, `ask_assistant`, `run_workflow`, `get_run`. It's a thin layer over the public API, so it only sees what its API key's scopes allow. Aentazo itself does not depend on MCP.
 
 ```bash
 pip install "./packages/sdk-python[mcp]"

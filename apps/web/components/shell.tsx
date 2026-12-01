@@ -12,6 +12,7 @@ import {
   ChevronsUpDown,
   ClipboardCheck,
   Database,
+  DoorOpen,
   FileText,
   HeartPulse,
   Home,
@@ -19,6 +20,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LogOut,
+  Map as MapIcon,
   Menu,
   MessagesSquare,
   Moon,
@@ -28,6 +30,7 @@ import {
   Plug,
   Plus,
   Receipt,
+  Rocket,
   ScrollText,
   Search,
   Settings,
@@ -35,6 +38,7 @@ import {
   Shield,
   Store,
   Sun,
+  Target,
   TrendingUp,
   Users,
   Webhook,
@@ -46,12 +50,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { get, post } from "@/lib/api";
-import { DEMO_FORCED, exitDemo, isDemoMode } from "@/lib/demo/mode";
 import { ago, titleCase } from "@/lib/format";
 import { useHealth } from "@/lib/hooks";
 import type { NotificationItem } from "@/lib/platform-ops-types";
 import type { Me } from "@/lib/types";
 import { useSwitchWorkspace, useWorkspace } from "@/lib/workspace";
+import { BrandMark } from "./brand";
 import { CommandPalette } from "./command-palette";
 import { Kbd, cn } from "./ui";
 
@@ -75,6 +79,18 @@ const isGroup = (e: NavEntry): e is NavGroup => "items" in e;
 function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
   const nav: NavEntry[] = [
     { href: "/", label: "Home", icon: Home },
+    {
+      key: "rooms",
+      label: "Rooms",
+      icon: DoorOpen,
+      items: [
+        { href: "/teams", label: "All rooms", icon: LayoutGrid },
+        { href: "/teams/seo", label: "SEO Room", icon: TrendingUp },
+        { href: "/teams/leads", label: "Lead Room", icon: Users },
+        { href: "/keyword-map", label: "Keyword map", icon: MapIcon },
+        { href: "/leads", label: "Leads", icon: Target },
+      ],
+    },
     {
       key: "agents",
       label: "Agents",
@@ -110,6 +126,7 @@ function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
       icon: Plug,
       collapsed: true,
       items: [
+        { href: "/onboarding", label: "Onboard a website", icon: Rocket },
         { href: "/connections", label: "Connections", icon: Plug },
         { href: "/developers", label: "API keys & SDK", icon: KeyRound },
         { href: "/webhooks", label: "Webhooks", icon: Webhook },
@@ -417,13 +434,7 @@ function UserMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const ref = useOutside(open, () => setOpen(false));
   const qc = useQueryClient();
-  const demo = isDemoMode();
   const logout = async () => {
-    if (demo) {
-      if (DEMO_FORCED) return;
-      exitDemo();
-      return;
-    }
     try {
       await post("/auth/logout");
     } finally {
@@ -450,31 +461,12 @@ function UserMenu({ me }: { me: Me }) {
             role="menuitem"
             type="button"
             onClick={logout}
-            disabled={demo && DEMO_FORCED}
-            title={demo && DEMO_FORCED ? "This is a demo build" : undefined}
             className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] text-ink hover:bg-surface-2 disabled:opacity-50"
           >
-            <LogOut className="size-3.5" /> {demo ? "Exit demo" : "Sign out"}
+            <LogOut className="size-3.5" /> Sign out
           </button>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function DemoBanner() {
-  return (
-    <div className="flex h-9 items-center justify-center gap-3 border-b border-line bg-[#0e1116] px-4 text-[12.5px] text-white dark:bg-surface-2 dark:text-ink">
-      <span className="inline-flex items-center gap-2">
-        <span className="size-1.5 rounded-full bg-[#4ade80]" />
-        <strong className="font-semibold whitespace-nowrap">Demo mode</strong>
-        <span className="hidden opacity-70 sm:inline">· sample data · nothing is saved</span>
-      </span>
-      {DEMO_FORCED ? null : (
-        <button type="button" onClick={exitDemo} className="whitespace-nowrap rounded-md border border-current/25 px-2 py-0.5 text-[11.5px] font-medium hover:bg-white/10">
-          Exit demo
-        </button>
-      )}
     </div>
   );
 }
@@ -484,9 +476,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [dark, toggleTheme] = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  const [demo, setDemo] = useState(false);
   const ws = useWorkspace();
-  useEffect(() => setDemo(isDemoMode()), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -502,14 +492,10 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   const sidebarInner = (
     <>
-      <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-        <span className="flex size-6 items-center justify-center rounded-md bg-ink text-bg">
-          <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-            <path d="M4 7h10M4 12h16M4 17h7" />
-          </svg>
-        </span>
-        <span className="text-[14px] font-semibold tracking-tight text-ink">LayerFlow</span>
-      </div>
+      <Link href="/" className="flex items-center gap-2 px-4 pt-4 pb-3" onClick={() => setMobileNav(false)}>
+        <BrandMark className="size-6 text-ink" />
+        <span className="text-[14px] font-semibold tracking-tight text-ink">Aentazo</span>
+      </Link>
       <div className="px-3 pb-1">
         <WorkspaceSwitcher me={me} />
       </div>
@@ -522,14 +508,13 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   return (
     <div className="lf-accent flex min-h-screen flex-col" style={{ "--brand": ws.brand } as CSSProperties}>
-      {demo ? <DemoBanner /> : null}
       {me.support_access ? (
         <div className="flex h-8 items-center justify-center gap-2 bg-warn-soft px-4 text-[12.5px] text-warn">
           <Shield className="size-3.5" /> Support access · read-only. Your visit is recorded in this workspace&apos;s audit log.
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <aside className={cn("sticky hidden w-[248px] shrink-0 flex-col border-r border-line bg-bg md:flex", demo ? "top-9 h-[calc(100vh-36px)]" : "top-0 h-screen")}>{sidebarInner}</aside>
+        <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-line bg-bg md:flex">{sidebarInner}</aside>
         {mobileNav ? (
           <div className="fixed inset-0 z-[75] md:hidden" onMouseDown={(e) => e.target === e.currentTarget && setMobileNav(false)}>
             <div className="absolute inset-0 bg-black/30" onClick={() => setMobileNav(false)} />
@@ -542,7 +527,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </div>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className={cn("sticky z-40 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md lg:px-8", demo ? "top-9" : "top-0")}>
+          <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md lg:px-8">
             <button type="button" onClick={() => setMobileNav(true)} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 md:hidden" aria-label="Open menu">
               <Menu className="size-4" />
             </button>

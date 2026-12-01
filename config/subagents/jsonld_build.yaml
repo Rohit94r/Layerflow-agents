@@ -1,0 +1,25 @@
+key: jsonld_build
+name: JSON-LD Builder
+team: seo
+kind: subagent
+group: optimise
+order: 20
+description: >-
+  Builds schema.org JSON-LD from data the item really has: Article for blogs, CollectionPage and ItemList for city
+  listings with local records, FAQPage when questions exist, BreadcrumbList for every page URL.
+plain_language: Adds the hidden labels that tell search engines what each page is about.
+doing: Labelling pages for search engines
+avatar: {color: "#4f46e5", accessory: antenna}
+base: seo_optimizer
+runner: aentazo.subagents.optimise.jsonld_build.run
+contract: packages/contracts/schemas/agents/jsonld_build.json
+model: none
+tools_allowlist: []
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 1, timeout_s: 120, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

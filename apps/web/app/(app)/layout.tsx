@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { enterDemo } from "@/lib/demo/mode";
 import { useMe } from "@/lib/hooks";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -31,16 +30,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       // No backend (e.g. running the dashboard alone on a laptop): the dev proxy answers 500/502.
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-          <h1 className="text-xl font-semibold text-ink">The LayerFlow backend isn&apos;t running</h1>
+          <h1 className="text-xl font-semibold text-ink">The Aentazo API isn&apos;t reachable</h1>
           <p className="max-w-md text-sm text-muted">
-            Start the API and worker to see real data, or explore the full product on sample data. Demo mode runs entirely in
-            your browser, so nothing is saved or sent anywhere.
+            Start the API and the worker (<code className="font-mono text-[12.5px]">pnpm dev</code> or{" "}
+            <code className="font-mono text-[12.5px]">scripts/dev.sh</code>), then retry. The dashboard only shows real data from
+            your backend.
           </p>
           <div className="flex gap-2">
-            <Button variant="primary" onClick={() => enterDemo("/")}>
-              Explore the live demo
+            <Button variant="primary" onClick={() => me.refetch()}>
+              Retry
             </Button>
-            <Button onClick={() => me.refetch()}>Retry</Button>
           </div>
         </div>
       );

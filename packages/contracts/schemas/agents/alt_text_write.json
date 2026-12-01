@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/alt_text_write.json",
+  "title": "Alt Text Writer",
+  "input": {
+    "description": "item.data.image_candidates (from image_search).",
+    "type": "object",
+    "properties": {"image_candidates": {"type": "object"}}
+  },
+  "output": {
+    "description": "The first candidate of every filled slot carries non-empty alt text of at most 125 characters.",
+    "type": "object",
+    "required": ["image_candidates"],
+    "properties": {
+      "image_candidates": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "prefixItems": [{"type": "object", "required": ["alt"], "properties": {"alt": {"type": "string", "minLength": 1, "maxLength": 125}}}]
+        }
+      }
+    }
+  }
+}

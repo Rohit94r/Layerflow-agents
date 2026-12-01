@@ -6,7 +6,7 @@
 
 ## Context
 
-The engine is meant to be "Powered by LayerFlow": built once for The Executive Narrative, then reused for other companies. Retrofitting multi-tenancy into a data model later is expensive and error-prone (every query, every unique constraint, every file path). Building a full multi-tenant product now — onboarding, billing, tenant switching, SSO — would blow the demo timeline.
+The engine is meant to be "Powered by Aentazo": built once for The Executive Narrative, then reused for other companies. Retrofitting multi-tenancy into a data model later is expensive and error-prone (every query, every unique constraint, every file path). Building a full multi-tenant product now — onboarding, billing, tenant switching, SSO — would blow the demo timeline.
 
 ## Decision
 

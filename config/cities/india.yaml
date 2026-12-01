@@ -1,0 +1,56 @@
+# Reference list of Indian cities for the Keyword & Locale Engine and the onboarding agent (detects which of these
+# a provider's website actually mentions). Reference data, not sample data: add cities freely.
+# slug: url-safe key · name: display name · state · aliases: other spellings people search for
+region: IN
+language: en
+cities:
+  - {slug: mumbai, name: Mumbai, state: Maharashtra, aliases: [bombay, navi mumbai, thane]}
+  - {slug: delhi, name: Delhi, state: Delhi, aliases: [new delhi, delhi ncr, ncr]}
+  - {slug: bangalore, name: Bengaluru, state: Karnataka, aliases: [bengaluru, bangalore]}
+  - {slug: hyderabad, name: Hyderabad, state: Telangana, aliases: [secunderabad]}
+  - {slug: chennai, name: Chennai, state: Tamil Nadu, aliases: [madras]}
+  - {slug: kolkata, name: Kolkata, state: West Bengal, aliases: [calcutta]}
+  - {slug: pune, name: Pune, state: Maharashtra, aliases: [poona, pimpri chinchwad]}
+  - {slug: ahmedabad, name: Ahmedabad, state: Gujarat, aliases: [gandhinagar]}
+  - {slug: jaipur, name: Jaipur, state: Rajasthan, aliases: []}
+  - {slug: lucknow, name: Lucknow, state: Uttar Pradesh, aliases: []}
+  - {slug: chandigarh, name: Chandigarh, state: Chandigarh, aliases: [mohali, panchkula]}
+  - {slug: noida, name: Noida, state: Uttar Pradesh, aliases: [greater noida]}
+  - {slug: gurgaon, name: Gurugram, state: Haryana, aliases: [gurgaon, gurugram]}
+  - {slug: indore, name: Indore, state: Madhya Pradesh, aliases: []}
+  - {slug: bhopal, name: Bhopal, state: Madhya Pradesh, aliases: []}
+  - {slug: nagpur, name: Nagpur, state: Maharashtra, aliases: []}
+  - {slug: nashik, name: Nashik, state: Maharashtra, aliases: [nasik]}
+  - {slug: surat, name: Surat, state: Gujarat, aliases: []}
+  - {slug: vadodara, name: Vadodara, state: Gujarat, aliases: [baroda]}
+  - {slug: kochi, name: Kochi, state: Kerala, aliases: [cochin, ernakulam]}
+  - {slug: thiruvananthapuram, name: Thiruvananthapuram, state: Kerala, aliases: [trivandrum]}
+  - {slug: coimbatore, name: Coimbatore, state: Tamil Nadu, aliases: []}
+  - {slug: madurai, name: Madurai, state: Tamil Nadu, aliases: []}
+  - {slug: vellore, name: Vellore, state: Tamil Nadu, aliases: []}
+  - {slug: mysore, name: Mysuru, state: Karnataka, aliases: [mysore, mysuru]}
+  - {slug: mangalore, name: Mangaluru, state: Karnataka, aliases: [mangalore, mangaluru]}
+  - {slug: manipal, name: Manipal, state: Karnataka, aliases: [udupi]}
+  - {slug: visakhapatnam, name: Visakhapatnam, state: Andhra Pradesh, aliases: [vizag]}
+  - {slug: vijayawada, name: Vijayawada, state: Andhra Pradesh, aliases: []}
+  - {slug: bhubaneswar, name: Bhubaneswar, state: Odisha, aliases: []}
+  - {slug: patna, name: Patna, state: Bihar, aliases: []}
+  - {slug: ranchi, name: Ranchi, state: Jharkhand, aliases: []}
+  - {slug: guwahati, name: Guwahati, state: Assam, aliases: []}
+  - {slug: dehradun, name: Dehradun, state: Uttarakhand, aliases: []}
+  - {slug: kanpur, name: Kanpur, state: Uttar Pradesh, aliases: []}
+  - {slug: varanasi, name: Varanasi, state: Uttar Pradesh, aliases: [banaras, kashi]}
+  - {slug: prayagraj, name: Prayagraj, state: Uttar Pradesh, aliases: [allahabad]}
+  - {slug: amritsar, name: Amritsar, state: Punjab, aliases: []}
+  - {slug: ludhiana, name: Ludhiana, state: Punjab, aliases: []}
+  - {slug: jalandhar, name: Jalandhar, state: Punjab, aliases: []}
+  - {slug: kota, name: Kota, state: Rajasthan, aliases: []}
+  - {slug: udaipur, name: Udaipur, state: Rajasthan, aliases: []}
+  - {slug: jodhpur, name: Jodhpur, state: Rajasthan, aliases: []}
+  - {slug: raipur, name: Raipur, state: Chhattisgarh, aliases: []}
+  - {slug: goa, name: Goa, state: Goa, aliases: [panaji, margao]}
+  - {slug: aurangabad, name: Chhatrapati Sambhajinagar, state: Maharashtra, aliases: [aurangabad]}
+  - {slug: kolhapur, name: Kolhapur, state: Maharashtra, aliases: []}
+  - {slug: jammu, name: Jammu, state: Jammu and Kashmir, aliases: []}
+  - {slug: srinagar, name: Srinagar, state: Jammu and Kashmir, aliases: []}
+  - {slug: shimla, name: Shimla, state: Himachal Pradesh, aliases: []}

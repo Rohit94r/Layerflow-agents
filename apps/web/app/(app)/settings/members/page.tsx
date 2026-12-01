@@ -188,7 +188,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
             </Banner>
           </div>
         ) : (
-          <p className="text-[13px] text-ink-2">They already have a LayerFlow account, so they can sign in with their existing password and switch to this workspace.</p>
+          <p className="text-[13px] text-ink-2">They already have an Aentazo account, so they can sign in with their existing password and switch to this workspace.</p>
         )}
       </Dialog>
     );

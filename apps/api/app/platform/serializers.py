@@ -112,7 +112,9 @@ def run_summary_out(r: PipelineRun) -> dict[str, Any]:
 
 
 RUN_STEP_KEYS = ("step_id", "agent_id", "agent_name", "kind", "status", "started_at", "finished_at", "duration_ms",
-                 "items_in", "items_out", "logs", "error", "type", "label", "attempts")
+                 "items_in", "items_out", "logs", "error", "type", "label", "attempts",
+                 # harness teams: nested sub-agent rows (2.1, 2.2, …), the shared budget, and real usage counters
+                 "substeps", "budget", "tools_used", "model_calls", "tool_calls", "model_tokens")
 
 
 def run_out(r: PipelineRun, pipeline_name: str) -> dict[str, Any]:

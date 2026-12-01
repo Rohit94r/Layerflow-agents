@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/code_patch_build.json",
+  "title": "Code Patch Builder",
+  "input": {
+    "description": "item.data.seo (from meta_build). Repository settings come from the SEO Applier's configuration.",
+    "type": "object",
+    "properties": {"seo": {"type": "object"}}
+  },
+  "output": {
+    "description": "item.data.patch: what happened to this page's code change (never applied without approval).",
+    "type": "object",
+    "required": ["patch"],
+    "properties": {
+      "patch": {
+        "type": "object",
+        "required": ["status", "files"],
+        "properties": {
+          "status": {"enum": ["skipped", "suggestion", "rejected", "deferred", "not_found", "manual", "up_to_date", "dry_run", "applied"]},
+          "files": {"type": "array", "items": {"type": "string"}},
+          "diff": {"type": "string"},
+          "rollback_diff": {"type": "string"},
+          "diff_hash": {"type": ["string", "null"]},
+          "snippet": {"type": "string"},
+          "pr_url": {"type": ["string", "null"]},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}

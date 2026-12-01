@@ -1,0 +1,175 @@
+# SEO Room: the flagship team. Every primary agent below runs as its listed sub-agent steps (the client can switch
+# optional steps off per workspace). "@self" is the primary agent's own runner (aggregation / final decisions).
+# Rules first, model second: counting, scoring, matrix expansion and validation are deterministic Python.
+key: seo
+name: SEO Room
+order: 1
+color: "#0f766e"
+icon: TrendingUp
+tagline: Keywords for every city, pages with real local data, safe metadata and verified publishing.
+description: >
+  The SEO team audits the site, turns cities × courses into a keyword map with one page per cluster, writes
+  evidence-backed blogs with licensed images, builds metadata and JSON-LD, plans internal links, publishes after
+  approval and verifies the live page. It never promises rankings: it reports coverage, freshness and measurements.
+
+agents:
+  - site_crawler
+  - keyword_locale
+  - topic_finder
+  - blog_writer
+  - image_agent
+  - seo_applier
+  - schema_agent
+  - internal_linking
+  - publisher_verifier
+  - growth_advisor
+
+compositions:
+  site_crawler:
+    - sitemap_read
+    - page_fetch
+    - "@self"
+  keyword_locale:
+    - keyword_expand
+    - intent_classify
+    - {use: competitor_terms, enabled: false, on_error: skip}
+    - "@self"
+  topic_finder:
+    - {use: rss_read, on_error: skip}
+    - {use: url_collect, on_error: skip}
+    - {use: html_extract, on_error: skip}
+    - topic_rank
+    - "@self"
+  blog_writer:
+    - {use: evidence_build, locked: true}
+    - outline_build
+    - section_write
+    - {use: claim_verify, locked: true}
+    - "@self"
+  image_agent:
+    - image_search
+    - alt_text_write
+    - image_insert
+    - "@self"
+  seo_applier:
+    - {use: meta_build, locked: true}
+    - {use: code_patch_build, on_error: skip}
+    - "@self"
+  schema_agent:
+    - jsonld_build
+    - "@self"
+  internal_linking:
+    - {use: sitemap_read, on_error: skip}
+    - {use: page_fetch, on_error: skip}
+    - "@self"
+  publisher_verifier:
+    - publish_dispatch
+    - live_verify
+    - {use: report_summarize, on_error: skip}
+  growth_advisor:
+    - "@self"
+    - {use: report_summarize, on_error: skip}
+
+# Created in the workspace when the team is activated (never filled with invented rows).
+datasets:
+  - slug: seo-keyword-map
+    name: SEO keyword map
+    key_field: keyword
+    description: Every keyword the Keyword & Locale Engine planned, with its city, intent, cluster and target page.
+    fields:
+      - {key: keyword, label: Keyword, type: text}
+      - {key: city, label: City, type: text}
+      - {key: course, label: Course, type: text}
+      - {key: intent, label: Intent, type: text}
+      - {key: cluster_id, label: Cluster, type: text}
+      - {key: target_url, label: Target page, type: url}
+      - {key: priority, label: Priority, type: number}
+      - {key: source, label: Source, type: text}
+      - {key: needs_data, label: Needs local data, type: boolean}
+  - slug: seo-page-plan
+    name: SEO page plan
+    key_field: cluster_id
+    description: One planned page per keyword cluster; pages without enough real local data are held back (needs_data).
+    fields:
+      - {key: cluster_id, label: Cluster, type: text}
+      - {key: primary_keyword, label: Primary keyword, type: text}
+      - {key: city, label: City, type: text}
+      - {key: course, label: Course, type: text}
+      - {key: target_url, label: Target page, type: url}
+      - {key: page_type, label: Page type, type: text}
+      - {key: keywords, label: Keywords, type: list}
+      - {key: priority, label: Priority, type: number}
+      - {key: needs_data, label: Needs local data, type: boolean}
+      - {key: local_fields, label: Local fields available, type: list}
+      - {key: missing_fields, label: Local fields missing, type: list}
+      - {key: canonical, label: Canonical URL, type: url}
+      - {key: parent_url, label: Parent (hub) page, type: url}
+  - slug: seo-audit
+    name: SEO site audit
+    key_field: url
+    description: Latest audit finding per page of the client's website (from the Site Crawler & Auditor).
+    fields:
+      - {key: url, label: Page, type: url}
+      - {key: status, label: HTTP status, type: number}
+      - {key: title, label: Title, type: text}
+      - {key: indexable, label: Indexable, type: boolean}
+      - {key: issues, label: Issues, type: list}
+      - {key: severity, label: Worst severity, type: text}
+      - {key: words, label: Words, type: number}
+      - {key: alt_coverage, label: Image alt coverage (%), type: number}
+      - {key: fingerprint, label: Content fingerprint, type: text}
+      - {key: audited_at, label: Audited at, type: date}
+  - slug: seo-live-checks
+    name: SEO live verification
+    key_field: url
+    description: Post-publish checks of each live URL against the stored metadata (Publisher & Verifier).
+    fields:
+      - {key: url, label: Live URL, type: url}
+      - {key: content_id, label: Content, type: text}
+      - {key: http_status, label: HTTP status, type: number}
+      - {key: passed, label: Passed, type: boolean}
+      - {key: mismatches, label: Mismatches, type: list}
+      - {key: image_ok, label: Image returns 200, type: boolean}
+      - {key: checked_at, label: Checked at, type: date}
+
+# Agent settings filled in at activation ("@slug" = the id of the dataset above, or of a workspace dataset).
+defaults:
+  site_crawler: {audit_dataset: "@seo-audit"}
+  keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan"}
+  topic_finder: {page_plan_dataset: "@seo-page-plan"}
+  internal_linking: {page_plan_dataset: "@seo-page-plan"}
+  publisher_verifier: {live_checks_dataset: "@seo-live-checks"}
+  growth_advisor: {audit_dataset: "@seo-audit", keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan",
+                   live_checks_dataset: "@seo-live-checks"}
+
+workflows:
+  - key: seo_content_team
+    name: SEO Content Team
+    description: Keyword map → topics with sources → evidence-backed blog → images → metadata + JSON-LD → internal links →
+      quality gate → publish (after approval) → live verification → growth report.
+    trigger: manual
+    require_approval: true
+    steps:
+      - keyword_locale
+      - topic_finder
+      - blog_writer
+      - image_agent
+      - seo_applier
+      - schema_agent
+      - internal_linking
+      - quality_fact_gate
+      - publisher_verifier
+      - growth_advisor
+  - key: seo_site_team
+    name: SEO Site Team
+    description: Weekly crawl and audit → metadata fixes and code diffs (dry run until approved) → structured data →
+      internal-link gaps → prioritised growth report.
+    trigger: schedule
+    every_minutes: 10080
+    require_approval: true
+    steps:
+      - site_crawler
+      - seo_applier
+      - schema_agent
+      - internal_linking
+      - growth_advisor

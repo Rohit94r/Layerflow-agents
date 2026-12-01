@@ -1,11 +1,11 @@
-"""Keep the agent catalogue in one place.
+"""Keep the engine catalogue guide in sync.
 
-config/catalog/agents.json is the single source of truth. This script:
-  1. copies it to apps/web/lib/demo/catalog-agents.json (the dashboard's demo mode reads that copy), and
-  2. regenerates docs/product/agents.md (the plain-language guide to every agent).
+config/catalog/agents.json (presets of the built-in engines) is the single source of truth. This script regenerates
+docs/product/agents.md, the plain-language guide to every catalogue entry. (The browser demo copy is gone: the
+dashboard has no demo mode.) The Aentazo team agents are documented from their manifests: docs/platform/agents.md.
 
-    python scripts/sync_catalog.py          # write both
-    python scripts/sync_catalog.py --check  # exit 1 if either is out of date (CI)
+    python scripts/sync_catalog.py          # write the guide
+    python scripts/sync_catalog.py --check  # exit 1 if it is out of date (CI)
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "config" / "catalog" / "agents.json"
-DEMO = ROOT / "apps" / "web" / "lib" / "demo" / "catalog-agents.json"
 DOC = ROOT / "docs" / "product" / "agents.md"
 
 CATEGORY_TITLES = {
@@ -44,7 +43,7 @@ def render_doc(data: dict) -> str:
     out = [
         "# Agent guide",
         "",
-        f"Every agent in the LayerFlow catalogue ({len(agents)} agents, catalogue v{data.get('version', '?')}), in plain language.",
+        f"Every engine preset in the Aentazo catalogue ({len(agents)} agents, catalogue v{data.get('version', '?')}), in plain language.",
         "Activate one from **Agents → Catalogue**, fill in the highlighted fields, press **Test**, then use it alone or chain it with others in a workflow.",
         "",
         "> Generated from `config/catalog/agents.json` by `scripts/sync_catalog.py`. Edit the JSON, not this file.",
@@ -96,10 +95,9 @@ def main() -> int:
     if len(keys) != len(set(keys)):
         print("duplicate agent keys in agents.json", file=sys.stderr)
         return 1
-    demo_text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     doc_text = render_doc(data)
     stale = []
-    for path, text in ((DEMO, demo_text), (DOC, doc_text)):
+    for path, text in ((DOC, doc_text),):
         current = path.read_text(encoding="utf-8") if path.exists() else None
         if current != text:
             stale.append(path)

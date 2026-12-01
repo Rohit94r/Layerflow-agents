@@ -77,13 +77,10 @@ def test_catalogue_file_presets_and_demo_copy():
     assert entries["open_image_finder"].config["sources"] == ["openverse", "wikimedia"]
     assert entries["sentiment_tagger"].config["categories"] == ["Positive", "Neutral", "Negative"]
     assert "- " in entries["summarizer"].config["instructions"]
-    demo = REPO / "apps" / "web" / "lib" / "demo" / "catalog-agents.json"
-    if not demo.exists():
-        pytest.skip("apps/web/lib/demo/catalog-agents.json not synced yet (run scripts/sync_catalog.py)")
-    copy = json.loads(demo.read_text(encoding="utf-8"))
-    if not all("preset" in a for a in copy.get("agents", [])):
-        pytest.skip("apps/web/lib/demo/catalog-agents.json predates the presets: run scripts/sync_catalog.py")
-    assert copy == raw, "demo catalogue differs: run scripts/sync_catalog.py"
+    # The browser demo copy is gone (no demo mode ships); the generated guide must still match the catalogue.
+    assert not (REPO / "apps" / "web" / "lib" / "demo").exists(), "demo mode was removed from the dashboard"
+    guide = (REPO / "docs" / "product" / "agents.md").read_text(encoding="utf-8")
+    assert all(f"### {a['name']}" in guide for a in raw["agents"]), "docs/product/agents.md is stale: run scripts/sync_catalog.py"
 
 
 async def test_activate_uses_preset_and_entitlement(authed):

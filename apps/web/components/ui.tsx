@@ -60,7 +60,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-busy={loading || undefined}
       title={disabledReason || title}
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors select-none",
+        "btn inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap select-none",
+        "focus-visible:ring-2 focus-visible:ring-accent/35 focus-visible:ring-offset-1 focus-visible:ring-offset-bg focus-visible:outline-none",
         "disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         sizes[size],
@@ -93,9 +94,9 @@ export function Card({ className, children, ...rest }: { className?: string; chi
 
 export function CardHeader({ title, subtitle, actions, className }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-start justify-between gap-3 border-b border-line px-4 py-3", className)}>
+    <div className={cn("flex items-start justify-between gap-3 border-b border-line px-5 py-3.5", className)}>
       <div className="min-w-0">
-        <h2 className="text-[13.5px] font-semibold text-ink">{title}</h2>
+        <h2 className="text-[13.5px] font-semibold tracking-[-0.005em] text-ink">{title}</h2>
         {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
@@ -105,10 +106,10 @@ export function CardHeader({ title, subtitle, actions, className }: { title: Rea
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-7 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
       <div className="min-w-0">
-        <h1 className="font-display text-[24px] leading-tight font-semibold text-ink">{title}</h1>
-        {subtitle ? <p className="mt-1 max-w-2xl text-[13.5px] text-ink-2">{subtitle}</p> : null}
+        <h1 className="font-display text-[24px] leading-tight font-semibold tracking-[-0.015em] text-ink">{title}</h1>
+        {subtitle ? <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed text-ink-2">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
@@ -395,7 +396,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { t
           aria-selected={value === t.value}
           onClick={() => onChange(t.value)}
           className={cn(
-            "-mb-px border-b-2 px-3 py-2 text-[13px] font-medium transition-colors",
+            "-mb-px rounded-t-md border-b-2 px-3 py-2 text-[13px] font-medium transition-colors duration-150 focus-visible:bg-surface-2 focus-visible:outline-none",
             value === t.value ? "border-accent text-ink" : "border-transparent text-muted hover:text-ink",
           )}
         >
@@ -417,11 +418,11 @@ export function Stat({ label, value, hint, tone, href }: { label: string; value:
     </>
   );
   return href ? (
-    <a href={href} className="block rounded-xl border border-line bg-surface px-4 py-3.5 shadow-sm transition-colors hover:border-line-strong">
+    <a href={href} className="lift block rounded-xl border border-line bg-surface px-5 py-4 shadow-sm hover:border-line-strong">
       {body}
     </a>
   ) : (
-    <div className="rounded-xl border border-line bg-surface px-4 py-3.5 shadow-sm">{body}</div>
+    <div className="rounded-xl border border-line bg-surface px-5 py-4 shadow-sm">{body}</div>
   );
 }
 
@@ -466,8 +467,8 @@ export function CategoryChip({ label, color }: { label: string; color?: string }
   );
 }
 
-export const th = "px-3 py-2 text-left text-[11px] font-semibold tracking-wider text-muted uppercase";
-export const td = "px-3 py-2 align-top";
+export const th = "px-3.5 py-2.5 text-left text-[11px] font-semibold tracking-wider text-muted uppercase";
+export const td = "px-3.5 py-2.5 align-top";
 
 export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn("size-4 animate-spin text-accent", className)} aria-label="Loading" />;

@@ -5,10 +5,9 @@ import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { BrandMark } from "@/components/brand";
 import { Button, Field, Input, Select } from "@/components/ui";
 import { ApiError, errorMessage, post, setActiveWorkspace } from "@/lib/api";
-import { enterDemo } from "@/lib/demo/mode";
-import { useIsDemo } from "@/lib/hooks";
 import type { RegisterRequest } from "@/lib/platform-ops-types";
 import type { Me } from "@/lib/types";
 import { INDUSTRIES } from "@/lib/workspace";
@@ -16,7 +15,6 @@ import { INDUSTRIES } from "@/lib/workspace";
 export default function RegisterPage() {
   const router = useRouter();
   const qc = useQueryClient();
-  const demo = useIsDemo();
   const [form, setForm] = useState<RegisterRequest>({ company: "", name: "", email: "", password: "", industry: "other", website: "" });
   const [error, setError] = useState<string | null>(null);
   const [disabled, setDisabled] = useState(false);
@@ -48,18 +46,18 @@ export default function RegisterPage() {
   return (
     <div className="bg-grid flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-[460px]">
-        <div className="mb-7 text-center">
+        <div className="mb-7 flex flex-col items-center text-center">
+          <BrandMark className="mb-4 size-10 text-ink" />
           <h1 className="text-[22px] font-semibold tracking-tight text-ink">Create your workspace</h1>
-          <p className="mt-1 text-[13.5px] text-ink-2">Activate agents, chain them into workflows and run them from your own site.</p>
-          {demo ? <p className="mt-2 text-xs text-muted">Demo mode: this creates a sample workspace in your browser only.</p> : null}
+          <p className="mt-1 text-[13.5px] text-ink-2">Onboard your website, then let the SEO and Lead rooms work for it.</p>
         </div>
         <div className="rounded-2xl border border-line bg-surface p-6 shadow-md">
           {disabled ? (
             <div className="space-y-4 text-center">
-              <p className="text-[13.5px] text-ink-2">Sign-up is turned off on this LayerFlow server. Ask your administrator for an invite, or explore the demo.</p>
-              <Button variant="primary" size="lg" className="w-full" onClick={() => enterDemo("/register")}>
-                Try it in the demo <ArrowRight className="size-4" />
-              </Button>
+              <p className="text-[13.5px] text-ink-2">Sign-up is turned off on this Aentazo server. Ask your administrator for an invite.</p>
+              <Link href="/login" className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-accent hover:underline">
+                Back to sign in <ArrowRight className="size-4" />
+              </Link>
             </div>
           ) : (
             <form onSubmit={submit} className="space-y-4">

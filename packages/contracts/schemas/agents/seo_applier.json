@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/seo_applier.json",
+  "title": "SEO Applier (on-page + code)",
+  "input": {
+    "description": "Articles or audited pages: item.formats.article / item.text, item.data.keyword, target_url / canonical.",
+    "type": "object",
+    "properties": {"keyword": {"type": "string"}, "target_url": {"type": ["string", "null"]}}
+  },
+  "output": {
+    "description": "The validated SEO block, the code patch status and the final rule check.",
+    "type": "object",
+    "required": ["seo", "patch", "seo_check"],
+    "properties": {
+      "seo": {"type": "object", "required": ["title_tag", "meta_description", "slug", "canonical_url", "og", "issues"]},
+      "patch": {"type": "object", "required": ["status"]},
+      "seo_check": {
+        "type": "object",
+        "required": ["passed", "issues"],
+        "properties": {"passed": {"type": "boolean"}, "issues": {"type": "array", "items": {"type": "string"}},
+                       "pr_url": {"type": ["string", "null"]}}
+      }
+    }
+  }
+}

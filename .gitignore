@@ -56,3 +56,9 @@ apps/web/test-results/
 apps/web/playwright-report/
 .archify/
 .playwright-mcp/
+
+# Local SQLite databases (apps/api/aentazo.db when running without Docker)
+*.db
+*.db-journal
+*.db-wal
+*.db-shm

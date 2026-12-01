@@ -1,6 +1,6 @@
 # Client playbooks
 
-Two real client setups, end to end. Both run on the same LayerFlow install, in separate workspaces.
+Two real client setups, end to end. Both run on the same Aentazo install, in separate workspaces.
 
 ---
 

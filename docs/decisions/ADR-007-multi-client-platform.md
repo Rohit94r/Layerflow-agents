@@ -4,7 +4,7 @@
 
 ## Context
 
-LayerFlow was built for one publication (TEN): a fixed 10-agent editorial pipeline, configured mostly in code and YAML. New clients need different agent teams: a news site wants scrape → persona rewrite → multi-format → auto-post, and a college portal wants data collection into datasets plus a real-time comparison assistant. Building a separate product per client does not scale for one operator.
+Aentazo was built for one publication (TEN): a fixed 10-agent editorial pipeline, configured mostly in code and YAML. New clients need different agent teams: a news site wants scrape → persona rewrite → multi-format → auto-post, and a college portal wants data collection into datasets plus a real-time comparison assistant. Building a separate product per client does not scale for one operator.
 
 ## Decision
 

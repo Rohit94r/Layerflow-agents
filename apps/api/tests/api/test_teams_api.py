@@ -1,0 +1,97 @@
+"""Teams (rooms) API: registry, activation (idempotent, versioned agents, datasets, workflows), room summaries driven
+by real rows only, live state, agent detail, keyword map + leads (empty until agents produce rows), onboarding apply."""
+
+from __future__ import annotations
+
+from tests.harness_helpers import activate
+
+API = "/api/v1"
+
+
+async def test_registry_and_teams_before_activation(authed):
+    reg = (await authed.get(f"{API}/registry")).json()
+    assert reg["problems"] == []
+    assert reg["teams"][0]["key"] == "seo"
+    assert {m["key"] for m in reg["primaries"]} >= {"keyword_locale", "lead_scorer", "quality_fact_gate"}
+    teams = (await authed.get(f"{API}/teams")).json()["items"]
+    assert [t["key"] for t in teams][:2] == ["seo", "leads"]
+    seo = teams[0]
+    assert seo["activated"] is False and all(a["status"] == "not_installed" and a["agent_id"] is None for a in seo["agents"])
+    assert seo["live"] == {"running": 0, "awaiting_approval": 0, "runs_7d": 0, "last_run": None}, "no invented activity"
+    assert (await authed.get(f"{API}/teams/nope")).status_code == 404
+    # Harness agents are platform kinds but not listed as engines.
+    kinds = {t["kind"] for t in (await authed.get(f"{API}/agent-types")).json()["items"]}
+    assert "keyword_locale" not in kinds
+
+
+async def test_activate_seo_room_is_idempotent_and_creates_real_empty_datasets(authed):
+    report = await activate(authed, "seo")
+    keys = {a["key"] for a in report["agents"]}
+    assert {"site_crawler", "keyword_locale", "blog_writer", "publisher_verifier", "quality_fact_gate"} <= keys
+    assert all(a["created"] for a in report["agents"])
+    assert {p["key"] for p in report["pipelines"]} == {"seo_content_team", "seo_site_team"}
+    assert {d["slug"] for d in report["datasets"]} >= {"seo-keyword-map", "seo-page-plan", "seo-audit", "seo-live-checks"}
+    again = await activate(authed, "seo")
+    assert not any(a["created"] for a in again["agents"]) and not any(p["created"] for p in again["pipelines"])
+
+    kw = next(a for a in report["agents"] if a["key"] == "keyword_locale")
+    agent = (await authed.get(f"{API}/agents/{kw['id']}")).json()
+    assert agent["kind"] == "keyword_locale" and agent["version"] == 1
+    ds_ids = {d["slug"]: d["id"] for d in report["datasets"]}
+    assert agent["config"]["keyword_map_dataset"] == ds_ids["seo-keyword-map"], "@slug defaults resolve to the workspace dataset"
+    versions = (await authed.get(f"{API}/agents/{kw['id']}/versions")).json()["items"]
+    assert versions and versions[0]["version"] == 1
+
+    team = (await authed.get(f"{API}/teams/seo")).json()
+    assert team["activated"] is True
+    assert all(d["records"] == 0 for d in team["datasets"]), "datasets start empty: nothing is invented"
+    assert "keyword_expand" in team["manifests"] and team["compositions"]["keyword_locale"][-1]["use"] == "@self"
+    site_team = next(w for w in team["workflows"] if w["key"] == "seo_site_team")
+    assert site_team["enabled"] is False, "schedules start paused until the client switches them on"
+
+    live = (await authed.get(f"{API}/teams/seo/live")).json()
+    assert live["run"] is None and live["events"] == []
+    km = (await authed.get(f"{API}/keyword-map")).json()
+    assert km["items"] == [] and km["page_plan"] == [] and km["dataset_id"] == ds_ids["seo-keyword-map"]
+
+
+async def test_agent_detail_exposes_harness_and_customisation(authed):
+    report = await activate(authed, "seo")
+    detail = (await authed.get(f"{API}/registry/agents/blog_writer")).json()
+    assert detail["manifest"]["kind"] == "primary" and detail["agent"]["id"] == next(a["id"] for a in report["agents"] if a["key"] == "blog_writer")
+    assert [s["use"] for s in detail["composition"]][-1] == "@self"
+    keys = {f["key"] for f in detail["config_schema"]}
+    assert {"tools_blocked", "max_model_calls"} <= keys
+    assert "agents/blog_writer" in detail["prompt_keys"]
+    # Customising = a validated, versioned config change; restore brings the old version back.
+    agent_id = detail["agent"]["id"]
+    off = [s["use"] for s in detail["composition"] if s["use"] != "@self" and not s["locked"]][:1]
+    r = await authed.patch(f"{API}/agents/{agent_id}", json={"config": {**detail["agent"]["config"], "substeps_off": off},
+                                                              "version_note": "switch a step off"})
+    assert r.status_code == 200, r.text
+    assert r.json()["version"] == 2 and r.json()["config"]["substeps_off"] == off
+    bad = await authed.patch(f"{API}/agents/{agent_id}", json={"config": {**detail["agent"]["config"], "not_a_setting": 1}})
+    assert bad.status_code == 422
+    restored = await authed.post(f"{API}/agents/{agent_id}/versions/1/restore")
+    assert restored.status_code == 200, restored.text
+    assert (await authed.get(f"{API}/agents/{agent_id}")).json()["config"].get("substeps_off") != off
+
+
+async def test_lead_room_and_onboarding_apply(authed):
+    report = await activate(authed, "leads")
+    assert {a["key"] for a in report["agents"]} == {"lead_finder", "lead_scorer"}
+    assert {p["key"] for p in report["pipelines"]} == {"lead_desk", "lead_finder_run"}
+    leads = (await authed.get(f"{API}/leads")).json()
+    assert leads["items"] == [] and leads["stats"] == {"total": 0, "hot": 0, "warm": 0, "cold": 0}
+
+    r = await authed.post(f"{API}/onboarding/apply", json={"website": "collegeapplier.example.com", "cities": ["pune", "mumbai"],
+                                                           "courses": ["btech"], "seed_templates": ["best {course} colleges in {city}"],
+                                                           "feeds": [], "teams": ["seo", "leads"]})
+    assert r.status_code == 200, r.text
+    kw = next(a for rep in r.json()["reports"] for a in rep["agents"] if a["key"] == "keyword_locale")
+    cfg = (await authed.get(f"{API}/agents/{kw['id']}")).json()["config"]
+    assert cfg["cities"] == ["pune", "mumbai"] and cfg["courses"] == ["btech"]
+    scorer = next(a for a in report["agents"] if a["key"] == "lead_scorer")
+    updated = (await authed.get(f"{API}/agents/{scorer['id']}")).json()
+    assert updated["version"] == 2, "an existing agent gets the onboarding settings as a new, reversible version"
+    assert (await authed.post(f"{API}/onboarding/apply", json={"website": "x", "teams": ["seo"]})).status_code == 422

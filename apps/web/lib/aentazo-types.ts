@@ -1,0 +1,333 @@
+// Wire format of the Aentazo harness API (apps/api/aentazo/api/teams.py). Change both together.
+// Rooms = teams; each room has primary agents; each primary agent runs as its sub-agent steps.
+import type { ConfigField, PipelineRun, RunStatus } from "./platform-types";
+import type { ManagedAgent } from "./platform-ops-types";
+
+export type ModelRole = "fast" | "writer" | "embed" | "vision" | "none";
+export type SubGroup = "collect" | "plan" | "create" | "optimise" | "deliver";
+export type Effect = "none" | "publish" | "code_patch" | "crm_push" | "notify";
+export type Accessory = "none" | "glasses" | "headset" | "cap" | "bow" | "antenna" | "beanie" | "visor";
+
+export interface Avatar {
+  color: string; // #rrggbb
+  accessory: Accessory;
+}
+
+export interface Budgets {
+  max_model_calls: number;
+  max_tokens: number;
+  max_tool_calls: number;
+  timeout_s: number;
+  max_items: number;
+}
+
+/** One agent definition (config/agents/*.yaml or config/subagents/*.yaml). */
+export interface Manifest {
+  key: string;
+  name: string;
+  team: string;
+  kind: "primary" | "subagent";
+  description: string;
+  plain_language: string; // one sentence a non-technical client understands
+  doing: string; // short "what I'm doing" line for the room bubble
+  group: SubGroup | null;
+  base: string | null; // existing engine it reuses
+  runner: string | null;
+  contract: string | null;
+  inputs: string | null;
+  outputs: string | null;
+  model: ModelRole;
+  prompt_key: string | null; // e.g. "agents/blog_writer" → GET /settings/prompts/{key}
+  temperature: number;
+  max_tokens: number;
+  tools_allowlist: string[];
+  budgets: Budgets;
+  retry: { attempts: number; backoff_s: number; retryable: string[] };
+  approval: Record<string, boolean>; // publish / code_patch / crm_push / notify / audit_only
+  on_error: "stop" | "skip" | "retry";
+  requires_evidence: boolean;
+  client_overridable: string[];
+  config: ConfigField[];
+  effect: Effect;
+  avatar: Avatar;
+  sample_input: { text?: string; url?: string; items?: Record<string, unknown>[] } | null;
+  version: string;
+  order: number;
+}
+
+export interface StepSpec {
+  use: string; // sub-agent key or "@self" (the primary agent's own step)
+  enabled: boolean;
+  on_error: "stop" | "skip" | "retry" | null;
+  label: string | null;
+  config: Record<string, unknown>;
+  locked: boolean; // cannot be switched off
+}
+
+export interface WorkflowDef {
+  key: string;
+  name: string;
+  description: string;
+  trigger: "manual" | "schedule" | "webhook";
+  every_minutes: number | null;
+  require_approval: boolean;
+  steps: { agent?: string; type?: string; label?: string }[];
+}
+
+export interface TeamDef {
+  key: string;
+  name: string;
+  order: number;
+  tagline: string;
+  description: string;
+  color: string;
+  icon: string; // lucide icon name
+  agents: string[];
+  compositions: Record<string, StepSpec[]>;
+  workflows: WorkflowDef[];
+  datasets: { slug: string; name: string; description: string }[];
+}
+
+/** GET /registry */
+export interface RegistryOut {
+  teams: TeamDef[];
+  primaries: Manifest[];
+  subagents: Manifest[];
+  problems: string[];
+}
+
+export type CharacterState = "idle" | "working" | "thinking" | "tool" | "waiting" | "done" | "failed" | "off" | "not_installed";
+
+export interface TeamAgentSummary {
+  key: string;
+  name: string;
+  plain_language: string;
+  doing: string;
+  avatar: Avatar;
+  agent_id: string | null; // the workspace's agent row (null = team not activated)
+  status: "idle" | "running" | "awaiting_approval" | "failed" | "succeeded" | "not_installed";
+  version: number | null;
+  model: string | null;
+  last_run_at: string | null;
+  last_run_status: RunStatus | null;
+  steps: number; // enabled sub-steps
+}
+
+export interface TeamWorkflowSummary {
+  key: string;
+  name: string;
+  description: string;
+  trigger: "manual" | "schedule" | "webhook";
+  pipeline_id: string | null;
+  enabled: boolean | null;
+  webhook_url: string | null;
+  last_run: { id: string; status: RunStatus; created_at: string } | null;
+}
+
+/** GET /teams (items) and GET /teams/{key} */
+export interface TeamSummary {
+  key: string;
+  name: string;
+  order: number;
+  tagline: string;
+  description: string;
+  color: string;
+  icon: string;
+  activated: boolean;
+  agents: TeamAgentSummary[];
+  workflows: TeamWorkflowSummary[];
+  live: { running: number; awaiting_approval: number; runs_7d: number; last_run: { id: string; status: RunStatus; created_at: string; name: string } | null };
+}
+
+export interface TeamDetail extends TeamSummary {
+  compositions: Record<string, StepSpec[]>;
+  manifests: Record<string, Manifest>; // every primary of the room + every sub-agent they use
+  datasets: { slug: string; name: string; id: string | null; records: number }[];
+}
+
+/** POST /teams/{key}/activate */
+export interface InstallReport {
+  team: string;
+  datasets: { id: string; slug: string; name: string; created: boolean }[];
+  agents: { id: string; key: string; name: string; created: boolean }[];
+  pipelines: { id: string; key: string; name: string; created: boolean }[];
+  skipped: string[];
+}
+
+/** A nested sub-step row of a run step (runs[].steps[].substeps). */
+export interface SubStepRow {
+  path: string; // "2.1"
+  key: string;
+  name: string;
+  doing: string;
+  group: SubGroup | "lead" | "";
+  effect: Effect;
+  self: boolean;
+  status: "pending" | "running" | "succeeded" | "failed" | "skipped" | "off" | "awaiting_approval";
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  items_in: number;
+  items_out: number;
+  tool_calls: number;
+  model_calls: number;
+  tokens: number;
+  attempts: number;
+  error: string | null;
+  note: string | null;
+  avatar: Avatar;
+}
+
+export interface BudgetSnapshot {
+  limits: Partial<Budgets>;
+  used: { model_calls: number; tokens: number; tool_calls: number };
+}
+
+/** Run step with the harness extras (the base RunStep fields stay as they are). */
+export interface HarnessRunStepExtras {
+  substeps?: SubStepRow[] | null;
+  budget?: BudgetSnapshot | null;
+  tools_used?: string[] | null;
+  model_calls?: number | null;
+  tool_calls?: number | null;
+  model_tokens?: number | null;
+}
+
+/** Execution events include the harness types (substep.*, budget.exceeded, approval.requested, tool.denied, …). */
+export interface RoomEvent {
+  id: number;
+  at: string;
+  run_id: string | null;
+  step_id: string | null;
+  agent_id: string | null;
+  agent_name: string | null;
+  type: string;
+  level: "info" | "warn" | "error";
+  message: string;
+  data: Record<string, unknown> & { substep?: string; subagent?: string; subagent_name?: string; tool?: string; model?: string };
+}
+
+/** GET /teams/{key}/live?run_id= */
+export interface RoomLive {
+  team: string;
+  run: (PipelineRun & { steps: (PipelineRun["steps"][number] & HarnessRunStepExtras)[] }) | null;
+  events: RoomEvent[]; // oldest → newest, last 80 of that run
+  pending_approval: boolean;
+}
+
+/** GET /registry/agents/{key} */
+export interface AgentDetail {
+  manifest: Manifest;
+  team: TeamDef | null;
+  composition: StepSpec[];
+  subagents: Record<string, Manifest>;
+  agent: ManagedAgent | null; // the workspace's configured agent (null = team not activated)
+  config_schema: ConfigField[]; // manifest rules + harness settings (switched-off steps, blocked tools, approvals, budgets)
+  prompt_keys: string[]; // prompts this agent and its sub-agents use (versioned per workspace)
+}
+
+export interface KeywordRow {
+  keyword: string;
+  city: string | null;
+  course: string | null;
+  intent: string | null;
+  cluster_id: string | null;
+  target_url: string | null;
+  priority: number | null;
+  source: string | null;
+  needs_data: boolean | null;
+}
+
+export interface PagePlanRow {
+  cluster_id: string;
+  primary_keyword: string;
+  city: string | null;
+  course: string | null;
+  target_url: string | null;
+  page_type: string | null;
+  keywords: string[];
+  priority: number | null;
+  needs_data: boolean | null;
+  local_fields: string[];
+  missing_fields: string[];
+  canonical: string | null;
+  parent_url: string | null;
+}
+
+/** GET /keyword-map */
+export interface KeywordMapOut {
+  dataset_id: string | null;
+  page_plan_dataset_id: string | null;
+  items: KeywordRow[];
+  page_plan: PagePlanRow[];
+  stats: { keywords: number; clusters: number; needs_data: number; cities: number; intents: Record<string, number> };
+}
+
+export interface LeadRow {
+  lead_id: string;
+  name: string | null;
+  company: string | null;
+  email: string | null;
+  phone: string | null;
+  city: string | null;
+  course: string | null;
+  budget: number | null;
+  timeline_days: number | null;
+  source: string | null;
+  source_url: string | null;
+  captured_at: string | null;
+  score: number | null;
+  category: "hot" | "warm" | "cold" | string | null;
+  owner: string | null;
+  reason: string | null;
+  score_breakdown: string[];
+  status: string | null;
+  crm_status: string | null;
+}
+
+/** GET /leads */
+export interface LeadsOut {
+  dataset_id: string | null;
+  items: LeadRow[];
+  stats: { total: number; hot: number; warm: number; cold: number };
+}
+
+export interface OnboardingProposal {
+  website: string;
+  domain: string | null;
+  brand_name: string | null;
+  brand_voice: string | null;
+  cities: string[];
+  courses: string[];
+  seed_templates: string[];
+  feeds: string[];
+  sitemaps: string[];
+  platform: string | null; // "wordpress" | "nextjs" | "unknown"
+  suggested_connections: string[];
+  dataset_fields: string[];
+  schedule: string | null;
+  pages_read: number;
+  evidence: { field: string; found_on: string; value: string }[]; // where each proposal came from
+}
+
+/** POST /onboarding/discover */
+export interface OnboardingDiscoverOut {
+  ok: boolean;
+  error: string | null;
+  proposal: OnboardingProposal | null;
+  logs: { at: string; level: string; message: string }[];
+}
+
+/** POST /onboarding/apply */
+export interface OnboardingApplyIn {
+  website: string;
+  cities: string[];
+  courses: string[];
+  seed_templates: string[];
+  feeds: string[];
+  teams: string[]; // e.g. ["seo", "leads"]
+}
+
+export interface OnboardingApplyOut {
+  reports: InstallReport[];
+}

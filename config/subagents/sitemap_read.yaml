@@ -1,0 +1,24 @@
+key: sitemap_read
+name: Sitemap Reader
+team: content
+kind: subagent
+group: collect
+order: 10
+description: Finds the pages of a website from robots.txt and its sitemap (or the home page links when there is no
+  sitemap), same site only, within the page budget.
+plain_language: Makes a list of every page on the website, the way search engines find them.
+doing: Listing the pages of the website
+avatar: {color: "#0284c7", accessory: cap}
+base: site_auditor
+runner: aentazo.subagents.collect.sitemap_read.run
+contract: packages/contracts/schemas/agents/sitemap_read.json
+model: none
+tools_allowlist: [web.fetch, sitemap.read, links.collect]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 12, timeout_s: 180, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

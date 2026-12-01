@@ -1,0 +1,25 @@
+key: keyword_expand
+name: Keyword Expander
+team: seo
+kind: subagent
+group: plan
+order: 10
+description: >-
+  Expands seed templates such as "best {course} colleges in {city}" across every configured city, course and
+  modifier, removes duplicates and caps the list; optionally widens it with free search suggestions.
+plain_language: Turns a few keyword ideas into every city and course combination people actually search for.
+doing: Writing keywords for every city and course
+avatar: {color: "#0891b2", accessory: headset}
+base: keyword_researcher
+runner: aentazo.subagents.plan.keyword_expand.run
+contract: packages/contracts/schemas/agents/keyword_expand.json
+model: none
+tools_allowlist: [suggest.keywords]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 100, timeout_s: 300, max_items: 5000}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

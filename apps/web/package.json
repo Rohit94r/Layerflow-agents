@@ -2,7 +2,7 @@
   "name": "layerflow-web",
   "version": "1.0.0",
   "private": true,
-  "description": "LayerFlow agent engine — editorial dashboard for The Executive Narrative",
+  "description": "Aentazo dashboard: agent rooms (SEO, leads), harness runs, approvals and integrations",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",

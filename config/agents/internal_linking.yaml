@@ -1,0 +1,29 @@
+key: internal_linking
+name: Internal Linking
+team: seo
+kind: primary
+order: 80
+description: >-
+  Maps the website's internal links, finds orphan pages, checks that every course hub links to its city pages and
+  back, and plans descriptive links for each new page (hub, sibling cities, related articles).
+plain_language: Connects your pages so visitors and search engines can find every one of them.
+doing: Connecting pages with links
+avatar: {color: "#047857", accessory: bow}
+base: link_collector
+runner: aentazo.agents.seo.internal_linking.run
+contract: packages/contracts/schemas/agents/internal_linking.json
+model: none
+tools_allowlist: [dataset.query, content.list]
+budgets: {max_model_calls: 1, max_tokens: 2000, max_tool_calls: 300, timeout_s: 900, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: site_url, label: Website URL, type: text, default: "", help: "Empty = the workspace domain."}
+  - {key: max_pages, label: Max live pages to map, type: number, default: 50, min: 1, max: 500}
+  - {key: page_plan_dataset, label: Page plan dataset, type: dataset, default: ""}
+  - {key: max_links_per_item, label: Max links per new page, type: number, default: 5, min: 1, max: 20}
+version: 1.0.0

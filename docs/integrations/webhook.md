@@ -1,18 +1,19 @@
 # Webhooks (any backend)
 
-When the Auto Publisher sends content to a **Webhook** or **Next.js** connection, LayerFlow POSTs:
+When the Auto Publisher sends content to a **Webhook** or **Next.js** connection, Aentazo POSTs:
 
 ```http
 POST <your URL>
 Content-Type: application/json
-X-LayerFlow-Event: content.published
-X-LayerFlow-Signature: sha256=<hex HMAC-SHA256 of the raw request body, keyed with the connection secret>
+X-Aentazo-Event: content.published
+X-Aentazo-Signature: sha256=<hex HMAC-SHA256 of the raw request body, keyed with the connection secret>
+X-LayerFlow-Event / X-LayerFlow-Signature: the same values under the previous names (older receivers keep working)
 ```
 
 ```json
 {
   "event": "content.published",
-  "workspace": "marketpulse",
+  "workspace": "collegeapplier",
   "content": {
     "id": "…", "slug": "rbi-holds-repo-rate-at-6-5", "title": "…", "summary": "…",
     "body_markdown": "…", "body_html": "…", "format": "article",
@@ -37,3 +38,21 @@ POST https://agents.yourcompany.com/api/public/v1/hooks/pipelines/<pipeline id>?
 ```
 
 Call it from a form submission, a cron job, Zapier/Make, or another system to start a run. The token is shown on the pipeline page and can be rotated by switching the trigger off and on.
+
+The JSON (or form) body becomes the run's input item: `{"items": [...]}` is used as is, any other object becomes one
+item whose `data` is the body (the Lead Desk reads `name`, `email`, `phone`, `city`, `course`, `budget`,
+`timeline_days`, `source` from it).
+
+**Optional signature.** Send `X-Aentazo-Signature: sha256=<hex HMAC-SHA256 of the raw body, keyed with the webhook
+token>`. When the header is present it must match, or the call is refused with `401 invalid_signature`.
+
+**Idempotent by event id.** Send `Idempotency-Key: <your event id>` (or `X-Event-Id`, or an `event_id` field in the
+body). A repeat within 24 hours returns the first run's id with `"duplicate": true` and starts nothing.
+
+```bash
+BODY='{"event_id":"form-123","name":"Asha","email":"asha@school.example.org","city":"pune","course":"mba","budget":250000}'
+SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$TOKEN" | cut -d' ' -f2)"
+curl -X POST "$HOOK_URL" -H 'Content-Type: application/json' -H "X-Aentazo-Signature: $SIG" -d "$BODY"
+```
+
+Calls are rate-limited per pipeline (30 a minute).

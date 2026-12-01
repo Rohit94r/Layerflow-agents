@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/image_agent.json",
+  "title": "Image Finder & Inserter",
+  "input": {
+    "description": "Articles (item.formats.article) with item.data.image_slots from the writer's outline.",
+    "type": "object",
+    "properties": {"image_slots": {"type": "array"}, "keyword": {"type": "string"}}
+  },
+  "output": {
+    "description": "Images inserted with alt text and licence/credit, empty slots with reasons, and the render check.",
+    "type": "object",
+    "required": ["images", "no_image", "image_check"],
+    "properties": {
+      "images": {"type": "array", "items": {"type": "object", "required": ["slot", "url", "alt"]}},
+      "no_image": {"type": "array", "items": {"type": "object", "required": ["slot", "reason"]}},
+      "image_check": {
+        "type": "object",
+        "required": ["images", "checked", "failed", "ok"],
+        "properties": {"images": {"type": "integer"}, "checked": {"type": "integer"}, "failed": {"type": "array"}, "ok": {"type": "boolean"}}
+      }
+    }
+  }
+}
