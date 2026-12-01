@@ -1,0 +1,10 @@
+# Runs scripts/vps/backup.sh (pg_dump of the Neon database + uploaded images). Triggered daily by aentazo-backup.timer.
+# Neon's own point-in-time restore is the primary backup; this is the offsite/second copy.
+[Unit]
+Description=Aentazo daily backup
+After=aentazo.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/aentazo
+ExecStart=/usr/bin/bash /opt/aentazo/scripts/vps/backup.sh

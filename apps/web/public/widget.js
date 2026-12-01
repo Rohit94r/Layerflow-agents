@@ -87,7 +87,7 @@
 
   /* ---------------- DOM ---------------- */
   var host = document.createElement("div");
-  host.setAttribute("data-layerflow-widget", "");
+  host.setAttribute("data-aentazo-widget", "");
   var mount = cfg.inline ? document.querySelector(cfg.inline) : null;
   (mount || document.body).appendChild(host);
   var root = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
@@ -247,12 +247,10 @@
   add("lf-bot", md(cfg.greeting));
 
   // Public API for host pages: window.Aentazo.open() / .close() / .ask("…")
-  // (window.LayerFlow stays as an alias so pages embedded before the rename keep working.)
   var publicApi = {
     open: function () { toggle(true); },
     close: function () { toggle(false); },
     ask: function (q) { toggle(true); ask(q); },
   };
   window.Aentazo = publicApi;
-  window.LayerFlow = publicApi;
 })();

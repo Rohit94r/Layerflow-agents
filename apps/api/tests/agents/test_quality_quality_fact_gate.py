@@ -8,9 +8,9 @@ import copy
 
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
-from app.core.db import session_factory
-from app.models import ContentItem
-from app.platform.content import make_variant
+from aentazo.core.db import session_factory
+from aentazo.models import ContentItem
+from aentazo.platform.content import make_variant
 from tests.agents.seo_create_helpers import ARTICLE, article_item, run_team, team
 from tests.harness_helpers import agent_call, run_agent
 

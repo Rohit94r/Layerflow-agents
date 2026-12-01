@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update a running LayerFlow VPS to the latest code (≈20–60 s of downtime for api/web).
+# Update a running Aentazo VPS to the latest code (≈20–60 s of downtime for api/web).
 #   bash scripts/vps/update.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -7,7 +7,7 @@ cd "$ROOT"
 COMPOSE="docker compose -f docker-compose.yml"
 
 echo "==> backup before update"
-bash scripts/backup.sh || echo "   (backup failed — continuing; check scripts/backup.sh output)"
+bash scripts/vps/backup.sh || echo "   (backup failed — continuing; check scripts/vps/backup.sh output)"
 
 echo "==> git pull"
 git pull --ff-only

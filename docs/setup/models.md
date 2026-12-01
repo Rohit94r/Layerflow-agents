@@ -21,7 +21,7 @@ and the embedder stay warm, and the writer loads when a writing step runs. Expec
 on your server and record the numbers here:
 
 ```bash
-docker compose -f docker-compose.yml exec api python /srv/layerflow/scripts/bench_model.py
+cd apps/api && .venv/Scripts/python ../../scripts/bench_model.py --runs 3     # from your PC, against the same Ollama
 ```
 
 ## Options

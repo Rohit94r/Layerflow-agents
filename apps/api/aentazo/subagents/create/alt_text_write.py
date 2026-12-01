@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.checklist import placeholders
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.text import truncate_words
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.text import truncate_words
 
 ALT_MAX = 125
 OPENER = re.compile(r"^\s*(an?\s+)?(image|picture|photo|photograph|graphic)\s+(of|showing)\s+", re.I)

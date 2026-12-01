@@ -1,13 +1,12 @@
 # Webhooks (any backend)
 
-When the Auto Publisher sends content to a **Webhook** or **Next.js** connection, Aentazo POSTs:
+When the Publisher & Verifier delivers content to a **Webhook** or **Next.js** connection, Aentazo POSTs:
 
 ```http
 POST <your URL>
 Content-Type: application/json
 X-Aentazo-Event: content.published
 X-Aentazo-Signature: sha256=<hex HMAC-SHA256 of the raw request body, keyed with the connection secret>
-X-LayerFlow-Event / X-LayerFlow-Signature: the same values under the previous names (older receivers keep working)
 ```
 
 ```json
@@ -27,7 +26,7 @@ X-LayerFlow-Event / X-LayerFlow-Signature: the same values under the previous na
 
 **Verify the signature on the raw bytes** before parsing, and respond `2xx` within 10 seconds. Non-2xx responses are retried 3 times (30 s, 2 min, 10 min), and the failure is shown on the content item in the dashboard.
 
-Ready-made receivers: [`integrations/webhook-receivers/express.js`](../../integrations/webhook-receivers/express.js), [`fastapi_receiver.py`](../../integrations/webhook-receivers/fastapi_receiver.py), the Next.js route in [`integrations/nextjs/app/api/layerflow/route.ts`](../../integrations/nextjs/app/api/layerflow/route.ts), and the WordPress plugin.
+Ready-made receivers: [`integrations/webhook-receivers/express.js`](../../integrations/webhook-receivers/express.js), [`fastapi_receiver.py`](../../integrations/webhook-receivers/fastapi_receiver.py), the Next.js route in [`integrations/nextjs/app/api/aentazo/route.ts`](../../integrations/nextjs/app/api/aentazo/route.ts), and the WordPress plugin.
 
 ## Inbound: trigger a pipeline from outside
 

@@ -3,7 +3,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
-import { JobsProvider } from "@/lib/jobs";
 import { ToastProvider } from "@/lib/toast";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -25,9 +24,7 @@ export function Providers({ children }: { children: ReactNode }) {
   );
   return (
     <QueryClientProvider client={client}>
-      <ToastProvider>
-        <JobsProvider>{children}</JobsProvider>
-      </ToastProvider>
+      <ToastProvider>{children}</ToastProvider>
     </QueryClientProvider>
   );
 }

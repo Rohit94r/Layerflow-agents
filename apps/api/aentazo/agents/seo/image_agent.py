@@ -7,8 +7,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.services.fetcher import FetchError
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

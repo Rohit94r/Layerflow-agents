@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Newspaper } from "lucide-react";
+import { ArrowRight, Check, DoorOpen } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Banner, Button, Card, CardHeader, Dialog, Field, Input, PageHeader, QueryView, Select, Skeleton, Toggle, cn } from "@/components/ui";
@@ -14,13 +14,13 @@ import { INDUSTRIES, useSwitchWorkspace, useWorkspace } from "@/lib/workspace";
 
 type WorkspaceFull = Workspace & Partial<WorkspaceAdminFields>;
 
-const SWATCHES = ["#0f766e", "#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#8a3b12", "#111827"];
+const SWATCHES = ["#0f766e", "#2563eb", "#7c3aed", "#db2777", "#dc2626", "#ea580c", "#0e7490", "#111827"];
 
 const MODULES: { value: Module; label: string; description: string }[] = [
   { value: "pipelines", label: "Workflows", description: "Agents, workflows, runs and content." },
   { value: "datasets", label: "Datasets", description: "Structured records your agents collect and your site reads." },
   { value: "assistant", label: "Assistant", description: "Real-time Q&A and comparisons over a dataset, with the embed widget." },
-  { value: "newsroom", label: "Newsroom", description: "The editorial newsroom: feed, studio, review, SEO, calendar and social." },
+  { value: "teams", label: "Rooms", description: "Agent teams (SEO Room, Lead Room, …) with their live rooms, keyword map and leads." },
 ];
 
 const FALLBACK_ZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "Australia/Sydney", "UTC"];
@@ -257,14 +257,14 @@ function WorkspaceForm({ ws }: { ws: WorkspaceFull }) {
         </div>
       </form>
 
-      {ws.modules.includes("newsroom") ? (
-        <Link href="/settings" className="group flex items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition-colors hover:border-line-strong">
+      {ws.modules.includes("teams") ? (
+        <Link href="/teams" className="group flex items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition-colors hover:border-line-strong">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-            <Newspaper className="size-4" />
+            <DoorOpen className="size-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-[13.5px] font-medium text-ink">Newsroom settings</span>
-            <span className="block text-xs text-ink-2">Persona, sources, publishing schedule and SEO defaults.</span>
+            <span className="block text-[13.5px] font-medium text-ink">Rooms</span>
+            <span className="block text-xs text-ink-2">Activate rooms and configure each agent: rules, prompts, approvals, budgets.</span>
           </span>
           <ArrowRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5" />
         </Link>

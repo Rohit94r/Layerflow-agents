@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
 from aentazo.leads.normalize import merge_leads, normalize_lead
-from app.core.db import utcnow
-from app.platform.flow import FlowItem
+from aentazo.core.db import utcnow
+from aentazo.platform.flow import FlowItem
 
 LEAD_KEYS = ("name", "company", "email", "phone", "city", "website", "course", "source", "source_url", "captured_at")
 

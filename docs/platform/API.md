@@ -1,238 +1,112 @@
-# Aentazo Platform API
+# Aentazo API
 
-Two APIs, one server:
+Two APIs, one server (`uvicorn aentazo.main:app`):
 
 | API | Base | Auth | Used by |
 | --- | --- | --- | --- |
-| **Dashboard API** | `/api/v1` | Session cookie + CSRF header (same as before) | The Aentazo dashboard |
-| **Public API** | `/api/public/v1` | API key (`Authorization: Bearer lf_…` or `X-API-Key`, or `?key=` for the widget) | Client websites (Next.js, WordPress, any blog), the embed widget |
+| **Dashboard API** | `/api/v1` | Session cookie + CSRF header | The Aentazo dashboard |
+| **Public API** | `/api/public/v1` | API key (`Authorization: Bearer lf_pk_…`, `X-API-Key`, or `?key=` for the widget) | Client websites, apps, the SDKs, the embed widget |
 
-Types for every payload live in [`apps/web/lib/platform-types.ts`](../../apps/web/lib/platform-types.ts).
-The original newsroom endpoints (`/feed`, `/articles`, `/seo`, `/publications`, `/social`, `/settings`, `/jobs`, `/dashboard/summary`, …) are unchanged. They now act on the **active workspace**.
+Types: harness and rooms in [`apps/web/lib/aentazo-types.ts`](../../apps/web/lib/aentazo-types.ts) (mirrors
+`apps/api/aentazo/api/teams.py`), platform objects in `apps/web/lib/platform-types.ts` and `platform-ops-types.ts`.
+Interactive docs (non-production): `/api/v1/docs`.
 
----
+## 1. Session, workspace, health
 
-## 1. Active workspace
-
-Every dashboard request may send `X-Workspace: <slug>`.
-
-- Without the header, the request uses the user's home workspace (`users.tenant_id`).
-- With the header, the request is allowed when the user is a **platform admin** (`users.is_platform_admin`). Otherwise the server returns `403 workspace_forbidden`.
-- The dashboard keeps the selected slug in `localStorage["lf-workspace"]` and sends it on every request.
-
-`GET /auth/me` adds these fields:
-
-```jsonc
-{
-  "user": { "...": "...", "is_platform_admin": true },
-  "tenant": { "...": "...", "modules": ["newsroom"], "industry": "executive_media", "brand_color": "#8a3b12" },
-  "workspaces": [ /* WorkspaceLite[] — every workspace this user may open */ ],
-  "csrf_token": "…", "provider": "ollama"
-}
-```
-
-## 2. Dashboard API (`/api/v1`)
-
-### Platform (operator)
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/platform/overview` | `PlatformOverview` (platform admin only) |
-| GET | `/workspaces` | `{ items: Workspace[] }` |
-| POST | `/workspaces` | `Workspace` (body `WorkspaceCreate`; `blueprint` applies a blueprint) |
-| GET | `/workspaces/{slug}` | `Workspace` |
-| PATCH | `/workspaces/{slug}` | `Workspace` (name, industry, brand_color, domain, timezone, modules) |
-| DELETE | `/workspaces/{slug}` | `204` (body `{ "confirm": "<slug>" }`; the home workspace cannot be deleted) |
-| GET | `/blueprints` | `{ items: Blueprint[] }` |
-| POST | `/blueprints/{key}/apply` | `{ agents: Agent[], pipelines: Pipeline[], datasets: Dataset[] }`: creates them in the active workspace |
-| GET | `/dashboard/workspace` | `WorkspaceDashboard` |
+| GET | `/health` | `{status, …}` (no auth; used by Docker and the setup scripts) |
+| GET / POST | `/auth/setup` | First-run admin creation when no user exists |
+| POST | `/auth/login` · `/auth/logout` | session cookies (`lf_session`, `lf_csrf`) |
+| POST | `/auth/register` | `Me` (only when `ALLOW_SIGNUP=true`: creates user, workspace, owner membership, free plan) |
+| GET | `/auth/me` | `Me`: user, active workspace, the workspaces this user may open, CSRF token, model provider |
 
-### Agents
+Every dashboard request may send `X-Workspace: <slug>` (or `?workspace=<slug>` for EventSource). It is honoured when
+the user has an active membership in that workspace; platform admins without one get read-only support access
+(audited). Every row, run, event and setting is workspace-scoped.
+
+## 2. Rooms, registry and harness (`aentazo/api/teams.py`)
+
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/agent-types` | `{ items: AgentType[] }` |
-| GET | `/agents` | `{ items: Agent[] }` |
-| POST | `/agents` | `Agent` (body `AgentWrite`; config validated against the type schema, defaults filled) |
-| GET / PATCH / DELETE | `/agents/{id}` | `Agent` / `Agent` / `204`. DELETE returns `409 agent_in_use` while any pipeline uses the agent |
-| POST | `/agents/{id}/test` | `AgentTestResult`. Runs the agent once, inline, on the given input; nothing is persisted |
+| GET | `/registry` | `RegistryOut`: teams, primary agents, sub-agents, registry problems |
+| GET | `/registry/agents/{key}` | `AgentDetail`: manifest, composition, sub-agent manifests, the workspace's agent row, config schema, prompt keys |
+| GET | `/teams` | `{ items: TeamSummary[] }` (SEO room first; live counts from real runs only) |
+| GET | `/teams/{key}` | `TeamDetail`: + compositions, manifests, datasets with record counts |
+| POST | `/teams/{key}/activate` | `InstallReport` (body `{ overrides?: {agent_key: config} }`): datasets, agents, workflows; idempotent |
+| GET | `/teams/{key}/live?run_id=&agent=` | `RoomLive`: the run to animate (given, newest active, or newest) + its last 80 events |
+| GET | `/keyword-map` | `KeywordMapOut`: keyword map + page plan records and stats |
+| GET | `/leads` | `LeadsOut`: leads with score, category, owner, reason, CRM status |
+| POST | `/onboarding/discover` | `OnboardingDiscoverOut` (body `{ url }`): dry run of the onboarding agent, proposal with evidence |
+| POST | `/onboarding/apply` | `{ reports: InstallReport[] }` (body `OnboardingApplyIn`): sets the website, activates rooms with the proposal |
 
-### Pipelines & runs
+The workspace brain (memory, skills, chat agent, learning loop) has its own endpoints: see [brain.md](brain.md).
+
+## 3. Agents, workflows, runs
+
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/pipelines` | `{ items: Pipeline[] }` |
-| POST | `/pipelines` | `Pipeline` (body `PipelineWrite`) |
-| GET / PATCH / DELETE | `/pipelines/{id}` | `Pipeline` / `Pipeline` / `204` |
-| POST | `/pipelines/{id}/run` | `PipelineRun` (queued; the worker executes it) |
-| GET | `/runs?pipeline_id=&status=&limit=50` | `{ items: PipelineRun[] }` |
-| GET | `/runs/{id}` | `PipelineRun` (poll every 2s while `queued`/`running`) |
-| POST | `/runs/{id}/cancel` | `PipelineRun` |
+| GET | `/agents` · `/agents/overview` | `{ items: ManagedAgent[] }` · `AgentsOverview` |
+| GET / PATCH / DELETE | `/agents/{id}` | PATCH validates the config against the agent's schema (rules + harness settings) and creates a new version |
+| POST | `/agents/{id}/run` | `PipelineRun` (body `{ input? }`: the agent runs alone) |
+| POST | `/agents/{id}/test` | dry run on the given input (nothing persisted, gated effects never act) |
+| POST | `/agents/{id}/pause` · `/resume` · `/disable` | `ManagedAgent` |
+| GET | `/agents/{id}/versions` · POST `/agents/{id}/versions/{n}/restore` | version history and one-click restore |
+| GET | `/agents/{id}/executions` · `/outputs` · `/events?after=` | history, last outputs, execution events |
+| GET | `/agent-types` · `/tools` | built-in engines (advanced custom agents) · the tool registry |
+| GET / POST | `/pipelines` | workflows (rooms install theirs on activation) |
+| GET / PATCH / DELETE | `/pipelines/{id}` · GET `/pipelines/{id}/versions` | steps, trigger (manual / schedule / webhook), approval policy |
+| POST | `/pipelines/{id}/run` | `PipelineRun` |
+| GET | `/runs?pipeline_id=&agent_id=&status=` · `/runs/{id}` | runs; each step carries `substeps` (2.1, 2.2, …) and its `budget` |
+| GET | `/runs/{id}/events?after=` | execution events (`step.*`, `substep.*`, `tool.*`, `model.called`, `approval.requested`, `budget.exceeded`, `contract.violation`) |
+| POST | `/runs/{id}/approve` · `/reject` · `/cancel` | resume at the exact paused sub-step · stop with a reason (also feeds the learning loop) · cancel |
+| GET | `/events/stream?run_id=&agent_id=` | **SSE**: `id` / `event` / `data`; honours `Last-Event-ID`; heartbeat every 15 s |
+| GET | `/activity?limit=` | recent execution events of the workspace |
 
-### Content
+## 4. Content, datasets, connections, keys
+
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/content?status=&q=&pipeline_id=&limit=50&offset=0` | `Paged<ContentItem>` |
-| GET / PATCH | `/content/{id}` | `ContentItem` (PATCH: `title`, `summary`, `tags`, `variants`) |
-| POST | `/content/{id}/approve` | `ContentItem`. Resumes a run in `awaiting_approval` (its publisher step runs) |
-| POST | `/content/{id}/reject` | `ContentItem` (body `{ reason }`) |
-| POST | `/content/{id}/publish` | `ContentItem` (body `{ connection_ids?: string[] }`; queued publish to connections) |
-| DELETE | `/content/{id}` | `204` |
+| GET | `/content?status=&q=` · GET / PATCH / DELETE `/content/{id}` | content items (drafts, approved, published) with SEO, quality, images, publications |
+| POST | `/content/{id}/approve` · `/reject` · `/publish` | human decisions and manual publishing |
+| GET / POST | `/datasets` · GET / PATCH / DELETE `/datasets/{id}` | structured data (keyword map, page plan, audit, leads, your own records) |
+| GET / POST | `/datasets/{id}/records` · PATCH / DELETE `/datasets/{id}/records/{record_id}` · POST `/datasets/{id}/import` | records (upsert on the key field) |
+| POST | `/assistant/chat` | dataset comparison assistant (dashboard playground) |
+| GET | `/connection-kinds` · GET / POST `/connections` · PATCH / DELETE `/connections/{id}` · POST `/connections/{id}/test` · GET `/connections/{id}/deliveries` | websites, channels, CRMs and GitHub (secrets encrypted, never returned) |
+| GET / POST / DELETE | `/api-keys` · `/api-keys/{id}` | scoped public API keys (`content:read`, `datasets:read`, `assistant:chat`, `runs:write`, `runs:read`); the secret is shown once |
+| GET / PUT | `/settings/prompts/{key}` · POST `/settings/prompts/{key}/activate` | versioned prompts per workspace (`agents/<agent key>`) |
 
-### Datasets
+## 5. Workspaces, members, usage (operator)
+
 | Method | Path | Returns |
 | --- | --- | --- |
-| GET | `/datasets` | `{ items: Dataset[] }` |
-| POST | `/datasets` | `Dataset` (body `DatasetWrite`) |
-| GET / PATCH / DELETE | `/datasets/{id}` | `Dataset` / `Dataset` / `204` |
-| GET | `/datasets/{id}/records?q=&limit=50&offset=0&sort=` | `Paged<DatasetRecord>` |
-| POST | `/datasets/{id}/records` | `DatasetRecord` (body `{ data, source_url? }`; upsert on `key_field`) |
-| PATCH / DELETE | `/datasets/{id}/records/{record_id}` | `DatasetRecord` / `204` |
-| POST | `/datasets/{id}/import` | `{ created, updated, skipped }` (body `{ rows: object[] }`) |
+| GET / POST | `/workspaces` · GET / PATCH / DELETE `/workspaces/{slug}` | provider workspaces (PATCH: name, domain, website, timezone, brand colour, models; platform admin: plan, status) |
+| GET | `/dashboard/workspace` · `/platform/overview` · `/platform/health` | workspace summary · platform overview · health (admin) |
+| GET / POST / PATCH / DELETE | `/members` · `/members/{id}` | memberships (owner, admin, developer, operator, analyst, viewer) |
+| GET | `/usage` · `/audit` · `/plans` · `/notifications` (POST `/notifications/read-all`) | quotas, audit trail, plans, notifications |
 
-### Assistant
-| Method | Path | Returns |
-| --- | --- | --- |
-| POST | `/assistant/chat` | `ChatResponse` (body `ChatRequest`); the dashboard playground |
+Quotas are enforced when work is queued (`429 quota_exceeded` with `{ limit, used }`): runs per day, concurrent
+runs, agents, members, records and public API calls per day. Suspended workspaces can't run anything.
 
-### Connections & API keys
-| Method | Path | Returns |
-| --- | --- | --- |
-| GET | `/connection-kinds` | `{ items: ConnectionKindInfo[] }` |
-| GET | `/connections` | `{ items: Connection[] }` |
-| POST | `/connections` | `Connection` (body `ConnectionWrite`; secret fields encrypted, never returned) |
-| PATCH / DELETE | `/connections/{id}` | `Connection` / `204` |
-| POST | `/connections/{id}/test` | `ConnectionTestResult` |
-| GET | `/api-keys` | `{ items: ApiKey[] }` |
-| POST | `/api-keys` | `ApiKeyCreated` (body `{ name, scopes }`; the secret is shown once) |
-| DELETE | `/api-keys/{id}` | `204` (revokes the key) |
+## 6. Public API (`/api/public/v1`)
 
----
-
-## 3. Public API (`/api/public/v1`)
-
-CORS is open (`*`) on this prefix. Responses are cached for `s-maxage=60` where noted. Every key belongs to one workspace, so the URLs carry no workspace slug.
+CORS is open (`*`) on this prefix. Every key belongs to one workspace, so URLs carry no workspace slug.
 
 | Method | Path | Scope | Returns |
 | --- | --- | --- | --- |
-| GET | `/content?format=article&tag=&limit=20&offset=0` | `content:read` | `{ items: PublicContent[], total }`: published items only |
-| GET | `/content/{slug}` | `content:read` | `PublicContent` |
-| GET | `/rss.xml?key=…` | `content:read` | RSS 2.0 feed of published items |
-| GET | `/datasets/{slug}/records?q=&limit=50&offset=0&sort=field:desc` | `datasets:read` | `{ dataset: Dataset, items: DatasetRecord[], total }` (public datasets only) |
-| GET | `/datasets/{slug}/records/{key}` | `datasets:read` | `DatasetRecord` |
-| POST | `/chat` | `assistant:chat` | `ChatResponse` (body `ChatRequest`; rate limited to 20/min per key + IP) |
-| POST | `/hooks/pipelines/{pipeline_id}?token=…` | none. The pipeline's webhook token is the auth | `{ run_id }`: runs a pipeline from outside (form submit, cron, Zapier) |
+| GET | `/content?format=&tag=&limit=&offset=` · `/content/{slug}` · `/rss.xml?key=` | `content:read` | published content |
+| GET | `/datasets/{slug}/records?q=&sort=field:desc` · `/datasets/{slug}/records/{key}` | `datasets:read` | public dataset records |
+| POST | `/chat` | `assistant:chat` | comparison assistant answer (rate limited per key + IP) |
+| POST | `/workflows/{pipeline_id}/run` · `/agents/{agent_id}/run` | `runs:write` | `PublicRun` (`Idempotency-Key` de-duplicates for 24 h) |
+| GET | `/runs/{run_id}` | `runs:read` | `PublicRun` |
+| POST | `/hooks/pipelines/{pipeline_id}?token=…` | the webhook token | `{ run_id }`; optional `X-Aentazo-Signature` (HMAC-SHA256 of the raw body keyed with the token); idempotent by `Idempotency-Key` / `X-Event-Id` / `event_id` |
 
-`PublicContent`:
+## 7. Outbound webhooks
 
-```json
-{
-  "id": "…", "slug": "rbi-holds-repo-rate", "title": "…", "summary": "…",
-  "body_markdown": "…", "body_html": "…", "format": "article",
-  "variants": { "linkedin_post": "…", "x_thread": "…" },
-  "tags": ["markets"], "image_url": null, "source_url": "…",
-  "seo": { "title_tag": "…", "meta_description": "…", "json_ld": {} },
-  "published_at": "2026-11-13T08:30:00Z"
-}
-```
+Publishing to a `nextjs` or `webhook` connection POSTs `{"event": "content.published", "workspace": "<slug>",
+"content": PublicContent}` with `X-Aentazo-Event` and `X-Aentazo-Signature: sha256=<hex HMAC of the raw body,
+keyed with the connection secret>`. Failed
+deliveries retry 3 times (30 s, 2 min, 10 min). Receivers: [integrations/webhook.md](../integrations/webhook.md).
 
-## 4. Outbound webhooks (Next.js / webhook connections)
-
-When content is published to a `nextjs` or `webhook` connection, Aentazo sends a POST:
-
-```http
-POST https://client-site.com/api/layerflow
-Content-Type: application/json
-X-LayerFlow-Event: content.published
-X-LayerFlow-Signature: sha256=<hex hmac of raw body using the connection secret>
-```
-
-```json
-{ "event": "content.published", "workspace": "marketpulse", "content": { /* PublicContent */ } }
-```
-
-The receiver checks the signature, saves or revalidates the content, and returns `2xx`. Failed deliveries retry 3 times (30s, 2m, 10m). See [`docs/integrations/nextjs.md`](../integrations/nextjs.md).
-
----
-
-## 5. Teams, roles and workspace access
-
-Types: [`apps/web/lib/platform-ops-types.ts`](../../apps/web/lib/platform-ops-types.ts).
-
-- **Memberships** (`memberships`: user × workspace × role) replace "one user, one tenant". `X-Workspace` is honoured only when the user has an **active membership** in that workspace. Platform admins without a membership get read-only **support access**, written to the audit log as `support_access`. They never see connection secrets.
-- Roles → permissions:
-
-| Role | Permissions |
-| --- | --- |
-| owner | all |
-| admin | all except deleting the workspace / changing the owner |
-| developer | agents.manage, agents.run, integrations.manage, data.edit, view |
-| operator | agents.run, content.approve, data.edit, view |
-| analyst | view (+ usage, audit) |
-| viewer | view |
-
-| Method | Path | Returns |
-| --- | --- | --- |
-| POST | `/auth/register` | `Me` + session cookies (only when `ALLOW_SIGNUP=true`; creates user, workspace, owner membership, free plan) |
-| GET | `/members` | `{ items: Member[] }` |
-| POST | `/members` | `InviteResult` (body `InviteRequest`; creates the user with a one-time password if new) |
-| PATCH / DELETE | `/members/{id}` | `Member` / `204` (the last owner can't be removed or demoted) |
-
-## 6. Agents: catalogue, lifecycle, live activity
-
-| Method | Path | Returns |
-| --- | --- | --- |
-| GET | `/catalog` | `{ items: CatalogAgent[] }` |
-| POST | `/catalog/{key}/activate` | `ManagedAgent` (body `{ name? }`; checks plan entitlement + agent limit) |
-| GET | `/agents/overview` | `AgentsOverview` |
-| GET | `/agents/{id}` | `ManagedAgent` (all agent responses now include `AgentLifecycle` fields) |
-| POST | `/agents/{id}/run` | `PipelineRun` (body `{ input? }`; the agent runs alone as a one-step run) |
-| POST | `/agents/{id}/pause` · `/resume` · `/disable` | `ManagedAgent` (paused agents are skipped by schedules; a pipeline step whose agent is paused/disabled is `skipped` with a reason) |
-| PATCH | `/agents/{id}` | also accepts `schedule.every_minutes`, `requires_approval`, `limits`; every config/model change creates a new `AgentVersion` |
-| GET | `/agents/{id}/versions` | `{ items: AgentVersion[] }` |
-| POST | `/agents/{id}/versions/{version}/restore` | `ManagedAgent` |
-| GET | `/agents/{id}/executions?limit=50` | `{ items: AgentExecution[] }` |
-| GET | `/agents/{id}/outputs` | `AgentOutputs` |
-| GET | `/agents/{id}/events?after=<event id>&limit=100` | `{ items: ExecutionEvent[] }` |
-| GET | `/runs/{id}/events?after=` | `{ items: ExecutionEvent[] }` |
-| GET | `/events/stream?agent_id=&run_id=` | **SSE** `text/event-stream`: `id: <event id>` / `event: <type>` / `data: <ExecutionEvent JSON>`; honours `Last-Event-ID`; heartbeat comment every 15s |
-| GET | `/tools` | `{ items: ToolInfo[] }` |
-
-Events are written by the runtime as work actually happens (run/step lifecycle, every tool call with its duration, every model call), never synthesised.
-
-## 7. Workflows v2, packages, usage, audit, notifications, admin
-
-| Method | Path | Returns |
-| --- | --- | --- |
-| — | Pipeline steps | accept `StepOptions`: `type: "approval"`, `condition`, `on_error`, `retries`, `label` |
-| GET | `/pipelines/{id}/versions` | `{ items: PipelineVersion[] }` (a new version on every change) |
-| GET | `/packages` | `{ items: WorkflowPackage[] }` (blueprints with versions + install state) |
-| POST | `/packages/{key}/install` | `PackageInstallResult`: never overwrites existing agents/pipelines/datasets with the same name |
-| GET | `/usage` | `WorkspaceUsage` |
-| GET | `/audit?limit=100&action=` | `{ items: AuditEvent[] }` |
-| GET | `/notifications` · POST `/notifications/read-all` | `{ items: NotificationItem[], unread: number }` |
-| GET | `/connections/{id}/deliveries` | `{ items: WebhookDelivery[] }` |
-| GET | `/platform/health` | `PlatformHealth` (platform admin) |
-| GET | `/plans` | `{ items: Plan[] }` |
-| PATCH | `/workspaces/{slug}` | also `status` (`active`/`suspended`) and `plan`: platform admin only |
-
-**Quotas** are enforced when work is queued (`429 quota_exceeded` with `{ limit, used }`): runs per day, concurrent runs per workspace (extra runs wait in the queue, which keeps tenants fair), agents, members, records and public API calls per day. Suspended workspaces can't run anything.
-
-## 8. Public execution API (client websites and apps)
-
-| Method | Path | Scope | Returns |
-| --- | --- | --- | --- |
-| POST | `/api/public/v1/workflows/{pipeline_id}/run` | `runs:write` | `PublicRun` (body `PublicRunRequest`; `Idempotency-Key` header de-duplicates for 24h) |
-| POST | `/api/public/v1/agents/{agent_id}/run` | `runs:write` | `PublicRun` |
-| GET | `/api/public/v1/runs/{run_id}` | `runs:read` | `PublicRun` (only runs of the key's workspace) |
-
-SDKs: [`packages/sdk-typescript`](../../packages/sdk-typescript) and [`packages/sdk-python`](../../packages/sdk-python). Optional MCP adapter: [`integrations/mcp`](../../integrations/mcp).
-
-## 9. Additional endpoints and notes
-
-| Method | Path | Returns |
-| --- | --- | --- |
-| POST | `/runs/{id}/approve` · `/runs/{id}/reject` | `PipelineRun`: resumes or stops a run waiting at an approval step (body `{ note?, reason? }`) |
-| GET | `/activity?limit=` | `{ items: ExecutionEvent[] }` for the active workspace |
-| GET | `/runs?agent_id=` | Runs of one agent (single-agent runs have `pipeline_id: null`, `agent_id` set) |
-
-- `?workspace=<slug>` works anywhere `X-Workspace` does. EventSource needs it because it can't send headers.
-- Errors: `429 quota_exceeded` (`details: { limit, used }`), `403 upgrade_required` (premium catalogue agent on a lower plan), `423 workspace_suspended`, `403 workspace_forbidden`.
-- `PATCH /workspaces/{slug}` also accepts `website` and `models` (per-workspace model profile overrides).
+Errors: `429 quota_exceeded`, `423 workspace_suspended`, `403 workspace_forbidden`, `422 invalid_config` (with the
+list of problems), `409 not_awaiting_approval`.

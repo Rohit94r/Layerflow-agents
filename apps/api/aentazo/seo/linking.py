@@ -14,10 +14,10 @@ from urllib.parse import urlsplit
 
 from aentazo.seo.cities import display_name
 from aentazo.seo.locale import course_label
-from app.platform.extract import parse_html
-from app.platform.webparse import page_links
-from app.services.canonical import canonicalize
-from app.services.text import content_tokens
+from aentazo.platform.extract import parse_html
+from aentazo.platform.webparse import page_links
+from aentazo.services.canonical import canonicalize
+from aentazo.services.text import content_tokens
 
 BANNED_ANCHORS = frozenset({"click here", "read more", "here", "this", "link", "learn more", "more", "this page", "go", "view"})
 

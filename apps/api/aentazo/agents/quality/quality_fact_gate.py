@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.checklist import HARD_CHECKS, plain, run_checklist, score
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.sanitize import wrap_source
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.sanitize import wrap_source
 
 
 class Rubric(BaseModel):

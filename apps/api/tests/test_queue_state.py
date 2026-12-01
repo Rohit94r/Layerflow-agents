@@ -1,5 +1,5 @@
-"""Queue + state machine (plan §7.2, §16): claim, retry/backoff, dead after max attempts, visibility-timeout
-recovery (kill worker mid-job), dedupe, illegal transitions."""
+"""Queue: claim, retry/backoff, dead after max attempts, visibility-timeout recovery (kill a worker mid-job),
+dedupe, permanent failures are not retried."""
 
 from __future__ import annotations
 
@@ -7,16 +7,15 @@ from datetime import timedelta
 
 import pytest
 
-from app.agents.state import IllegalTransition, assert_transition, can_transition, runnable_stages
-from app.core.db import session_factory, utcnow
-from app.models import Job
-from app.queue import jobs as q
+from aentazo.core.db import session_factory, utcnow
+from aentazo.models import Job
+from aentazo.queue import jobs as q
 
 
 async def test_enqueue_claim_complete(tenant):
     async with session_factory()() as db:
-        j = await q.enqueue(db, tenant_id=tenant.id, type="discover", payload={}, dedupe_key="discover:all")
-        dup = await q.enqueue(db, tenant_id=tenant.id, type="discover", payload={}, dedupe_key="discover:all")
+        j = await q.enqueue(db, tenant_id=tenant.id, type="content_publish", payload={}, dedupe_key="publish:x")
+        dup = await q.enqueue(db, tenant_id=tenant.id, type="content_publish", payload={}, dedupe_key="publish:x")
         await db.commit()
         assert dup.id == j.id  # double click → one job
     async with session_factory()() as db:
@@ -31,7 +30,7 @@ async def test_enqueue_claim_complete(tenant):
 
 async def test_retry_backoff_then_dead(tenant):
     async with session_factory()() as db:
-        j = await q.enqueue(db, tenant_id=tenant.id, type="discover", payload={}, max_attempts=2)
+        j = await q.enqueue(db, tenant_id=tenant.id, type="content_publish", payload={}, max_attempts=2)
         await db.commit()
     async with session_factory()() as db:
         c = await q.claim(db, "w", q.IO_LANE)
@@ -53,7 +52,7 @@ async def test_retry_backoff_then_dead(tenant):
 
 async def test_permanent_failure_not_retried(tenant):
     async with session_factory()() as db:
-        await q.enqueue(db, tenant_id=tenant.id, type="publish", payload={"publication_id": "x"})
+        await q.enqueue(db, tenant_id=tenant.id, type="brain_learn", payload={"run_id": "x"})
         await db.commit()
     async with session_factory()() as db:
         c = await q.claim(db, "w", q.IO_LANE)
@@ -62,7 +61,7 @@ async def test_permanent_failure_not_retried(tenant):
 
 async def test_worker_killed_mid_job_is_requeued(tenant):
     async with session_factory()() as db:
-        j = await q.enqueue(db, tenant_id=tenant.id, type="research", payload={}, article_id=None)
+        j = await q.enqueue(db, tenant_id=tenant.id, type="pipeline_run", payload={})
         await db.commit()
     async with session_factory()() as db:
         c = await q.claim(db, "dead-worker", q.MODEL_LANE)
@@ -77,15 +76,3 @@ async def test_worker_killed_mid_job_is_requeued(tenant):
         again = await q.claim(db, "w2", q.MODEL_LANE)
         assert again.id == j.id and again.attempts == 2
 
-
-def test_state_machine_legal_and_illegal():
-    assert can_transition("queued", "researching")
-    assert can_transition("qa", "drafting")  # revise loop
-    assert can_transition("in_review", "approved")
-    for cur, nxt in [("queued", "published"), ("drafting", "approved"), ("archived", "published"), ("scheduled", "drafting"), ("in_review", "published")]:
-        with pytest.raises(IllegalTransition):
-            assert_transition(cur, nxt)
-    assert runnable_stages("queued") == ["research"]
-    assert runnable_stages("in_review", busy=True) == []
-    assert runnable_stages("scheduled") == []
-    assert "write" in runnable_stages("failed")

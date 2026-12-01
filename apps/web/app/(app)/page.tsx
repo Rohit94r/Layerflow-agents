@@ -1,13 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Camera, CheckCircle2, Circle, Eye, Globe, PenLine, Rocket, Scale, Send, ThumbsUp, TrendingUp } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, Rocket, ThumbsUp, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ContentThumb } from "@/components/platform/image-gallery";
 import { usePermissions } from "@/components/platform/kit";
-import { QuickStartDialog, type QuickTask } from "@/components/platform/quick-start";
 import { RoomPreview } from "@/components/room/room-preview";
 import { Button, Card, ErrorState, Skeleton, Stat, cn } from "@/components/ui";
 import { useActivateTeam, useTeams } from "@/lib/aentazo-api";
@@ -22,69 +21,6 @@ function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
-
-const TASKS: (QuickTask & { icon: typeof Globe; blurb: string; color: string; href?: string })[] = [
-  {
-    id: "collect",
-    title: "Collect data from a website",
-    blurb: "Turn any list on a site into a clean table",
-    icon: Globe,
-    color: "var(--cat-collect)",
-    keys: ["smart_scraper", "table_extractor", "url_collector"],
-    url: { label: "Which website?", placeholder: "https://www.example.com/products", required: true },
-    ask: { label: "What do you want from it?", placeholder: "product name, price, rating", hint: "Plain words, separated by commas." },
-  },
-  {
-    id: "images",
-    title: "Find pictures",
-    blurb: "Free-to-use images with credits",
-    icon: Camera,
-    color: "var(--cat-assist)",
-    keys: ["open_image_finder", "image_scraper"],
-    url: { label: "A page to take pictures from", placeholder: "https://… (or leave empty to search free libraries)" },
-    ask: { label: "What should the pictures show?", placeholder: "students on a college campus in India" },
-  },
-  {
-    id: "write",
-    title: "Write posts for me",
-    blurb: "Articles, LinkedIn, X and Instagram",
-    icon: PenLine,
-    color: "var(--cat-create)",
-    keys: ["content_writer", "multiformat_creator", "social_caption_writer"],
-    url: { label: "A link to write about", placeholder: "https://… (optional)" },
-    ask: { label: "What should it write about?", placeholder: "This week's admission deadlines, in a friendly tone" },
-  },
-  {
-    id: "watch",
-    title: "Watch a page for changes",
-    blurb: "Get told when a price or text changes",
-    icon: Eye,
-    color: "var(--cat-data)",
-    keys: ["page_watcher", "change_detector"],
-    url: { label: "Which page should it watch?", placeholder: "https://www.example.com/admissions", required: true },
-    ask: { label: "What are you waiting for?", placeholder: "fee changes, or the words 'admissions open'" },
-  },
-  {
-    id: "compare",
-    title: "Compare things",
-    blurb: "Side-by-side tables with a winner",
-    icon: Scale,
-    color: "var(--cat-quality)",
-    keys: ["comparison_builder", "comparison_assistant"],
-    url: { label: "Where are the things listed?", placeholder: "https://… (optional)" },
-    ask: { label: "What do you want to compare?", placeholder: "Two colleges on fees, placements and ranking" },
-  },
-  {
-    id: "publish",
-    title: "Publish to my website",
-    blurb: "Connect your site, blog or channels",
-    icon: Send,
-    color: "var(--cat-deliver)",
-    keys: [],
-    ask: { label: "", placeholder: "" },
-    href: "/connections",
-  },
-];
 
 function SectionTitle({ children, action, hint }: { children: ReactNode; action?: ReactNode; hint?: ReactNode }) {
   return (
@@ -150,7 +86,6 @@ export default function HomePage() {
   const ws = useWorkspace();
   const router = useRouter();
   const perms = usePermissions();
-  const [task, setTask] = useState<QuickTask | null>(null);
   const teams = useTeams();
   const progress = useQuery({ queryKey: ["progress", ws.slug], queryFn: () => get<WorkspaceProgress>("/progress"), refetchInterval: 15_000 });
   const drafts = useQuery({ queryKey: ["content", "home-drafts"], queryFn: () => get<Paged<ContentItem>>("/content", { status: "draft", limit: 3 }), refetchInterval: 15_000 });
@@ -301,38 +236,6 @@ export default function HomePage() {
           </Card>
         </section>
       ) : null}
-
-      {/* Quick tasks: activate a single catalogue agent for a one-off job */}
-      <section>
-        <SectionTitle hint="One-off jobs with a single agent from the catalogue.">Quick tasks</SectionTitle>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {TASKS.map((t) => {
-            const Icon = t.icon;
-            const disabled = t.href ? null : perms.reason("agents.run");
-            return (
-              <button
-                key={t.id}
-                type="button"
-                disabled={Boolean(disabled)}
-                title={disabled ?? undefined}
-                onClick={() => (t.href ? router.push(t.href) : setTask(t))}
-                className="lift group flex items-center gap-4 rounded-2xl border border-line bg-surface p-5 text-left shadow-sm hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <span className="flex size-11 shrink-0 items-center justify-center rounded-xl" style={{ color: t.color, background: `color-mix(in oklab, ${t.color} 13%, var(--surface))` }}>
-                  <Icon className="size-5" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[14.5px] font-semibold text-ink">{t.title}</span>
-                  <span className="mt-0.5 block text-[13px] text-ink-2">{t.blurb}</span>
-                </span>
-                <ArrowRight className="size-4 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-accent" />
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <QuickStartDialog task={task} onClose={() => setTask(null)} />
     </div>
   );
 }

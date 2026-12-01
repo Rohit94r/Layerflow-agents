@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Pause, Play, Plus, Store } from "lucide-react";
+import { DoorOpen, Pause, Play, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -71,11 +71,11 @@ export default function AgentsPage() {
     <div className="mx-auto max-w-[1200px]">
       <PageHeader
         title="My agents"
-        subtitle="Chain any agents: collect → clean/sort → rewrite → save/publish. Start from the catalogue or build your own."
+        subtitle="Every agent in this workspace. Room agents are installed when you activate a room; build a custom agent for anything else."
         actions={
           <>
-            <Button icon={<Store className="size-3.5" />} onClick={() => router.push("/catalogue")}>
-              Catalogue
+            <Button icon={<DoorOpen className="size-3.5" />} onClick={() => router.push("/teams")}>
+              Rooms
             </Button>
             <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => router.push("/agents/new")} disabledReason={perms.reason("agents.manage")}>
               New agent
@@ -109,12 +109,12 @@ export default function AgentsPage() {
       ) : null}
       {agents.data && !items.length ? (
         <Empty
-          icon={<Store />}
+          icon={<DoorOpen />}
           title="No agents yet"
-          body="Activate ready-made agents from the catalogue, or build your own from any agent type."
+          body="Activate a room (SEO, Leads, …) to install its team of agents, or build a custom agent."
           action={
-            <Button variant="primary" onClick={() => router.push("/catalogue")}>
-              Browse the catalogue
+            <Button variant="primary" onClick={() => router.push("/teams")}>
+              Open the rooms
             </Button>
           }
         />
@@ -134,7 +134,7 @@ export default function AgentsPage() {
                   <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-ink-2">
                     <Dot tone={st.tone} live={st.tone === "live"} /> {st.label}
                     <span className="text-muted">· v{a.version}</span>
-                    {a.source === "platform" ? <Badge className="ml-1">Catalogue</Badge> : null}
+                    {a.package_key?.startsWith("team:") ? <Badge className="ml-1">Room</Badge> : null}
                   </p>
                 </div>
               </div>

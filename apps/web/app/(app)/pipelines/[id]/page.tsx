@@ -255,8 +255,8 @@ function AddStepDialog({ open, onClose, agents, types, onPick }: { open: boolean
         </div>
         <p className="border-t border-line pt-3 text-[12.5px] text-muted">
           Need another agent?{" "}
-          <Link href="/catalogue" className="font-medium text-accent hover:underline">
-            Activate one from the catalogue
+          <Link href="/teams" className="font-medium text-accent hover:underline">
+            Activate a room
           </Link>{" "}
           or{" "}
           <Link href="/agents/new" className="font-medium text-accent hover:underline">

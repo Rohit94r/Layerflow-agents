@@ -1,4 +1,4 @@
-"""The hand-written initial migration must produce exactly the schema the ORM models describe."""
+"""The initial migration (create_all from the models) must produce exactly the schema the ORM models describe."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 
-from app.core.db import Base
+from aentazo.core.db import Base
 
 API_DIR = Path(__file__).resolve().parents[1]
 

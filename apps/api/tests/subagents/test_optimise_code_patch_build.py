@@ -7,9 +7,9 @@ from __future__ import annotations
 import pytest
 
 from aentazo.harness.contracts import check_output
-from app.core.db import session_factory
-from app.models import Connection
-from app.platform.runtime import AwaitingApproval
+from aentazo.core.db import session_factory
+from aentazo.models import Connection
+from aentazo.platform.runtime import AwaitingApproval
 from tests.agents.seo_create_helpers import article_item
 from tests.fixtures import seo_create as gh
 from tests.harness_helpers import agent_call, run_agent

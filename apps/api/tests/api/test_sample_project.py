@@ -6,8 +6,8 @@ from __future__ import annotations
 from sqlalchemy import func, select
 
 from aentazo.sample.collegeapplier import load_spec, seed_collegeapplier
-from app.core.db import session_factory
-from app.models import Agent, ContentItem, Dataset, DatasetRecord, PipelineRun, Tenant
+from aentazo.core.db import session_factory
+from aentazo.models import Agent, ContentItem, Dataset, DatasetRecord, PipelineRun, Tenant
 
 
 async def test_seed_sample_is_labelled_idempotent_and_invents_no_activity(tenant):

@@ -7,8 +7,8 @@ from __future__ import annotations
 from typing import Any
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.services.text import numbers_in, sentences, word_count
+from aentazo.platform.flow import FlowItem
+from aentazo.services.text import numbers_in, sentences, word_count
 
 FIELD_LABELS = {
     "fees_total": "Total fees", "fees": "Fees", "avg_package": "Average package (LPA)", "highest_package": "Highest package (LPA)",

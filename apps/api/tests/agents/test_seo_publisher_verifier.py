@@ -9,10 +9,10 @@ from sqlalchemy import select
 
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
-from app.core.db import session_factory
-from app.models import ContentItem
-from app.platform.flow import FlowItem
-from app.platform.runtime import AwaitingApproval
+from aentazo.core.db import session_factory
+from aentazo.models import ContentItem
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.runtime import AwaitingApproval
 from tests.agents.ops_helpers import content_row, webhook_to_live
 from tests.agents.seo_team_helpers import run_team, team_context
 from tests.fixtures.ops import HERO, HOOK_INBOX, LIVE
@@ -46,7 +46,7 @@ async def test_publish_after_approval_then_verify_the_live_page(authed, tenant):
 
     assert len(HOOK_INBOX) == before + 1
     hook = HOOK_INBOX[-1]
-    assert hook.headers["x-layerflow-signature"].startswith("sha256=")
+    assert hook.headers["x-aentazo-signature"].startswith("sha256=")
     data = out[0].data
     assert data["publication"]["live_url"] == f"{LIVE}/blog/{SLUG}"
     v = data["verification"]

@@ -110,7 +110,7 @@ def route(request: httpx.Request) -> httpx.Response | None:
         if path == "/feed.xml":
             from email.utils import format_datetime
 
-            from app.core.db import utcnow
+            from aentazo.core.db import utcnow
 
             return httpx.Response(200, text=topic_feed(format_datetime(utcnow())), headers={"content-type": "application/rss+xml"})
         if path in TOPIC_ARTICLES:

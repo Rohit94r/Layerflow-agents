@@ -1,15 +1,15 @@
 /**
- * @layerflow/sdk — TypeScript client for the LayerFlow public API (Node 18+, Deno, Bun, edge runtimes, browsers).
+ * @aentazo/sdk — TypeScript client for the Aentazo public API (Node 18+, Deno, Bun, edge runtimes, browsers).
  *
- *   import { LayerFlow, verifyWebhook } from "@layerflow/sdk";
- *   const lf = new LayerFlow({ baseUrl: "https://agents.example.com", apiKey: process.env.LAYERFLOW_API_KEY! });
- *   const { items } = await lf.content.list({ limit: 10 });
- *   const run = await lf.workflows.run("pipeline-id", { input: { url: "https://…" } }, { wait: true });
+ *   import { Aentazo, verifyWebhook } from "@aentazo/sdk";
+ *   const az = new Aentazo({ baseUrl: "https://agents.example.com", apiKey: process.env.AENTAZO_KEY! });
+ *   const { items } = await az.content.list({ limit: 10 });
+ *   const run = await az.workflows.run("pipeline-id", { input: { url: "https://…" } }, { wait: true });
  *
  * Docs: docs/integrations/sdk.md · API: docs/platform/API.md
  */
 
-export interface LayerFlowOptions {
+export interface AentazoOptions {
   baseUrl: string;
   apiKey: string;
   /** Request timeout in ms (default 30 000). */
@@ -90,7 +90,7 @@ export interface RunOptions {
   idempotencyKey?: string;
 }
 
-export class LayerFlowError extends Error {
+export class AentazoError extends Error {
   constructor(
     public status: number,
     public code: string,
@@ -98,20 +98,20 @@ export class LayerFlowError extends Error {
     public details?: unknown,
   ) {
     super(message);
-    this.name = "LayerFlowError";
+    this.name = "AentazoError";
   }
 }
 
 const TERMINAL: RunStatus[] = ["succeeded", "failed", "cancelled", "awaiting_approval"];
 
-export class LayerFlow {
+export class Aentazo {
   private base: string;
   private key: string;
   private timeoutMs: number;
   private f: typeof fetch;
 
-  constructor(opts: LayerFlowOptions) {
-    if (!opts.baseUrl || !opts.apiKey) throw new Error("LayerFlow: baseUrl and apiKey are required");
+  constructor(opts: AentazoOptions) {
+    if (!opts.baseUrl || !opts.apiKey) throw new Error("Aentazo: baseUrl and apiKey are required");
     this.base = opts.baseUrl.replace(/\/$/, "") + "/api/public/v1";
     this.key = opts.apiKey;
     this.timeoutMs = opts.timeoutMs ?? 30_000;
@@ -137,7 +137,7 @@ export class LayerFlow {
       const data = text ? JSON.parse(text) : undefined;
       if (!res.ok) {
         const e = data?.error ?? {};
-        throw new LayerFlowError(res.status, e.code ?? "http_error", e.message ?? `Request failed (${res.status})`, e.details);
+        throw new AentazoError(res.status, e.code ?? "http_error", e.message ?? `Request failed (${res.status})`, e.details);
       }
       return data as T;
     } finally {
@@ -208,7 +208,7 @@ export class LayerFlow {
 }
 
 /**
- * Verify an incoming LayerFlow webhook (X-LayerFlow-Signature: sha256=<hex>) using Web Crypto.
+ * Verify an incoming Aentazo webhook (X-Aentazo-Signature: sha256=<hex>) using Web Crypto.
  * Pass the RAW request body string, exactly as received.
  */
 export async function verifyWebhook(rawBody: string, signatureHeader: string | null, secret: string): Promise<boolean> {
@@ -224,14 +224,5 @@ export async function verifyWebhook(rawBody: string, signatureHeader: string | n
   return diff === 0;
 }
 
-export default LayerFlow;
+export default Aentazo;
 
-/* Aentazo names. The product was renamed from LayerFlow; the old names stay as aliases so existing code keeps working.
- *
- *   import { Aentazo } from "@aentazo/sdk";
- *   const az = new Aentazo({ apiKey: process.env.AENTAZO_KEY!, baseUrl: "https://app.example.com" });
- *   await az.workflows.run("<pipeline id>", { input: { data: { city: "mumbai" } } }, { idempotencyKey: "city-mumbai-2026-12-01" });
- *
- * Outbound webhooks carry X-Aentazo-Signature (and X-LayerFlow-Signature with the same value): verifyWebhook accepts either. */
-export { LayerFlow as Aentazo, LayerFlowError as AentazoError };
-export type { LayerFlowOptions as AentazoOptions };

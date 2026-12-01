@@ -12,10 +12,10 @@ import re
 from urllib.parse import urljoin, urlsplit
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.canonical import canonicalize
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.canonical import canonicalize
+from aentazo.services.fetcher import FetchError
 
 
 def _origin(url: str) -> str:

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ApprovalBanner } from "@/components/agents/approval-banner";
+import { ChatPanel } from "@/components/brain/chat-panel";
 import { CopyField, StatusPill, iconFor, usePermissions } from "@/components/platform/kit";
 import { Character } from "@/components/room/character";
 import { EventTicker } from "@/components/room/event-ticker";
@@ -212,6 +213,16 @@ function TeamRoom() {
               <EventTicker events={live.data?.events ?? []} empty="No events yet." />
             </Card>
           </div>
+          <ChatPanel
+            key={`room:${team.key}`}
+            scope={`room:${team.key}`}
+            title={`Ask the ${team.name}`}
+            suggestions={[
+              "What did you do in the last run?",
+              ...(team.workflows[0] ? [`Run the ${team.workflows[0].name}`] : []),
+              "Remember that our brand never says 'cheapest'",
+            ]}
+          />
           {team.datasets.length ? (
             <Card>
               <CardHeader title="Data this room keeps" />

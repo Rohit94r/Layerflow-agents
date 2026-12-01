@@ -23,10 +23,10 @@ from aentazo.harness.budgets import Budget
 from aentazo.harness.context import AgentCall
 from aentazo.harness.registry import get_registry, resolve_runner
 from aentazo.harness.teams import model_for
-from app.agents.base import AgentContext, TenantSnapshot
-from app.platform.flow import FlowItem
-from app.platform.runtime import RunContext, StepAgent
-from app.providers.registry import get_provider
+from aentazo.core.agent import AgentContext, TenantSnapshot
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.runtime import RunContext, StepAgent
+from aentazo.providers.registry import get_provider
 
 API = "/api/v1"
 

@@ -6,8 +6,8 @@ from __future__ import annotations
 import pytest
 
 from aentazo.harness.contracts import check_output
-from app.platform.flow import FlowItem
-from app.platform.runtime import AwaitingApproval
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.runtime import AwaitingApproval
 from tests.agents.ops_helpers import content_row, webhook_to_live
 from tests.fixtures.ops import HOOK_INBOX
 from tests.harness_helpers import agent_call, run_agent

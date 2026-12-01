@@ -8,9 +8,9 @@ from __future__ import annotations
 from typing import Any
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.fetcher import FetchError
 
 
 def message(d: dict[str, Any]) -> str:
@@ -28,7 +28,7 @@ def message(d: dict[str, Any]) -> str:
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
-    from app.platform.connections import DeliveryError
+    from aentazo.platform.connections import DeliveryError
 
     conns = [str(c) for c in call.setting("notify_connections", []) or [] if c]
     cats = set(call.setting("notify_categories", ["hot"]) or ["hot"])

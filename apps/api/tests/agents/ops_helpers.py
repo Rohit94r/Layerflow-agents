@@ -6,9 +6,9 @@ import uuid
 from typing import Any
 
 from aentazo.harness.registry import get_registry
-from app.core.db import session_factory
-from app.models import ContentItem, PipelineRun
-from app.platform.content import make_variant
+from aentazo.core.db import session_factory
+from aentazo.models import ContentItem, PipelineRun
+from aentazo.platform.content import make_variant
 
 API = "/api/v1"
 

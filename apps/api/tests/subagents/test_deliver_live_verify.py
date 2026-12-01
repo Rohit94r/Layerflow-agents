@@ -4,7 +4,7 @@ its image must load; every check is saved; a failure is flagged, never hidden.""
 from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 from tests.agents.ops_helpers import LIVE_CHECK_FIELDS
 from tests.agents.seo_team_helpers import dataset_rows, make_dataset
 from tests.fixtures.ops import LIVE, MATCH_SEO

@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
-from app.platform.flow import FlowItem
-from app.platform.media import is_open
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.media import is_open
 from tests.agents.seo_create_helpers import ARTICLE, run_team, team
 
 CONFIG = {"image_providers": ["openverse", "wikimedia"], "min_width": 600, "require_open_license": True}

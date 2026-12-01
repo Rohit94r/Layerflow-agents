@@ -15,9 +15,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aentazo.harness.registry import APPROVAL, Registry, Team, get_registry
-from app.core.db import utcnow
-from app.core.security import encrypt_secret
-from app.models import Agent, AgentVersion, Dataset, Pipeline, PipelineVersion, Tenant
+from aentazo.core.db import utcnow
+from aentazo.core.security import encrypt_secret
+from aentazo.models import Agent, AgentVersion, Dataset, Pipeline, PipelineVersion, Tenant
 
 
 class TeamNotFound(KeyError):
@@ -62,7 +62,7 @@ async def activate_team(
     check_quota: bool = True,
 ) -> dict[str, Any]:
     """Caller commits. Returns {datasets, agents, pipelines, skipped} with ids, so the dashboard can link them."""
-    from app.platform.catalog import AGENT_KINDS, validate_config
+    from aentazo.platform.catalog import AGENT_KINDS, validate_config
 
     reg = get_registry()
     team = reg.teams.get(team_key)
@@ -94,7 +94,7 @@ async def activate_team(
     existing = {a.kind: a for a in (await db.execute(select(Agent).where(Agent.tenant_id == tenant.id))).scalars()}
     missing = [k for k in keys if k not in existing]
     if check_quota and missing:
-        from app.platform.plans import check_agents
+        from aentazo.platform.plans import check_agents
 
         await check_agents(db, tenant, adding=len(missing))
     by_key: dict[str, Agent] = {}

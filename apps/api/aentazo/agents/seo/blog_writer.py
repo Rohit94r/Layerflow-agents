@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.checklist import contains_keyword, first_words, h1_of, placeholders, plain
-from app.platform.flow import FlowItem
-from app.services.text import word_count
+from aentazo.platform.flow import FlowItem
+from aentazo.services.text import word_count
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from app.services.extractor import extract
-from app.services.feeds import FeedParseError, parse_gdelt, parse_hn, parse_reddit, parse_rss, parse_source
-from app.services.fetcher import FetchError, _is_public_ip
-from app.services.images import ImageCandidate, candidates_from_html, pick_image
+from aentazo.services.extractor import extract
+from aentazo.services.feeds import FeedParseError, parse_gdelt, parse_hn, parse_reddit, parse_rss, parse_source
+from aentazo.services.fetcher import FetchError, _is_public_ip
+from aentazo.services.images import ImageCandidate, candidates_from_html, pick_image
 from tests.conftest import ARTICLE_1, RSS, make_fetcher
 
 

@@ -1,4 +1,4 @@
-"""`python -m app.cli seed-sample` — the CollegeApplier sample project (config/samples/collegeapplier.yaml).
+"""`python -m aentazo.cli seed-sample` — the CollegeApplier sample project (config/samples/collegeapplier.yaml).
 
 Creates (idempotently) the `collegeapplier` workspace, its SAMPLE colleges dataset (fictional names, illustrative
 figures, labelled as such), and activates the SEO Room and the Lead Room with the sample settings. It creates no
@@ -12,9 +12,9 @@ import yaml
 from sqlalchemy import select
 
 from aentazo.harness.install import activate_team
-from app.core.config import get_settings
-from app.core.db import session_factory
-from app.models import Dataset, Membership, Tenant, User
+from aentazo.core.config import get_settings
+from aentazo.core.db import session_factory
+from aentazo.models import Dataset, Membership, Tenant, User
 
 SAMPLE_PATH = ("samples", "collegeapplier.yaml")
 
@@ -26,7 +26,7 @@ def load_spec() -> dict[str, Any]:
 
 def _applicable(spec_overrides: dict[str, dict[str, Any]]) -> tuple[dict[str, dict[str, Any]], list[str]]:
     """Keep only settings the installed agents really have (manifests evolve; the sample must not break them)."""
-    from app.platform.catalog import AGENT_KINDS
+    from aentazo.platform.catalog import AGENT_KINDS
 
     out: dict[str, dict[str, Any]] = {}
     dropped: list[str] = []
@@ -42,7 +42,7 @@ def _applicable(spec_overrides: dict[str, dict[str, Any]]) -> tuple[dict[str, di
 
 
 async def seed_collegeapplier(*, admin_email: str | None = None) -> dict[str, Any]:
-    from app.platform.datasets import upsert_record
+    from aentazo.platform.datasets import upsert_record
 
     spec = load_spec()
     ws = spec["workspace"]

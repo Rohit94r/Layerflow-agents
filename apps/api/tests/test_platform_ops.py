@@ -1,4 +1,4 @@
-"""Platform wave 2: memberships/roles/support access, cross-tenant isolation, plans + quotas, catalogue, agent
+"""Platform wave 2: memberships/roles/support access, cross-tenant isolation, plans + quotas, agent
 lifecycle + versions, execution events + SSE, workflow steps v2 (approval, condition, on_error), packages,
 public execution API (scopes, idempotency), lead management end to end, model fallback, job recovery."""
 
@@ -13,10 +13,10 @@ import pytest
 import pytest_asyncio
 from sqlalchemy import select, update
 
-from app.core.db import session_factory, utcnow
-from app.core.security import hash_password
-from app.models import AuditLog, ContentItem, ExecutionEvent, Job, Membership, Tenant, User
-from app.platform.net import set_fetcher_factory
+from aentazo.core.db import session_factory, utcnow
+from aentazo.core.security import hash_password
+from aentazo.models import AuditLog, ContentItem, ExecutionEvent, Job, Membership, Tenant, User
+from aentazo.platform.net import set_fetcher_factory
 from tests.conftest import ADMIN_EMAIL, ADMIN_PASSWORD, CRM_INBOX, WEBHOOK_INBOX, login, make_fetcher
 
 API = "/api/v1"
@@ -35,7 +35,7 @@ def _net():
 
 @pytest_asyncio.fixture
 async def new_client(tenant):
-    from app.main import app
+    from aentazo.main import app
 
     clients: list[httpx.AsyncClient] = []
 
@@ -96,7 +96,7 @@ async def test_cross_tenant_isolation(authed, new_client, worker):
         await db.commit()
         b_content_id = str(b_content.id)
 
-    a = authed  # owner of "ten", not a platform admin
+    a = authed  # owner of "acme", not a platform admin
     for path in (f"/agents/{b_agent['id']}", f"/agents/{b_agent['id']}/events", f"/agents/{b_agent['id']}/executions", f"/runs/{b_run['id']}",
                  f"/runs/{b_run['id']}/events", f"/pipelines/{b_pipe['id']}", f"/content/{b_content_id}", f"/datasets/{b_ds['id']}",
                  f"/datasets/{b_ds['id']}/records", f"/connections/{b_conn['id']}/deliveries"):
@@ -152,16 +152,16 @@ async def test_roles_permissions_members_and_last_owner(authed, new_client):
     assert {m["role"] for m in members} == {"owner", "operator"}  # legacy owner + reviewer migrated
     invited = {}
     for role in ("viewer", "operator", "developer", "analyst", "admin"):
-        r = await authed.post(f"{API}/members", json={"email": f"{role}@ten.example", "role": role})
+        r = await authed.post(f"{API}/members", json={"email": f"{role}@acme.example", "role": role})
         assert r.status_code == 200, r.text
         invited[role] = r.json()
         assert invited[role]["temp_password"] and invited[role]["member"]["status"] == "invited"
-    assert (await authed.post(f"{API}/members", json={"email": "viewer@ten.example", "role": "viewer"})).status_code == 409
+    assert (await authed.post(f"{API}/members", json={"email": "viewer@acme.example", "role": "viewer"})).status_code == 409
 
     clients = {}
     for role, res in invited.items():
         c = new_client()
-        r = await c.post(f"{API}/auth/login", json={"email": f"{role}@ten.example", "password": res["temp_password"]})
+        r = await c.post(f"{API}/auth/login", json={"email": f"{role}@acme.example", "password": res["temp_password"]})
         assert r.status_code == 200
         c.headers["X-CSRF-Token"] = c.cookies.get("lf_csrf")
         clients[role] = c
@@ -177,16 +177,16 @@ async def test_roles_permissions_members_and_last_owner(authed, new_client):
     dev_agent = (await clients["developer"].post(f"{API}/agents", json={"name": "Dev agent", "kind": "seo_optimizer"})).json()
     assert await status("operator", "POST", f"/agents/{dev_agent['id']}/pause") == 200
     assert await status("viewer", "POST", f"/agents/{dev_agent['id']}/resume") == 403
-    assert await status("developer", "POST", "/members", {"email": "x@ten.example", "role": "viewer"}) == 403
+    assert await status("developer", "POST", "/members", {"email": "x@acme.example", "role": "viewer"}) == 403
     assert await status("developer", "POST", "/connections", {"name": "Hook", "kind": "webhook", "config": {"url": "https://c.example.com", "secret": "s"}}) == 200
     assert await status("operator", "POST", "/api-keys", {"name": "K", "scopes": ["content:read"]}) == 403
     assert await status("analyst", "GET", "/usage") == 200 and await status("analyst", "GET", "/audit") == 200
     assert await status("viewer", "GET", "/usage") == 403
     assert await status("analyst", "POST", "/agents", {"name": "A", "kind": "seo_optimizer"}) == 403
-    # newsroom routes follow the same permissions
-    assert await status("viewer", "POST", "/feed/refresh", {}) == 403
-    assert await status("operator", "PATCH", "/settings/tenant", {"name": "Hacked"}) == 403
-    assert await status("admin", "PATCH", "/settings/tenant", {"name": "TEN"}) == 200
+    # settings follow the same permissions
+    assert await status("viewer", "POST", "/settings/models/test", {}) == 403
+    assert await status("operator", "POST", "/settings/models", {"writer": "x"}) == 403
+    assert await status("admin", "POST", "/settings/models", {}) == 200
 
     owner_member = next(m for m in (await authed.get(f"{API}/members")).json()["items"] if m["role"] == "owner")
     assert (await clients["admin"].patch(f"{API}/members/{owner_member['id']}", json={"role": "viewer"})).status_code == 403
@@ -201,7 +201,7 @@ async def test_roles_permissions_members_and_last_owner(authed, new_client):
 
 
 async def test_register_creates_workspace_owner(client, monkeypatch):
-    from app.core.config import get_settings
+    from aentazo.core.config import get_settings
 
     body = {"company": "Acme Coaching", "name": "Asha", "email": "asha@acme.example", "password": "a-long-password", "website": "https://acme.example"}
     assert (await client.post(f"{API}/auth/register", json=body)).json()["error"]["code"] == "signup_disabled"
@@ -216,52 +216,7 @@ async def test_register_creates_workspace_owner(client, monkeypatch):
     assert (await client.post(f"{API}/auth/register", json=body)).json()["error"]["code"] == "email_taken"
 
 
-# ---------------------------------------------------------------- plans, quotas, catalogue
-async def test_quotas_and_catalogue_entitlement(authed, new_client, monkeypatch):
-    from app.platform import plans
-
-    await make_tenant()
-    b = await login(new_client(), B_EMAIL)
-    catalog = (await b.get(f"{API}/catalog")).json()["items"]
-    assert len(catalog) == 48 and all(c["everyday_use"] for c in catalog) and {"seo_site_auditor", "broken_link_checker", "lead_qualifier", "crm_sync", "support_assistant", "event_finder"} <= {c["key"] for c in catalog}
-    pro = next(c for c in catalog if c["key"] == "research_analyst")
-    assert pro["entitled"] is False and pro["pricing"]["tier"] == "pro"
-    r = await b.post(f"{API}/catalog/research_analyst/activate")
-    assert r.status_code == 403 and r.json()["error"]["code"] == "upgrade_required"
-    act = (await b.post(f"{API}/catalog/broken_link_checker/activate", json={"name": "Site audit"})).json()
-    assert act["source"] == "platform" and act["catalog_key"] == "broken_link_checker" and act["config"]["checks"] == "links" and act["version"] == 1 and "seo.analyze" in act["tools"]
-    assert next(c for c in (await b.get(f"{API}/catalog")).json()["items"] if c["key"] == "broken_link_checker")["activated_agent_ids"] == [act["id"]]
-
-    for i in range(4):
-        await agent(b, f"Agent {i}")
-    r = await b.post(f"{API}/agents", json={"name": "Sixth", "kind": "seo_optimizer"})
-    assert r.status_code == 429 and r.json()["error"]["code"] == "quota_exceeded" and r.json()["error"]["details"]["limit"] == 5
-    assert (await b.post(f"{API}/packages/lead_management/install")).status_code == 429
-
-    monkeypatch.setitem(plans.PLANS["free"]["limits"], "runs_per_day", 1)
-    p = await pipeline(b, "One", [{"agent_id": act["id"]}])
-    assert (await b.post(f"{API}/pipelines/{p['id']}/run")).status_code == 200
-    r = await b.post(f"{API}/pipelines/{p['id']}/run")
-    assert r.status_code == 429 and r.json()["error"]["details"]["metric"] == "runs_per_day"
-    usage = (await b.get(f"{API}/usage")).json()
-    assert usage["usage"]["agents"] == 5 and usage["usage"]["runs_today"] == 1 and len(usage["by_day"]) == 30
-
-    # Only a platform admin may change plan/status; suspension blocks runs.
-    assert (await b.patch(f"{API}/workspaces/beta", json={"plan": "pro"})).status_code == 403
-    async with session_factory()() as db:
-        await db.execute(update(User).where(User.email == ADMIN_EMAIL).values(is_platform_admin=True))
-        await db.commit()
-    assert (await authed.patch(f"{API}/workspaces/beta", json={"plan": "pro", "status": "suspended"})).json()["plan"] == "pro"
-    r = await b.post(f"{API}/pipelines/{p['id']}/run")
-    assert r.status_code == 423 and r.json()["error"]["code"] == "workspace_suspended"
-    assert (await b.post(f"{API}/catalog/research_analyst/activate")).status_code == 200  # pro plan now entitled
-    plans_list = (await authed.get(f"{API}/plans")).json()["items"]
-    assert [p_["key"] for p_ in plans_list] == ["free", "starter", "pro", "business", "enterprise"]
-    health = (await authed.get(f"{API}/platform/health")).json()
-    assert health["provider"] == "mock" and "queued" in health["queue"]
-    assert (await b.get(f"{API}/platform/health")).status_code == 403
-
-
+# ---------------------------------------------------------------- plans and quotas
 # ---------------------------------------------------------------- lifecycle, versions, events, SSE
 async def test_agent_lifecycle_versions_events_and_outputs(authed, worker):
     scraper = await agent(authed, "Scraper", "web_scraper", {
@@ -311,11 +266,11 @@ async def test_agent_lifecycle_versions_events_and_outputs(authed, worker):
 
 
 async def test_sse_stream_yields_events_and_resumes(authed):
-    from app.platform.events import emit
-    from app.platform.routers.ops import stream_events
+    from aentazo.platform.events import emit
+    from aentazo.api.ops import stream_events
 
     async with session_factory()() as db:
-        tid = (await db.execute(select(Tenant.id).where(Tenant.slug == "ten"))).scalar_one()
+        tid = (await db.execute(select(Tenant.id).where(Tenant.slug == "acme"))).scalar_one()
     run_id = uuid.uuid4()
     first = await emit(tid, "run.started", "first", run_id=run_id)
     await emit(tid, "step.log", "token=abc123secret should be hidden https://api.telegram.org/bot123:XYZ/sendMessage", run_id=run_id)
@@ -392,59 +347,6 @@ async def test_approval_step_condition_and_on_error(authed, worker):
 
 
 # ---------------------------------------------------------------- packages + lead management end to end
-async def test_lead_management_package_end_to_end(authed, worker):
-    packages = {p["key"]: p for p in (await authed.get(f"{API}/packages")).json()["items"]}
-    assert {"college_discovery", "executive_editorial", "news_publishing", "seo_automation", "lead_management", "customer_support",
-            "hackathon_listings", "ecommerce_price_watch"} <= set(packages)
-    assert packages["lead_management"]["required_integrations"] == ["rest_api"] and "crm_sync" in packages["lead_management"]["catalog_agents"]
-    first = (await authed.post(f"{API}/packages/lead_management/install")).json()
-    assert first["created"] == {"agents": 6, "pipelines": 1, "datasets": 1} and first["skipped"] == []
-    again = (await authed.post(f"{API}/packages/lead_management/install")).json()
-    assert again["created"] == {"agents": 0, "pipelines": 0, "datasets": 0} and "Lead Qualifier" in again["skipped"] and "Leads" in again["skipped"]
-    assert (await authed.get(f"{API}/packages")).json()["items"][[p["key"] for p in packages.values()].index("lead_management")]["installed"]["version"] == "1.0.0"
-
-    agents = {a["name"]: a for a in (await authed.get(f"{API}/agents")).json()["items"]}
-    assert agents["CRM Sync"]["source"] == "package" and agents["CRM Sync"]["package_key"] == "lead_management"
-    crm = (await authed.post(f"{API}/connections", json={"name": "CRM", "kind": "rest_api",
-                                                         "config": {"base_url": "https://crm.example.com/api", "auth_value": "Bearer crm-token-1"}})).json()
-    hook = (await authed.post(f"{API}/connections", json={"name": "Team hook", "kind": "webhook",
-                                                          "config": {"url": "https://client.example.com/team", "secret": "team-secret"}})).json()
-    assert (await authed.post(f"{API}/connections/{crm['id']}/test")).json()["ok"] is True
-    cfg = dict(agents["CRM Sync"]["config"])
-    await authed.patch(f"{API}/agents/{agents['CRM Sync']['id']}", json={"config": {**cfg, "connections": [crm["id"]]}})
-    ncfg = dict(agents["Follow-up Notifier"]["config"])
-    await authed.patch(f"{API}/agents/{agents['Follow-up Notifier']['id']}", json={"config": {**ncfg, "connections": [hook["id"]]}})
-
-    pipe = next(p for p in (await authed.get(f"{API}/pipelines")).json()["items"] if p["name"] == "Lead intake")
-    path = pipe["trigger"]["webhook_url"].split("http://testserver", 1)[1]
-    leads = {"items": [
-        {"title": "Riya", "data": {"email": "riya@example.com", "name": "Riya", "course": "MBA (weekend)", "city": "Pune", "message": "Fees?"}},
-        {"title": "Riya again", "data": {"email": "riya@example.com", "name": "Riya", "course": "MBA", "city": "Pune"}},
-        {"title": "Bad", "data": {"email": "not-an-email", "name": "Bad"}},
-        {"title": "Kabir", "data": {"email": "kabir@example.com", "name": "Kabir", "course": "Data Science", "city": "Mumbai"}},
-    ]}
-    run_id = (await authed.post(path, json=leads)).json()["run_id"]
-    await worker.drain()
-    run = (await authed.get(f"{API}/runs/{run_id}")).json()
-    assert run["status"] == "succeeded", run["steps"]
-    assert [s["status"] for s in run["steps"]] == ["succeeded"] * 6 and run["items_out"] == 2
-    ds = next(d for d in (await authed.get(f"{API}/datasets")).json()["items"] if d["slug"] == "leads")
-    recs = {r["key"]: r["data"] for r in (await authed.get(f"{API}/datasets/{ds['id']}/records")).json()["items"]}
-    assert set(recs) == {"riya@example.com", "kabir@example.com"}
-    assert recs["riya@example.com"]["assigned_to"] == "MBA admissions desk" and recs["kabir@example.com"]["assigned_to"] == "Tech courses desk"
-    assert len(CRM_INBOX) == 2 and CRM_INBOX[0].headers["authorization"] == "Bearer crm-token-1"
-    sent = json.loads(CRM_INBOX[0].content)
-    assert sent["email"] == "riya@example.com" and sent["owner"] == "MBA admissions desk"
-    assert len([r for r in WEBHOOK_INBOX if r.headers.get("x-layerflow-event") == "message"]) == 2
-    deliveries = (await authed.get(f"{API}/connections/{crm['id']}/deliveries")).json()["items"]
-    assert len([d for d in deliveries if d["event"] == "http.post"]) == 2 and all(d["ok"] for d in deliveries)
-    tool_events = [e for e in (await authed.get(f"{API}/runs/{run_id}/events")).json()["items"] if e["type"] == "tool.called"]
-    assert {"http.request", "notify.send", "dataset.upsert", "model.generate"} & {e["data"]["tool"] for e in tool_events} >= {"http.request", "notify.send", "dataset.upsert"}
-    assert "crm-token-1" not in json.dumps((await authed.get(f"{API}/runs/{run_id}/events")).json())
-    audit = (await authed.get(f"{API}/audit?action=tool.")).json()["items"]
-    assert {"tool.http.request", "tool.notify.send"} <= {a["action"] for a in audit}
-
-
 async def test_http_action_allowlist_and_side_effect_approval(authed, worker):
     crm = (await authed.post(f"{API}/connections", json={"name": "CRM", "kind": "rest_api", "config": {"base_url": "https://crm.example.com/api"}})).json()
     escape = await agent(authed, "Escape", "http_action", {"connections": [crm["id"]], "path": "https://evil.example.org/steal"})
@@ -490,11 +392,11 @@ async def test_public_run_api_scopes_and_idempotency(authed, worker):
 
 
 async def test_public_api_daily_quota(authed, monkeypatch):
-    from app.platform import plans
+    from aentazo.platform import plans
 
     key = (await authed.post(f"{API}/api-keys", json={"name": "K", "scopes": ["content:read"]})).json()["secret"]
     async with session_factory()() as db:
-        await db.execute(update(Tenant).where(Tenant.slug == "ten").values(plan="free"))
+        await db.execute(update(Tenant).where(Tenant.slug == "acme").values(plan="free"))
         await db.commit()
     monkeypatch.setitem(plans.PLANS["free"]["limits"], "api_calls_per_day", 2)
     h = {"X-API-Key": key}
@@ -518,7 +420,7 @@ async def test_tools_registry_and_new_kinds_inline(authed):
     fc = res["items"][0]["data"]["fact_check"]
     assert res["ok"] and fc["verified"] >= 1 and fc["unsupported"] >= 1 and "unsupported_claims" in res["items"][0]["flags"]
 
-    auditor = await agent(authed, "Auditor", "site_auditor", {"site_url": "https://theexecutivenarrative.com", "max_pages": 5})
+    auditor = await agent(authed, "Auditor", "site_auditor", {"site_url": "https://acme.example.com", "max_pages": 5})
     res = (await authed.post(f"{API}/agents/{auditor['id']}/test", json={})).json()
     assert res["ok"], res
     findings = {f["id"] for f in res["items"][0]["data"]["findings"]}
@@ -542,19 +444,13 @@ async def test_tools_registry_and_new_kinds_inline(authed):
     res = (await authed.post(f"{API}/agents/{report['id']}/test", json={"input": {"items": [ITEM]}})).json()
     assert res["ok"] and res["items"][0]["formats"]["article"].startswith("# Report")
 
-    researcher = await agent(authed, "Researcher", "researcher", {"question": "northwind warehouses", "search": "none", "max_sources": 2, "sources": [
-        {"url": "https://news.example.com/northwind-warehouses", "type": "html"}, {"url": "https://wire.example.org/northwind-analysis", "type": "html"}]})
-    res = (await authed.post(f"{API}/agents/{researcher['id']}/test", json={})).json()
-    assert res["ok"], res
-    brief = res["items"][0]
-    assert brief["data"]["evidence"]["key_facts"] and "## Sources" in brief["formats"]["article"]
 
 
 async def test_model_fallback_to_fast(authed):
-    from app.core.config import get_settings
-    from app.providers.base import ModelUnavailable
-    from app.providers.mock import MockProvider
-    from app.providers.registry import get_provider, set_provider
+    from aentazo.core.config import get_settings
+    from aentazo.providers.base import ModelUnavailable
+    from aentazo.providers.mock import MockProvider
+    from aentazo.providers.registry import get_provider, set_provider
 
     class WriterDown(MockProvider):
         async def generate(self, **kw):
@@ -576,7 +472,7 @@ async def test_model_fallback_to_fast(authed):
 
 
 async def test_runs_survive_worker_restart(authed, worker):
-    from app.queue import jobs as q
+    from aentazo.queue import jobs as q
 
     seo = await agent(authed, "SEO", "seo_optimizer")
     p = await pipeline(authed, "Resilient", [{"agent_id": seo["id"]}])

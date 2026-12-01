@@ -15,9 +15,9 @@ import uuid
 from typing import Any
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.fetcher import FetchError
 
 SKIP_FLAGS = ("quality_failed", "duplicate", "verify_failed")
 
@@ -26,9 +26,9 @@ async def publishing_connections(tenant_id: uuid.UUID, ids: list[str]) -> list[d
     """[{id, name, kind}] of the named connections (this workspace only), or of every publishing connection."""
     from sqlalchemy import select
 
-    from app.core.db import session_factory
-    from app.models import Connection
-    from app.platform.tools import TOOLS
+    from aentazo.core.db import session_factory
+    from aentazo.models import Connection
+    from aentazo.platform.tools import TOOLS
 
     kinds = set(TOOLS["publish.connection"].requires_connection or [])
     async with session_factory()() as db:

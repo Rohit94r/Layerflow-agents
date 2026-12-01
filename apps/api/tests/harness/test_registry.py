@@ -51,7 +51,7 @@ def test_compositions_reference_real_subagents_and_primaries_run_something():
 
 
 def test_primary_agents_are_platform_kinds_but_not_engines():
-    from app.platform.catalog import AGENT_KINDS, validate_config
+    from aentazo.platform.catalog import AGENT_KINDS, validate_config
 
     reg = get_registry()
     for p in reg.primaries():

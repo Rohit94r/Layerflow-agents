@@ -27,7 +27,7 @@ PROMPT = ('A lead scored 85 (hot) because: budget stated ≥ threshold (+25), ti
 
 
 async def _structured_call(provider, model: str) -> Reason:
-    from app.agents.base import parse_json
+    from aentazo.core.agent import parse_json
 
     result = await provider.generate(model=model, system=SYSTEM, prompt=PROMPT + '\nJSON: {"reason": "...", "category": "hot"}',
                                      schema=Reason.model_json_schema(), temperature=0.1, max_tokens=200, timeout_s=300, task="integration")
@@ -36,8 +36,8 @@ async def _structured_call(provider, model: str) -> Reason:
 
 @pytest.mark.skipif(not os.environ.get("INTEGRATION_OLLAMA_URL"), reason="set INTEGRATION_OLLAMA_URL to a running Ollama")
 async def test_real_ollama_fast_model_returns_schema_valid_json():
-    from app.core.config import get_settings
-    from app.providers.ollama import OllamaProvider
+    from aentazo.core.config import get_settings
+    from aentazo.providers.ollama import OllamaProvider
 
     provider = OllamaProvider(os.environ["INTEGRATION_OLLAMA_URL"])
     health = await provider.health()
@@ -50,7 +50,7 @@ async def test_real_ollama_fast_model_returns_schema_valid_json():
 
 @pytest.mark.skipif(not os.environ.get("INTEGRATION_OPENAI_URL"), reason="set INTEGRATION_OPENAI_URL (+ _KEY, _MODEL)")
 async def test_real_openai_compatible_endpoint_returns_schema_valid_json():
-    from app.providers.openai_compat import OpenAICompatProvider
+    from aentazo.providers.openai_compat import OpenAICompatProvider
 
     provider = OpenAICompatProvider(os.environ["INTEGRATION_OPENAI_URL"], os.environ.get("INTEGRATION_OPENAI_KEY", ""))
     out = await _structured_call(provider, os.environ.get("INTEGRATION_OPENAI_MODEL", "gpt-4o-mini"))

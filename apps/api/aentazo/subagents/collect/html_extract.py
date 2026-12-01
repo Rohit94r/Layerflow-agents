@@ -6,11 +6,11 @@ only their summary. Items without a URL, failed fetches and passthrough items ar
 from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.fetcher import FetchError
-from app.services.htmlmeta import parse_page
-from app.services.text import truncate_words, word_count
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.fetcher import FetchError
+from aentazo.services.htmlmeta import parse_page
+from aentazo.services.text import truncate_words, word_count
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

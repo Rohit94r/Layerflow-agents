@@ -12,10 +12,10 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.verify import compare, expected_image
-from app.core.db import utcnow
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.fetcher import FetchError
+from aentazo.core.db import utcnow
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.fetcher import FetchError
 
 
 def live_url_of(it: FlowItem) -> str | None:

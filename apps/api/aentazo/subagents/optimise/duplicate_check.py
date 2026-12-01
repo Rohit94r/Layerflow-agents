@@ -4,9 +4,9 @@ batch)? Text: 5-word shingle containment; titles: SimHash fingerprint distance. 
 from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.services.dedupe import fingerprint, is_title_duplicate
-from app.services.text import containment, shingles
+from aentazo.platform.flow import FlowItem
+from aentazo.services.dedupe import fingerprint, is_title_duplicate
+from aentazo.services.text import containment, shingles
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

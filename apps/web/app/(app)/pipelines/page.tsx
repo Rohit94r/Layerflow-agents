@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Clock, Hand, Play, Plus, Store, Webhook, Workflow } from "lucide-react";
+import { ChevronRight, Clock, DoorOpen, Hand, Play, Plus, Webhook, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AgentGlyph, Empty, StatusPill, categoryOf, formatEvery, usePermissions } from "@/components/platform/kit";
@@ -27,8 +27,8 @@ export default function PipelinesPage() {
         subtitle="Agents chained step by step. Each step hands its items to the next."
         actions={
           <>
-            <Button icon={<Store className="size-3.5" />} onClick={() => router.push("/catalogue")}>
-              Agent catalogue
+            <Button icon={<DoorOpen className="size-3.5" />} onClick={() => router.push("/teams")}>
+              Rooms
             </Button>
             <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => router.push("/pipelines/new")} disabledReason={perms.reason("agents.manage")}>
               New workflow
@@ -48,10 +48,10 @@ export default function PipelinesPage() {
         <Empty
           icon={<Workflow />}
           title="No workflows yet"
-          body="Chain agents into a workflow: collect → clean → write → publish. Activate the agents you need from the catalogue first."
+          body="Activating a room installs its workflows (e.g. SEO Content Team, Lead Desk). You can also chain your own agents step by step."
           action={
             <div className="flex gap-2">
-              <Button onClick={() => router.push("/catalogue")}>Browse agents</Button>
+              <Button onClick={() => router.push("/teams")}>Open the rooms</Button>
               <Button variant="primary" onClick={() => router.push("/pipelines/new")}>
                 New workflow
               </Button>

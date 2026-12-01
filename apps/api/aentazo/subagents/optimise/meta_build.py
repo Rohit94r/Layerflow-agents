@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.meta import build_seo
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

@@ -45,39 +45,6 @@ export function titleCase(s: string): string {
   return s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-export const STATE_LABEL: Record<string, string> = {
-  queued: "Queued",
-  researching: "Researching",
-  drafting: "Drafting",
-  editing: "Editing",
-  seo: "SEO",
-  qa: "QA",
-  in_review: "In review",
-  approved: "Approved",
-  scheduled: "Scheduled",
-  publishing: "Publishing",
-  published: "Published",
-  archived: "Archived",
-  needs_sources: "Needs more sources",
-  failed: "Failed",
-};
-
-export const JOB_LABEL: Record<string, string> = {
-  discover: "Discovery",
-  research: "Research",
-  write: "Write",
-  edit: "Edit",
-  seo: "SEO",
-  qa: "QA",
-  publish: "Publish",
-  social: "LinkedIn draft",
-  distribute: "LinkedIn post",
-  crawl_inventory: "Site crawl",
-  crawl_competitors: "Competitor crawl",
-  eval: "Evaluation",
-  maintenance: "Maintenance",
-};
-
 export function hostOf(url: string | null | undefined): string {
   if (!url) return "";
   try {

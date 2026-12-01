@@ -11,10 +11,10 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.leads.scoring import CATEGORY_RANK
-from app.core.db import utcnow
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.fetcher import FetchError
+from aentazo.core.db import utcnow
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.fetcher import FetchError
 
 SENT_FIELDS = ("lead_id", "name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "source", "source_url",
                "score", "category", "owner", "reason", "captured_at")
@@ -25,7 +25,7 @@ def crm_body(data: dict[str, Any]) -> dict[str, Any]:
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
-    from app.platform.connections import DeliveryError
+    from aentazo.platform.connections import DeliveryError
 
     conns = [str(c) for c in call.setting("crm_connection", []) or [] if c]
     min_rank = CATEGORY_RANK.get(str(call.setting("crm_min_category", "warm")), 2)

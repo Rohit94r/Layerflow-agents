@@ -24,5 +24,5 @@ $COMPOSE exec -T ollama ollama run "${MODEL_FAST:-qwen2.5:3b-instruct}" "Reply w
 
 $COMPOSE exec -T ollama ollama list
 $COMPOSE exec -T ollama ollama ps
-echo "Models ready. Check the agent registry: docker compose exec api python -m app.cli doctor"
-echo "Measure real speed:                    docker compose exec api python /srv/layerflow/scripts/bench_model.py"
+echo "Models ready. Check the agent registry: docker compose exec api python -m aentazo.cli doctor"
+echo "Measure real speed (from a dev machine): python scripts/bench_model.py --runs 3"

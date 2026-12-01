@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
-from app.platform.catalog import AGENT_KINDS
+from aentazo.platform.catalog import AGENT_KINDS
 from tests.agents.seo_team_helpers import SITE, make_content, make_dataset, run_team, team_context
 from tests.harness_helpers import agent_call, run_agent
 

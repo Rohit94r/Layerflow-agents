@@ -7,8 +7,8 @@ import json
 import pytest
 
 from aentazo.harness.contracts import check_output
-from app.platform.flow import FlowItem
-from app.platform.runtime import AwaitingApproval
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.runtime import AwaitingApproval
 from tests.agents.ops_helpers import slack_connection
 from tests.harness_helpers import agent_call, run_agent
 from tests.web_fixtures import SENT

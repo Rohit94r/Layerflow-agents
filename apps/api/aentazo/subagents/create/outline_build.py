@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.checklist import contains_keyword, headline_case, placeholders
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.text import sentences, truncate_words
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.text import sentences, truncate_words
 
 H1_MAX = 70
 MIN_SECTIONS, MAX_SECTIONS, MAX_SLOTS = 4, 7, 3

@@ -17,14 +17,14 @@ from pydantic import BaseModel
 
 from aentazo.harness.budgets import Budget, BudgetExceeded
 from aentazo.harness.manifest import Manifest
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 T = TypeVar("T", bound=BaseModel)
 
 
 @dataclass
 class AgentCall:
-    rctx: Any  # app.platform.runtime.RunContext
+    rctx: Any  # aentazo.platform.runtime.RunContext
     manifest: Manifest  # the definition running now (sub-agent, or the primary for its @self step)
     primary: Manifest  # the primary agent this step belongs to
     config: dict[str, Any]  # primary agent's validated config (client rules) + this step's composition config
@@ -80,7 +80,7 @@ class AgentCall:
 
     # ---------------------------------------------------------------- tools
     async def tool(self, key: str, summary: Callable[[Any], dict[str, Any]] | None = None, **args: Any) -> Any:
-        from app.platform.tools import ToolNotAllowed, invoke
+        from aentazo.platform.tools import ToolNotAllowed, invoke
 
         if key not in (self.rctx.agent.tools or []):
             await self.emit("tool.denied", f"{self.manifest.name} may not use {key}", level="warn",
@@ -102,14 +102,36 @@ class AgentCall:
         pkey = f"agents/{key}" if key else m.prompt_key
         if pkey in self._prompts:
             return self._prompts[pkey]
-        from app.core.db import session_factory
-        from app.services.prompts import get_prompt
+        from aentazo.core.db import session_factory
+        from aentazo.services.prompts import get_prompt
 
         async with session_factory()() as db:
             ref = await get_prompt(db, self.tenant.id, pkey)
         body = ref.body or f"You are the {m.name} agent. {m.description}"
+        if key is None:
+            brain = await self._brain_context()
+            if brain:
+                body = f"{body}\n\n{brain}"
         self._prompts[pkey] = body
         return body
+
+    async def _brain_context(self) -> str:
+        """The workspace brain for this agent: WORKSPACE MEMORY (workspace + room + agent scopes) and the skills
+        attached to the primary agent. A missing or empty brain never breaks a run."""
+        from sqlalchemy.exc import OperationalError, ProgrammingError
+
+        from aentazo.brain.memory import snapshot
+        from aentazo.brain.skills import skills_for_agent, skills_prompt_block
+        from aentazo.core.db import session_factory
+
+        p = self.primary
+        try:
+            async with session_factory()() as db:
+                memory = await snapshot(db, self.tenant.id, ["workspace", f"room:{p.team}", f"agent:{p.key}"])
+                skills = skills_prompt_block(await skills_for_agent(db, self.tenant.id, p.key))
+        except (OperationalError, ProgrammingError):
+            return ""
+        return "\n\n".join(x for x in (memory, skills) if x)
 
     async def model(
         self,
@@ -125,7 +147,7 @@ class AgentCall:
         role: str | None = None,
     ) -> T:
         """One schema-validated model call. `role` picks a model profile (fast / writer); default is the agent's."""
-        from app.queue.jobs import PermanentError
+        from aentazo.queue.jobs import PermanentError
 
         m = self.manifest
         if not m.uses_model:
@@ -158,7 +180,7 @@ class AgentCall:
         """Call right before an external effect. Returns True when the effect may happen now. Raises
         AwaitingApproval (the run pauses, checkpointed at this sub-step) when the workspace policy wants a human
         decision that has not been given. Test runs (persist=False) never act: they return False."""
-        from app.platform.runtime import AwaitingApproval
+        from aentazo.platform.runtime import AwaitingApproval
 
         if not self.persist:
             self.notes.append(f"Test run: would {what} ({pending} item(s)); nothing was sent")
@@ -181,8 +203,8 @@ class AgentCall:
     async def for_each(self, items: list[FlowItem], fn: Callable[[FlowItem], Awaitable[FlowItem | None]], *, label: str) -> list[FlowItem]:
         """Per-item work: one bad item is flagged and kept; the step fails only when every item failed. Budget and
         permission errors stop the whole step at once (they are harness decisions, not data problems)."""
-        from app.platform.tools import ToolNotAllowed
-        from app.queue.jobs import JobError, PermanentError
+        from aentazo.platform.tools import ToolNotAllowed
+        from aentazo.queue.jobs import JobError, PermanentError
 
         out: list[FlowItem] = []
         failures = 0

@@ -1,42 +1,82 @@
 #!/usr/bin/env bash
-# Aentazo VPS backup: database dump + artifacts (scripts/backup.sh, which also pushes offsite with rclone when
-# BACKUP_RCLONE_REMOTE is set) plus the uploaded images of every workspace (the `site` volume).
+# Aentazo backup (second copy; Neon's point-in-time restore is the primary backup of the database).
 #
-#   sudo bash scripts/vps/backup.sh          # the systemd timer runs scripts/backup.sh daily at 02:00
-#   bash scripts/restore_check.sh            # prove the newest dump restores
+#   1. pg_dump of the Neon database (DATABASE_URL_DIRECT, else DATABASE_URL) through a throwaway postgres client
+#      container — nothing to install on the host, and the client matches Neon's Postgres version
+#   2. uploaded images of every workspace (the `site` volume) and artifacts
+#   3. keeps the newest $BACKUP_KEEP (default 14) of each, then copies offsite with rclone when BACKUP_RCLONE_REMOTE is set
+#
+#   sudo bash scripts/vps/backup.sh          # also run daily at 02:00 by infra/systemd/aentazo-backup.timer
+#   bash scripts/vps/restore-check.sh        # prove the newest dump restores
 set -euo pipefail
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
-
-bash scripts/backup.sh
-
 if [[ -f .env ]]; then
   set -a
   # shellcheck disable=SC1091
   source .env
   set +a
 fi
-BACKUP_DIR="${BACKUP_DIR:-$ROOT/data/backups}"
-case "$BACKUP_DIR" in /data/*) BACKUP_DIR="$ROOT/data/backups" ;; esac   # container path in .env → host path
+
+BACKUP_DIR="$ROOT/data/backups"
 KEEP="${BACKUP_KEEP:-14}"
 STAMP="$(date +%F-%H%M)"
+PG_IMAGE="${PG_CLIENT_IMAGE:-postgres:17-alpine}"
+COMPOSE="docker compose -f docker-compose.yml"
 mkdir -p "$BACKUP_DIR"
+log() { printf '%s [backup] %s\n' "$(date -u +%FT%TZ)" "$*"; }
 
-SITE_FILE="$BACKUP_DIR/site-$STAMP.tar.gz"
-if docker compose -f docker-compose.yml exec -T api sh -c 'test -d /data/site' >/dev/null 2>&1; then
-  docker compose -f docker-compose.yml exec -T api tar -czf - -C /data site > "$SITE_FILE.partial"
-  if gzip -t "$SITE_FILE.partial" 2>/dev/null; then
-    mv "$SITE_FILE.partial" "$SITE_FILE"
-    echo "site media archived → $SITE_FILE ($(du -h "$SITE_FILE" | cut -f1))"
+# libpq URL from the app URL: drop the "+asyncpg" driver suffix; keep sslmode/channel_binding for Neon.
+DB_URL="${DATABASE_URL_DIRECT:-${DATABASE_URL:-}}"
+DB_URL="${DB_URL/postgresql+asyncpg:/postgresql:}"
+DB_URL="${DB_URL/postgres+asyncpg:/postgresql:}"
+
+# ── 1. Database ───────────────────────────────────────────────────────────
+if [[ "$DB_URL" == postgres* ]]; then
+  DUMP_FILE="$BACKUP_DIR/aentazo-$STAMP.dump.gz"
+  log "dumping the database → $DUMP_FILE"
+  # --network host so a local-db profile (127.0.0.1:5432 via the dev override) works too.
+  docker run --rm --network host "$PG_IMAGE" pg_dump -Fc --no-owner "$DB_URL" | gzip > "$DUMP_FILE.partial"
+  if [[ ! -s "$DUMP_FILE.partial" ]] || ! gzip -t "$DUMP_FILE.partial"; then
+    rm -f "$DUMP_FILE.partial"
+    log "ERROR: dump is empty or corrupt"
+    exit 1
+  fi
+  mv "$DUMP_FILE.partial" "$DUMP_FILE"
+  log "database dump ok ($(du -h "$DUMP_FILE" | cut -f1))"
+else
+  log "DATABASE_URL is not Postgres (SQLite?): database dump skipped"
+fi
+
+# ── 2. Uploaded images + artifacts (named volumes, read through the api container) ──
+for vol in site artifacts; do
+  FILE="$BACKUP_DIR/$vol-$STAMP.tar.gz"
+  if $COMPOSE exec -T api sh -c "test -d /data/$vol" >/dev/null 2>&1; then
+    $COMPOSE exec -T api tar -czf - -C /data "$vol" > "$FILE.partial" || true
+    if gzip -t "$FILE.partial" 2>/dev/null; then
+      mv "$FILE.partial" "$FILE"
+      log "$vol archived → $FILE ($(du -h "$FILE" | cut -f1))"
+    else
+      rm -f "$FILE.partial"
+      log "WARNING: $vol archive was empty or corrupt"
+    fi
+  fi
+done
+
+# ── 3. Retention ──────────────────────────────────────────────────────────
+for pattern in 'aentazo-*.dump.gz' 'site-*.tar.gz' 'artifacts-*.tar.gz'; do
+  # shellcheck disable=SC2012
+  ls -1t "$BACKUP_DIR"/$pattern 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f
+done
+
+# ── 4. Offsite (optional) ─────────────────────────────────────────────────
+if [[ -n "${BACKUP_RCLONE_REMOTE:-}" ]]; then
+  if command -v rclone >/dev/null 2>&1; then
+    log "copying backups offsite → $BACKUP_RCLONE_REMOTE"
+    rclone copy "$BACKUP_DIR" "$BACKUP_RCLONE_REMOTE" --include 'aentazo-*.dump.gz' --include 'site-*.tar.gz' --include 'artifacts-*.tar.gz'
   else
-    rm -f "$SITE_FILE.partial"
-    echo "WARNING: site media archive was empty or corrupt" >&2
+    log "WARNING: BACKUP_RCLONE_REMOTE is set but rclone is not installed; offsite copy skipped"
   fi
 fi
-
-# Keep the newest $KEEP site archives.
-ls -1t "$BACKUP_DIR"/site-*.tar.gz 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm -f
-
-if [[ -n "${BACKUP_RCLONE_REMOTE:-}" ]] && command -v rclone >/dev/null; then
-  rclone copy "$BACKUP_DIR" "$BACKUP_RCLONE_REMOTE" --include "site-*.tar.gz" --quiet && echo "site media copied offsite"
-fi
+log "done"

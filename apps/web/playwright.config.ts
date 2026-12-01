@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Runs the demo script (legacy/ten/docs/demo-script-ten.md) against an already running stack, e.g.
+// Runs the end-to-end tests in tests/e2e (rooms.spec.ts) against an already running stack (APP_ENV must not be production), e.g.
 //   MODEL_PROVIDER=mock docker compose up -d
 //   E2E_BASE_URL=http://localhost:3000 E2E_EMAIL=admin@example.com E2E_PASSWORD=… npx playwright test
 export default defineConfig({

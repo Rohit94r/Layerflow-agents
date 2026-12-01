@@ -8,14 +8,14 @@ import re
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
-from app.platform.extract import page_text, parse_html
-from app.platform.kinds.site_auditor import CHECKS, SEVERITY_ORDER
-from app.platform.webparse import page_links
-from app.services.canonical import canonicalize
-from app.services.dedupe import fingerprint, hamming
-from app.services.htmlmeta import parse_page
-from app.services.seo_rules import META_MAX, META_MIN, TITLE_MAX, TITLE_MIN
-from app.services.text import word_count
+from aentazo.platform.extract import page_text, parse_html
+from aentazo.platform.kinds.site_auditor import CHECKS, SEVERITY_ORDER
+from aentazo.platform.webparse import page_links
+from aentazo.services.canonical import canonicalize
+from aentazo.services.dedupe import fingerprint, hamming
+from aentazo.services.htmlmeta import parse_page
+from aentazo.services.seo_rules import META_MAX, META_MIN, TITLE_MAX, TITLE_MIN
+from aentazo.services.text import word_count
 
 EXTRA_CHECKS: dict[str, tuple[str, str, str, str]] = {
     "unreachable": ("Unreachable pages", "critical", "The page could not be fetched", "Check the server, DNS and robots.txt"),

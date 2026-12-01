@@ -17,10 +17,10 @@ from aentazo.harness.context import AgentCall
 from aentazo.seo.checklist import NumberIndex, contains_keyword, evidence_corpus, is_stuffed, placeholders, plain
 from aentazo.seo.meta import summary_from
 from aentazo.subagents.create.outline_build import evidence_of, has_local_data, keyword_of
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services import banned as banned_mod
-from app.services.text import numbers_in, sentences, word_count
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services import banned as banned_mod
+from aentazo.services.text import numbers_in, sentences, word_count
 
 
 class SectionOut(BaseModel):

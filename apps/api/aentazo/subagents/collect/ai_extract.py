@@ -9,10 +9,10 @@ import re
 from typing import Any
 
 from aentazo.harness.context import AgentCall
-from app.agents.base import AgentOutputError
-from app.platform.datasets import coerce_value
-from app.platform.extract import PAGE_TEXT_CAP, extraction_schema
-from app.platform.flow import FlowItem
+from aentazo.core.agent import AgentOutputError
+from aentazo.platform.datasets import coerce_value
+from aentazo.platform.extract import PAGE_TEXT_CAP, extraction_schema
+from aentazo.platform.flow import FlowItem
 
 NUMBER_HINTS = ("fee", "fees", "price", "cost", "rank", "rate", "package", "salary", "seats", "score", "rating", "count", "year")
 LIST_HINTS = ("courses", "exams", "tags", "categories", "programs", "programmes", "facilities")

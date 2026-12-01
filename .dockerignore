@@ -1,4 +1,4 @@
-# Build context is the repo root (the api image copies prompts/, config/, templates/, evals/).
+# Build context is the repo root. The api image copies apps/api, config/, prompts/ and packages/contracts.
 .git
 **/node_modules
 **/.next
@@ -6,6 +6,8 @@
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
+**/.ruff_cache
+**/*.db
 data
 artifacts
 cache
@@ -17,4 +19,9 @@ logs
 # Not needed by the api image
 apps/web
 docs
+design
 integrations
+packages/sdk-python
+packages/sdk-typescript
+scripts
+infra

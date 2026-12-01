@@ -1,12 +1,12 @@
 #!/usr/bin/env python
-"""Phase 0 model benchmark (plan §11.7): run on the real hardware and record the numbers in docs/setup/models.md.
+"""Model benchmark: run on the real hardware and record the numbers in docs/setup/models.md.
 
-    python scripts/bench_model.py --model qwen2.5:7b-instruct --runs 3
-    docker compose exec api python /srv/layerflow/scripts/bench_model.py
+    cd apps/api && .venv/Scripts/python ../../scripts/bench_model.py --model qwen2.5:7b-instruct --runs 3   (Windows)
+    cd apps/api && .venv/bin/python ../../scripts/bench_model.py --runs 3                                  (macOS/Linux)
+    docker compose exec api python /app/scripts/bench_model.py   (only if you copy the script into the image)
 
-Measures: valid-JSON rate (first attempt and after repair), latency per call, tokens/second, latency per
-~300 words of prose, and whether the golden-set brief case stays grounded. Peak RAM is read from the
-Ollama /api/ps endpoint when available."""
+Measures: valid-JSON rate (first attempt and after repair), latency per call, tokens/second and seconds per ~300
+words of prose. Loaded models are read from the Ollama /api/ps endpoint when available."""
 
 from __future__ import annotations
 
@@ -14,22 +14,25 @@ import argparse
 import asyncio
 import json
 import statistics
+import sys
 import time
+from pathlib import Path
 
-import _bootstrap_path  # noqa: F401
+# Make the `aentazo` package importable when the script is run from anywhere in the repo.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "apps" / "api"))
 
-from app.agents.base import parse_json
-from app.core.config import get_settings
-from app.providers.registry import build_provider
-from app.services.text import word_count
+from aentazo.core.agent import parse_json  # noqa: E402
+from aentazo.core.config import get_settings  # noqa: E402
+from aentazo.providers.registry import build_provider  # noqa: E402
+from aentazo.services.text import word_count  # noqa: E402
 
 JSON_PROMPT = (
-    "Return a JSON object with keys 'company' (string), 'move' (string), 'numbers' (array of strings) describing: "
-    "Northwind Logistics will invest 2.1 billion dollars in 14 automated warehouses by 2028, its CEO said on Tuesday."
+    "Return a JSON object with keys 'keyword' (string), 'city' (string), 'intent' (string) and 'numbers' (array of "
+    "strings) describing this search: best MBA colleges in Pune with fees under 8 lakh and 90 percent placement."
 )
 PROSE_PROMPT = (
-    "Write about 300 words for senior executives on why warehouse automation is becoming a capital allocation "
-    "decision rather than an efficiency project. Return JSON {\"text\": \"...\"}."
+    "Write about 300 words for students and parents on how to compare colleges by fees, placement rate and entrance "
+    "exams, using only general advice and no invented numbers. Return JSON {\"text\": \"...\"}."
 )
 
 
@@ -55,7 +58,7 @@ async def main() -> None:
         latencies.append((time.perf_counter() - t0) * 1000)
         try:
             data = parse_json(res.text)
-            ok = isinstance(data, dict) and "company" in data
+            ok = isinstance(data, dict) and "keyword" in data
         except ValueError:
             ok = False
         if ok:

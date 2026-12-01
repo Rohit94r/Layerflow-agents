@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
-from app.platform.flow import FlowItem
-from app.services.text import numbers_in
+from aentazo.platform.flow import FlowItem
+from aentazo.services.text import numbers_in
 from tests.fixtures.ops import LIVE
 from tests.harness_helpers import agent_call, run_agent
 

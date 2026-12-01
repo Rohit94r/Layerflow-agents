@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 from tests.harness_helpers import agent_call, run_agent
 
 

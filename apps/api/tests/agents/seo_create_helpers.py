@@ -10,10 +10,10 @@ from typing import Any
 
 from aentazo.harness.registry import get_registry
 from aentazo.harness.teams import run_primary
-from app.agents.base import AgentContext, TenantSnapshot
-from app.platform.flow import FlowItem
-from app.platform.runtime import RunContext, StepAgent
-from app.providers.registry import get_provider
+from aentazo.core.agent import AgentContext, TenantSnapshot
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.runtime import RunContext, StepAgent
+from aentazo.providers.registry import get_provider
 
 DOMAIN = "collegeapplier.example.com"
 SITE = f"https://{DOMAIN}"
@@ -100,7 +100,7 @@ def article_item(*, extra_sentence: str = "", with_seo: bool = True, with_images
 @asynccontextmanager
 async def team(tenant, key: str, *, config: dict[str, Any] | None = None, persist: bool = False, step: dict[str, Any] | None = None):
     """(rctx, validated config) to run primary agent `key` as its whole team through the team runner."""
-    from app.platform.catalog import validate_config
+    from aentazo.platform.catalog import validate_config
     from tests.conftest import make_fetcher
 
     reg = get_registry()

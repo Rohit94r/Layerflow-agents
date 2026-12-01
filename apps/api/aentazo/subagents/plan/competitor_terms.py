@@ -5,10 +5,10 @@ from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.locale import norm_keyword
-from app.platform.extract import page_text
-from app.platform.flow import FlowItem
-from app.platform.kinds.keyword_researcher import tfidf_terms
-from app.services.fetcher import FetchError
+from aentazo.platform.extract import page_text
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.kinds.keyword_researcher import tfidf_terms
+from aentazo.services.fetcher import FetchError
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

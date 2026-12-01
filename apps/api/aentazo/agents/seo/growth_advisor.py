@@ -11,7 +11,7 @@ from typing import Any
 from aentazo.harness.context import AgentCall
 from aentazo.seo.audit import ALL_CHECKS
 from aentazo.seo.cities import display_name
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 SEVERITY_PRIORITY = {"critical": 90, "major": 70, "minor": 40}
 

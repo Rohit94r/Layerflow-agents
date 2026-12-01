@@ -9,8 +9,8 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.subagents.plan.topic_rank import fit, is_plan_item, plan_keywords
-from app.platform.flow import FlowItem
-from app.services.slug import slugify
+from aentazo.platform.flow import FlowItem
+from aentazo.services.slug import slugify
 
 SOURCE_TEXT_CAP = 3000
 TOPIC_TEXT_CAP = 12000

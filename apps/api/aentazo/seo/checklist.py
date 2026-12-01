@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from app.services.text import numbers_in, word_count
+from aentazo.services.text import numbers_in, word_count
 
 # Template residue and filler that must never reach a published page.
 PLACEHOLDER_RE = re.compile(
@@ -205,9 +205,9 @@ def run_checklist(
     check_seo_block: bool = True,
 ) -> list[dict[str, Any]]:
     """The pre-publish checklist (docs: SEO §6.4). Order and wording are stable so verdicts are reproducible."""
-    from app.services import banned as banned_mod
-    from app.services.seo_rules import META_MAX, META_MIN, TITLE_MAX, TITLE_MIN
-    from app.services.slug import validate_slug
+    from aentazo.services import banned as banned_mod
+    from aentazo.services.seo_rules import META_MAX, META_MIN, TITLE_MAX, TITLE_MIN
+    from aentazo.services.slug import validate_slug
 
     data = item.data or {}
     md = item.formats.get("article") or item.formats.get("blog_post") or item.main_body()

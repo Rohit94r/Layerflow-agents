@@ -11,9 +11,9 @@ Setting: max_pages (default 50) — pages beyond it are dropped with a log line,
 from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.fetcher import FetchError
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

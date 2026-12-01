@@ -7,8 +7,8 @@ from sqlalchemy import select
 
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
-from app.core.db import session_factory
-from app.models import ContentItem, PipelineRun
+from aentazo.core.db import session_factory
+from aentazo.models import ContentItem, PipelineRun
 from tests.agents.ops_helpers import content_row, paused_run
 from tests.agents.seo_team_helpers import run_team, team_context
 from tests.harness_helpers import agent_call, run_agent

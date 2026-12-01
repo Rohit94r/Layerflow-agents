@@ -7,7 +7,7 @@ import copy
 
 from aentazo.harness.contracts import check_output
 from aentazo.seo.meta import validate_seo
-from app.services.seo_rules import META_MAX, META_MIN, TITLE_MAX, TITLE_MIN
+from aentazo.services.seo_rules import META_MAX, META_MIN, TITLE_MAX, TITLE_MIN
 from tests.agents.seo_create_helpers import KEYWORD, SITE, TARGET, article_item
 from tests.harness_helpers import agent_call, run_agent
 

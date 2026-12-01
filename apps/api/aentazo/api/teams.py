@@ -17,15 +17,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from aentazo.harness.install import TeamNotFound, activate_team, activated_teams, agents_needed
 from aentazo.harness.registry import SELF, Registry, Team, get_registry
-from app.core.audit import audit
-from app.core.db import utcnow
-from app.core.deps import Principal, current_principal, get_db, require
-from app.core.errors import ApiError, not_found
-from app.models import Agent, AgentVersion, Dataset, DatasetRecord, Pipeline, PipelineRun, Tenant
-from app.platform import stats as st
-from app.platform.catalog import AGENT_KINDS, ConfigError, validate_config
-from app.platform.serializers import agent_out, iso, run_out, webhook_url
-from app.routers.common import owned
+from aentazo.core.audit import audit
+from aentazo.core.db import utcnow
+from aentazo.core.deps import Principal, current_principal, get_db, require
+from aentazo.core.errors import ApiError, not_found
+from aentazo.models import Agent, AgentVersion, Dataset, DatasetRecord, Pipeline, PipelineRun, Tenant
+from aentazo.platform import stats as st
+from aentazo.platform.catalog import AGENT_KINDS, ConfigError, validate_config
+from aentazo.platform.serializers import agent_out, iso, run_out, webhook_url
+from aentazo.api.common import owned
 
 router = APIRouter(tags=["teams"])
 ACTIVE = ("queued", "running", "awaiting_approval")
@@ -182,7 +182,7 @@ async def registry(_: Principal = Depends(current_principal)):
 
 @router.get("/registry/agents/{key}")
 async def registry_agent(key: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
-    from app.platform.routers.agents import live_map
+    from aentazo.api.agents import live_map
 
     reg = get_registry()
     m = reg.get(key)
@@ -262,7 +262,7 @@ async def team_live(key: str, run_id: str | None = None, agent: str | None = Non
                     db: AsyncSession = Depends(get_db)):
     """The run a room should show: the given run, else the newest active run of the room (or of one agent), else the
     newest finished one. Plus that run's last 80 execution events, oldest first."""
-    from app.platform.routers.agents import events_query
+    from aentazo.api.agents import events_query
 
     reg = get_registry()
     team = _team_or_404(reg, key)
@@ -376,7 +376,7 @@ async def onboarding_discover(body: DiscoverBody, principal: Principal = Depends
                               db: AsyncSession = Depends(get_db)):
     """Run the Client Onboarding agent once on the website (a dry run: nothing is saved). It proposes only what it
     found on the site, each value with the page it came from."""
-    from app.platform.runtime import run_agent_inline
+    from aentazo.platform.runtime import run_agent_inline
 
     if "onboarding" not in AGENT_KINDS:
         raise ApiError(503, "agent_unavailable", "The onboarding agent is not registered on this server")

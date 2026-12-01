@@ -12,7 +12,7 @@ from typing import Any
 from aentazo.harness.context import AgentCall
 from aentazo.seo import locale
 from aentazo.seo.cities import display_name
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 
 def _list(value: Any) -> list[str]:

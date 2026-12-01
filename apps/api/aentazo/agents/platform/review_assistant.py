@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 
 def _evidence(data_items: list[dict[str, Any]]) -> list[dict[str, Any]]:

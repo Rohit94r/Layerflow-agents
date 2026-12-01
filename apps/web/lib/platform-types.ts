@@ -1,5 +1,5 @@
 // Aentazo platform — shared API contract (dashboard ⇄ FastAPI).
-// Mirrors apps/api/app/platform/serializers.py. Change both in the same commit.
+// Mirrors the FastAPI serializers (apps/api/aentazo). Change both in the same commit.
 // Full endpoint list: docs/platform/API.md
 import type { HarnessRunStepExtras } from "./aentazo-types";
 
@@ -7,7 +7,7 @@ import type { HarnessRunStepExtras } from "./aentazo-types";
 /* Workspaces (= clients / tenants)                                    */
 /* ------------------------------------------------------------------ */
 
-export type Module = "newsroom" | "pipelines" | "datasets" | "assistant";
+export type Module = "pipelines" | "datasets" | "assistant" | "teams";
 
 export interface WorkspaceStats {
   agents: number;
@@ -23,12 +23,11 @@ export interface Workspace {
   id: string;
   slug: string;
   name: string;
-  industry: string; // "news_media" | "education" | "executive_media" | "ecommerce" | "blog" | "other"
+  industry: string; // "education" | "ecommerce" | "blog" | "services" | "other"
   brand_color: string; // hex, e.g. "#2563eb"
   domain: string | null;
   timezone: string;
   modules: Module[];
-  blueprint: string | null; // key of the blueprint it was created from
   created_at: string;
   stats: WorkspaceStats;
 }
@@ -52,24 +51,7 @@ export interface WorkspaceCreate {
   brand_color?: string;
   domain?: string | null;
   timezone?: string;
-  blueprint?: string | null; // apply a blueprint on creation
-}
-
-/* ------------------------------------------------------------------ */
-/* Blueprints (ready-made agent teams per industry)                    */
-/* ------------------------------------------------------------------ */
-
-export interface Blueprint {
-  key: string; // "news_media_autopilot" | "college_portal" | "executive_newsroom" | "blog_seo_autopilot" | "ecommerce_price_watch"
-  name: string;
-  tagline: string;
-  description: string;
-  industry: string;
-  icon: string; // lucide icon name, e.g. "Newspaper"
-  agents: { name: string; kind: AgentKind; description: string }[];
-  pipelines: { name: string; steps: string[]; trigger: string }[];
-  datasets: string[];
-  modules: Module[];
+  teams?: string[]; // rooms to activate on creation, e.g. ["seo", "leads"]
 }
 
 /* ------------------------------------------------------------------ */
@@ -83,7 +65,7 @@ export type AgentKind =
   | "multi_format" // create: one item -> blog, LinkedIn, X thread, Instagram, newsletter, video script…
   | "seo_optimizer" // quality: title/meta/slug/keywords/JSON-LD
   | "quality_gate" // quality: fact grounding, banned phrases, length, duplication -> pass/flag/drop
-  | "data_transform" // data: filter / dedupe / sort / limit / rename fields / AI-categorize items (e.g. sort hackathons by deadline)
+  | "data_transform" // data: filter / dedupe / sort / limit / rename fields / AI-categorize items (e.g. sort by deadline)
   | "auto_publisher" // deliver: push approved content to connections (Next.js, WordPress, webhook, LinkedIn, Telegram…)
   | "dataset_builder" // data: scrape structured records into a dataset (upsert by key)
   | "comparison_assistant" // assist: real-time Q&A + side-by-side comparison over a dataset

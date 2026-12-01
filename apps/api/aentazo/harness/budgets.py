@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aentazo.harness.manifest import BUDGET_CEILING, BUDGET_KEYS
-from app.queue.jobs import PermanentError
+from aentazo.queue.jobs import PermanentError
 
 
 class BudgetExceeded(PermanentError):

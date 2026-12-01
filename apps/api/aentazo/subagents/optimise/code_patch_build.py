@@ -14,9 +14,9 @@ from typing import Any
 from aentazo.harness.context import AgentCall
 from aentazo.harness.repo_rules import MAX_FILES, FileChange, Patch, PatchRejected, check_path
 from aentazo.seo.nextjs import metadata_block, page_path, patch_page_source
-from app.platform.connections import DeliveryError
-from app.platform.flow import FlowItem
-from app.services.fetcher import FetchError
+from aentazo.platform.connections import DeliveryError
+from aentazo.platform.flow import FlowItem
+from aentazo.services.fetcher import FetchError
 
 PENDING_KEY = "code_patch_pending_hash"
 

@@ -16,7 +16,6 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { ApiError, errorMessage } from "@/lib/api";
-import { STATE_LABEL } from "@/lib/format";
 
 export const cn = (...v: ClassValue[]) => clsx(v);
 
@@ -132,31 +131,6 @@ export function Badge({ tone = "neutral", children, className, title }: { tone?:
     <span title={title} className={cn("inline-flex items-center gap-1 rounded-md border px-1.5 py-[3px] text-[11px] leading-none font-medium whitespace-nowrap", tones[tone], className)}>
       {children}
     </span>
-  );
-}
-
-export function stateTone(state: string): Tone {
-  if (["published"].includes(state)) return "ok";
-  if (["approved", "scheduled", "publishing"].includes(state)) return "info";
-  if (["in_review"].includes(state)) return "accent";
-  if (["failed"].includes(state)) return "bad";
-  if (["needs_sources"].includes(state)) return "warn";
-  if (["archived"].includes(state)) return "neutral";
-  return "neutral";
-}
-
-export function StateBadge({ state }: { state: string }) {
-  return <Badge tone={stateTone(state)}>{STATE_LABEL[state] ?? state}</Badge>;
-}
-
-export function JobBadge({ status, attempts, max }: { status: string; attempts?: number; max?: number }) {
-  const tone: Tone = status === "done" ? "ok" : status === "running" ? "info" : status === "queued" ? "neutral" : "bad";
-  const label = status === "queued" && attempts && attempts > 0 ? `retrying ${attempts}/${max}` : status;
-  return (
-    <Badge tone={tone}>
-      {status === "running" ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
-      {label}
-    </Badge>
   );
 }
 

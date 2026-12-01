@@ -14,8 +14,8 @@ from aentazo.harness.context import AgentCall
 from aentazo.seo import schema as sc
 from aentazo.seo.cities import display_name
 from aentazo.seo.locale import course_label
-from app.core.db import utcnow
-from app.platform.flow import FlowItem
+from aentazo.core.db import utcnow
+from aentazo.platform.flow import FlowItem
 
 
 def page_url(it: FlowItem) -> str | None:

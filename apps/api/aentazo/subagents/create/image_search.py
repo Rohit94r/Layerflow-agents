@@ -10,9 +10,9 @@ from __future__ import annotations
 from typing import Any
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.platform.media import HAMMING_DUPLICATE, hamming, is_open, normalize_license, rank
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.media import HAMMING_DUPLICATE, hamming, is_open, normalize_license, rank
+from aentazo.services.fetcher import FetchError
 
 PROVIDERS = ("openverse", "wikimedia")
 MAX_PER_SLOT = 3

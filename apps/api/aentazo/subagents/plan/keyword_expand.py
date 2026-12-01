@@ -9,7 +9,7 @@ import re
 from aentazo.harness.context import AgentCall
 from aentazo.seo.cities import normalise_city
 from aentazo.seo.locale import course_key, expand, norm_keyword
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 
 def _list(value) -> list[str]:

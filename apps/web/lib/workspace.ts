@@ -10,11 +10,9 @@ import type { Module, WorkspaceLite } from "./platform-types";
 export const DEFAULT_BRAND = "#0f766e";
 
 export const INDUSTRIES: { value: string; label: string }[] = [
-  { value: "news_media", label: "News & media" },
   { value: "education", label: "Education" },
-  { value: "events", label: "Events & hackathons" },
-  { value: "executive_media", label: "Executive media" },
   { value: "ecommerce", label: "E-commerce" },
+  { value: "services", label: "Local services" },
   { value: "blog", label: "Blog / content site" },
   { value: "other", label: "Other" },
 ];
@@ -27,8 +25,8 @@ export function industryLabel(v: string | null | undefined): string {
 export function useWorkspace() {
   const me = useMe();
   const t = me.data?.tenant;
-  const workspaces: WorkspaceLite[] = me.data?.workspaces ?? (t ? [{ id: t.id, slug: t.slug, name: t.name, industry: t.industry ?? "other", brand_color: t.brand_color ?? DEFAULT_BRAND, modules: t.modules ?? ["newsroom"] }] : []);
-  const modules: Module[] = t?.modules ?? ["newsroom"];
+  const workspaces: WorkspaceLite[] = me.data?.workspaces ?? (t ? [{ id: t.id, slug: t.slug, name: t.name, industry: t.industry ?? "other", brand_color: t.brand_color ?? DEFAULT_BRAND, modules: t.modules ?? ["pipelines"] }] : []);
+  const modules: Module[] = t?.modules ?? ["pipelines"];
   return {
     me: me.data,
     slug: t?.slug ?? null,

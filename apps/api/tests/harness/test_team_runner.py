@@ -13,13 +13,13 @@ from sqlalchemy import select
 from aentazo.harness.budgets import BudgetExceeded
 from aentazo.harness.registry import Registry
 from aentazo.harness.teams import run_primary
-from app.agents.base import AgentContext, TenantSnapshot
-from app.core.db import session_factory
-from app.models import ExecutionEvent
-from app.platform.flow import FlowItem
-from app.platform.runtime import AwaitingApproval, RunContext, StepAgent
-from app.platform.tools import ToolNotAllowed
-from app.providers.registry import get_provider
+from aentazo.core.agent import AgentContext, TenantSnapshot
+from aentazo.core.db import session_factory
+from aentazo.models import ExecutionEvent
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.runtime import AwaitingApproval, RunContext, StepAgent
+from aentazo.platform.tools import ToolNotAllowed
+from aentazo.providers.registry import get_provider
 from tests.harness import dummy_runners as dummy
 
 R = "tests.harness.dummy_runners"

@@ -7,11 +7,11 @@ from __future__ import annotations
 from urllib.parse import urlsplit
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.canonical import canonicalize
-from app.services.feeds import FeedParseError
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.canonical import canonicalize
+from aentazo.services.feeds import FeedParseError
+from aentazo.services.fetcher import FetchError
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

@@ -9,14 +9,14 @@ from typing import Any
 
 from aentazo.harness.registry import get_registry
 from aentazo.harness.teams import run_primary
-from app.agents.base import AgentContext, TenantSnapshot
-from app.core.db import session_factory
-from app.models import ContentItem, Dataset
-from app.platform.content import make_variant
-from app.platform.datasets import upsert_record
-from app.platform.flow import FlowItem
-from app.platform.runtime import RunContext, StepAgent
-from app.providers.registry import get_provider
+from aentazo.core.agent import AgentContext, TenantSnapshot
+from aentazo.core.db import session_factory
+from aentazo.models import ContentItem, Dataset
+from aentazo.platform.content import make_variant
+from aentazo.platform.datasets import upsert_record
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.runtime import RunContext, StepAgent
+from aentazo.providers.registry import get_provider
 
 DOMAIN = "collegeapplier.example.com"
 SITE = f"https://{DOMAIN}"
@@ -45,7 +45,7 @@ COLLEGES = [
 @asynccontextmanager
 async def team_context(tenant, key: str, *, config: dict[str, Any] | None = None, persist: bool = False):
     """(rctx, validated config) for running primary agent `key` as its team."""
-    from app.platform.catalog import validate_config
+    from aentazo.platform.catalog import validate_config
     from tests.conftest import make_fetcher
 
     reg = get_registry()
@@ -96,7 +96,7 @@ async def make_content(tenant, title: str, body: str, *, slug: str, status: str 
 async def dataset_rows(dataset_id: str) -> list[dict[str, Any]]:
     from sqlalchemy import select
 
-    from app.models import DatasetRecord
+    from aentazo.models import DatasetRecord
 
     async with session_factory()() as db:
         rows = (await db.execute(select(DatasetRecord).where(DatasetRecord.dataset_id == uuid.UUID(dataset_id)))).scalars()

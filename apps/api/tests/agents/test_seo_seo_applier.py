@@ -7,8 +7,8 @@ from __future__ import annotations
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
 from aentazo.seo.meta import validate_seo
-from app.services.seo_rules import validate_meta, validate_title_tag
-from app.services.slug import validate_slug
+from aentazo.services.seo_rules import validate_meta, validate_title_tag
+from aentazo.services.slug import validate_slug
 from tests.agents.seo_create_helpers import SITE, TARGET, article_item, run_team, team
 from tests.fixtures import seo_create as gh
 

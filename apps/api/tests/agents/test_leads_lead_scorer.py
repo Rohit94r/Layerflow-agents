@@ -9,7 +9,7 @@ import json
 
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 from tests.agents.ops_helpers import crm_connection, leads_fields
 from tests.agents.seo_team_helpers import dataset_rows, make_dataset, run_team, team_context
 from tests.conftest import CRM_INBOX

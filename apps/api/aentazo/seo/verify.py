@@ -7,7 +7,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from app.services.htmlmeta import parse_page
+from aentazo.services.htmlmeta import parse_page
 
 
 def _same(a: Any, b: Any) -> bool:

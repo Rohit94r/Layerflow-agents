@@ -11,9 +11,9 @@ import re
 from typing import Any
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.platform.media import media
-from app.services.fetcher import FetchError
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.media import media
+from aentazo.services.fetcher import FetchError
 
 
 def credit_line(m: dict[str, Any]) -> str:

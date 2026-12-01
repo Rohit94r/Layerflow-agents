@@ -1,4 +1,4 @@
-# LayerFlow dashboard — Next.js standalone build (pnpm, reproducible from pnpm-lock.yaml)
+# Aentazo dashboard — Next.js standalone build (pnpm, reproducible from pnpm-lock.yaml)
 FROM node:22-alpine AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10 --activate

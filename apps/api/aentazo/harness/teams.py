@@ -26,8 +26,8 @@ from aentazo.harness.context import AgentCall
 from aentazo.harness.contracts import check_output
 from aentazo.harness.manifest import BUDGET_KEYS, Manifest
 from aentazo.harness.registry import SELF, get_registry, resolve_runner
-from app.platform.flow import FlowItem
-from app.queue.jobs import PermanentError, RetryableError
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import PermanentError, RetryableError
 
 EFFECT_VERB = {"publish": "publish to your website/channels", "crm_push": "send leads to your CRM", "notify": "send notifications",
                "code_patch": "open a code pull request"}
@@ -35,16 +35,16 @@ MAX_SHARED_BYTES = 250_000
 
 
 def iso_now() -> str:
-    from app.core.db import utcnow
+    from aentazo.core.db import utcnow
 
     return utcnow().isoformat()
 
 
 def error_class(exc: BaseException) -> str | None:
     """Map an exception to a retry class (manifest `retry.retryable`)."""
-    from app.agents.base import AgentOutputError
-    from app.platform.connections import DeliveryError
-    from app.services.fetcher import FetchError
+    from aentazo.core.agent import AgentOutputError
+    from aentazo.platform.connections import DeliveryError
+    from aentazo.services.fetcher import FetchError
 
     if isinstance(exc, TimeoutError | asyncio.TimeoutError):
         return "timeout"
@@ -62,7 +62,7 @@ def error_class(exc: BaseException) -> str | None:
 def model_for(m: Manifest, primary: Manifest, agent_model: str | None) -> str:
     """The model alias a step calls: the client's model override applies to steps that share the primary agent's
     role; vision/embed roles map to the instance's configured models."""
-    from app.core.config import get_settings
+    from aentazo.core.config import get_settings
 
     s = get_settings()
     if m.model == "vision":
@@ -119,9 +119,9 @@ def _row(path: str, s: Any, m: Manifest, primary: Manifest, enabled: bool) -> di
 
 
 async def run_primary(rctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]:
-    """Kind runner for every registered primary agent (wired in app.platform.runtime.kind_runner)."""
-    from app.platform.runtime import AwaitingApproval, RunCancelled, StepAgent
-    from app.platform.tools import ToolNotAllowed
+    """Kind runner for every registered primary agent (wired in aentazo.platform.runtime.kind_runner)."""
+    from aentazo.platform.runtime import AwaitingApproval, RunCancelled, StepAgent
+    from aentazo.platform.tools import ToolNotAllowed
 
     reg = get_registry()
     primary = reg.get(rctx.agent.kind)

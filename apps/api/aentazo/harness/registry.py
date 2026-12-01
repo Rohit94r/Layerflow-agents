@@ -159,7 +159,7 @@ class Registry:
     # ---------------------------------------------------------------- loading
     def load(self) -> Registry:
         from aentazo.harness import tools as _tools  # noqa: F401  (registers the harness tools before validation)
-        from app.platform.tools import TOOLS
+        from aentazo.platform.tools import TOOLS
 
         known = set(TOOLS)
         for folder, kind in (("agents", "primary"), ("subagents", "subagent")):
@@ -308,7 +308,7 @@ def resolve_runner(path: str):
 
 
 def config_root() -> Path:
-    from app.core.config import get_settings
+    from aentazo.core.config import get_settings
 
     return get_settings().config_dir
 

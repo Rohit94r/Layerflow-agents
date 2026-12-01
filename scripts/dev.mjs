@@ -4,8 +4,8 @@
 //   pnpm dev                     # from the repo root: API http://localhost:8000 + worker + dashboard http://localhost:3000
 //   API_PORT=8001 WEB_PORT=3100 pnpm dev
 //
-// Needs (one-time, see docs/setup/local-dev.md): apps/api/.venv with `pip install -e ".[dev]"`, apps/api/.env,
-// `python -m app.cli migrate` + `bootstrap`, and `pnpm install`. Ctrl+C stops all three processes.
+// Needs (one-time: scripts/setup-local.ps1 on Windows, scripts/setup-local.sh elsewhere): apps/api/.venv, apps/api/.env,
+// `python -m aentazo.cli migrate` + `bootstrap`, and `pnpm install`. Ctrl+C stops all three processes.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -81,8 +81,8 @@ console.log(`  Dashboard  http://localhost:${WEB_PORT}/login`);
 console.log("  Worker     runs agents and workflows in the background");
 console.log("  Ctrl+C stops everything\n");
 
-start("api", py, ["-m", "uvicorn", "app.main:app", "--reload", "--reload-dir", "app", "--reload-dir", "aentazo", "--port", API_PORT], apiDir);
-start("worker", py, ["-m", "app.worker"], apiDir);
+start("api", py, ["-m", "uvicorn", "aentazo.main:app", "--reload", "--reload-dir", "aentazo", "--port", API_PORT], apiDir);
+start("worker", py, ["-m", "aentazo.worker"], apiDir);
 start("web", process.execPath, [nextBin, "dev", "--port", WEB_PORT], webDir, {
   API_INTERNAL_URL: `http://localhost:${API_PORT}`,
   NEXT_TELEMETRY_DISABLED: "1",

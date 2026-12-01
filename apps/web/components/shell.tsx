@@ -5,27 +5,24 @@ import {
   Activity,
   Bell,
   Bot,
+  Brain,
   Building2,
-  CalendarDays,
   Check,
+  Cpu,
   ChevronDown,
   ChevronsUpDown,
-  ClipboardCheck,
   Database,
   DoorOpen,
   FileText,
   HeartPulse,
   Home,
   KeyRound,
-  LayoutDashboard,
   LayoutGrid,
   LogOut,
   Map as MapIcon,
   Menu,
   MessagesSquare,
   Moon,
-  Newspaper,
-  PenLine,
   Play,
   Plug,
   Plus,
@@ -34,9 +31,7 @@ import {
   ScrollText,
   Search,
   Settings,
-  Share2,
   Shield,
-  Store,
   Sun,
   Target,
   TrendingUp,
@@ -75,7 +70,7 @@ interface NavGroup {
 type NavEntry = NavItem | NavGroup;
 const isGroup = (e: NavEntry): e is NavGroup => "items" in e;
 
-function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
+function buildNav(opts: { admin: boolean }): NavEntry[] {
   const nav: NavEntry[] = [
     { href: "/", label: "Home", icon: Home },
     {
@@ -95,8 +90,8 @@ function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
       label: "Agents",
       icon: Bot,
       items: [
-        { href: "/catalogue", label: "Catalogue", icon: Store },
         { href: "/agents", label: "My agents", icon: Bot },
+        { href: "/brain", label: "Memory & skills", icon: Brain },
         { href: "/activity", label: "Activity", icon: Activity },
       ],
     },
@@ -132,30 +127,15 @@ function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
       ],
     },
   ];
-  if (opts.newsroom)
-    nav.push({
-      key: "newsroom",
-      label: "Newsroom",
-      icon: Newspaper,
-      items: [
-        { href: "/newsroom", label: "Overview", icon: LayoutDashboard },
-        { href: "/news", label: "News Feed", icon: Newspaper },
-        { href: "/studio", label: "Studio", icon: PenLine },
-        { href: "/review", label: "Review", icon: ClipboardCheck },
-        { href: "/seo", label: "SEO", icon: TrendingUp },
-        { href: "/calendar", label: "Calendar", icon: CalendarDays },
-        { href: "/social", label: "Social", icon: Share2 },
-        { href: "/settings", label: "Newsroom settings", icon: Settings },
-      ],
-    });
   nav.push({
     key: "settings",
     label: "Settings",
     icon: Settings,
     collapsed: true,
     items: [
-      { href: "/settings/workspace", label: "Workspace", icon: Settings, match: opts.newsroom ? [] : ["/settings"] },
+      { href: "/settings/workspace", label: "Workspace", icon: Settings, match: ["/settings"] },
       { href: "/settings/members", label: "Members", icon: Users },
+      { href: "/settings/models", label: "Models", icon: Cpu },
       { href: "/settings/usage", label: "Usage & plan", icon: Receipt },
       { href: "/settings/audit", label: "Audit log", icon: ScrollText },
     ],
@@ -487,7 +467,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => setMobileNav(false), [pathname]);
-  const nav = useMemo(() => buildNav({ newsroom: ws.has("newsroom"), admin: ws.isPlatformAdmin }), [ws]);
+  const nav = useMemo(() => buildNav({ admin: ws.isPlatformAdmin }), [ws]);
 
   const sidebarInner = (
     <>

@@ -7,7 +7,7 @@ from aentazo.harness.contracts import check_output
 from aentazo.seo.checklist import NumberIndex, contains_keyword, evidence_corpus, first_words, h1_of, placeholders, plain, untraced_numbers
 from aentazo.subagents.create.outline_build import fallback_outline
 from aentazo.subagents.create.section_write import SectionOut, _problems
-from app.services.text import word_count
+from aentazo.services.text import word_count
 from tests.agents.seo_create_helpers import EVIDENCE, KEYWORD, topic_item
 from tests.harness_helpers import agent_call, run_agent
 

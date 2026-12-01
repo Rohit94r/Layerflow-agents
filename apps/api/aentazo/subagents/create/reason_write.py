@@ -12,9 +12,9 @@ from pydantic import BaseModel, Field
 from aentazo.harness.budgets import BudgetExceeded
 from aentazo.harness.context import AgentCall
 from aentazo.leads.scoring import rules_reason
-from app.platform.flow import FlowItem
-from app.queue.jobs import JobError
-from app.services.text import numbers_in
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import JobError
+from aentazo.services.text import numbers_in
 
 
 class ReasonOut(BaseModel):

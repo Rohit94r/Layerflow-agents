@@ -10,9 +10,9 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo import audit
-from app.core.db import utcnow
-from app.platform.flow import FlowItem
-from app.platform.kinds.site_auditor import analyze_page
+from aentazo.core.db import utcnow
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.kinds.site_auditor import analyze_page
 
 
 def _status(call: AgentCall, it: FlowItem, url: str) -> int | None:

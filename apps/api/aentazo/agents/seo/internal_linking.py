@@ -11,7 +11,7 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo import linking
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 
 def _is_site_page(it: FlowItem) -> bool:

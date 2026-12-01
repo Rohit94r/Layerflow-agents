@@ -14,8 +14,8 @@ from typing import Any
 from aentazo.harness.context import AgentCall
 from aentazo.leads.normalize import lead_id, normalize_email, normalize_lead, normalize_phone
 from aentazo.leads.scoring import ScoreConfig, score_lead, submission_id
-from app.core.db import utcnow
-from app.platform.flow import FlowItem
+from aentazo.core.db import utcnow
+from aentazo.platform.flow import FlowItem
 
 FORM_KEYS = ("name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "timeline", "source", "message", "website",
              "source_url", "captured_at", "lead_id")

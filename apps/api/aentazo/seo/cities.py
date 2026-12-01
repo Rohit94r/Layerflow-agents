@@ -33,7 +33,7 @@ def _load(path: str) -> tuple[City, ...]:
 
 
 def cities(region: str = "india") -> tuple[City, ...]:
-    from app.core.config import get_settings
+    from aentazo.core.config import get_settings
 
     return _load(str(get_settings().config_dir / "cities" / f"{region}.yaml"))
 

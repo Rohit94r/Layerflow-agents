@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 from tests.agents.seo_team_helpers import SITE, make_content, run_team, team_context
 from tests.fixtures.seo_site import TOPICS
 

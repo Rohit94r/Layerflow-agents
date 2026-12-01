@@ -4,8 +4,8 @@ Deterministic: the same keyword always gets the same intent and the same reason.
 from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
-from app.platform.flow import FlowItem
-from app.platform.kinds.keyword_researcher import intent_of
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.kinds.keyword_researcher import intent_of
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:

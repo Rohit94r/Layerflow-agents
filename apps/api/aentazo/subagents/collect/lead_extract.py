@@ -16,11 +16,11 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.leads.normalize import EMAIL_RE, clean_text, is_business_email, normalize_email, normalize_phone
-from app.core.db import utcnow
-from app.platform.extract import parse_html
-from app.platform.flow import FlowItem
-from app.queue.jobs import RetryableError
-from app.services.fetcher import FetchError
+from aentazo.core.db import utcnow
+from aentazo.platform.extract import parse_html
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import RetryableError
+from aentazo.services.fetcher import FetchError
 
 ORG_TYPES = ("Organization", "LocalBusiness", "EducationalOrganization", "CollegeOrUniversity", "School", "HighSchool",
              "ProfessionalService", "Corporation", "EmploymentAgency", "Store", "MedicalOrganization", "Hospital", "NGO")

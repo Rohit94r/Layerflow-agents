@@ -17,7 +17,7 @@ from aentazo.harness.manifest import Manifest
 
 
 def repo_root() -> Path:
-    from app.core.config import get_settings
+    from aentazo.core.config import get_settings
 
     return get_settings().content_root
 

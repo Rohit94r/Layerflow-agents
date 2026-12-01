@@ -10,9 +10,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from aentazo.seo.checklist import h1_of, headline_case, plain
-from app.services.seo_rules import META_MAX, META_MIN, extract_keywords, fit_meta, fit_title, validate_meta, validate_title_tag
-from app.services.slug import slugify, validate_slug
-from app.services.text import normalize_space, sentences, truncate_words
+from aentazo.services.seo_rules import META_MAX, META_MIN, extract_keywords, fit_meta, fit_title, validate_meta, validate_title_tag
+from aentazo.services.slug import slugify, validate_slug
+from aentazo.services.text import normalize_space, sentences, truncate_words
 
 TITLE_SUFFIXES = ("Key Facts and Figures", "What to Check Before You Apply", "A Practical Guide", "Facts, Costs and Outcomes",
                   "What the Data Shows")
@@ -41,10 +41,10 @@ def title_candidates(h1: str, keyword: str, sections: list[str], hint: str | Non
 def choose_title(h1: str, keyword: str, sections: list[str], hint: str | None, brand: str) -> tuple[str, list[str]]:
     candidates = title_candidates(h1, keyword, sections, hint)
     for t in candidates:
-        if not validate_title_tag(t, h1=h1, brand=brand or "TEN"):
+        if not validate_title_tag(t, h1=h1, brand=brand or ""):
             return t, []
     best = candidates[0] if candidates else _clean_title(h1)
-    return best, validate_title_tag(best, h1=h1, brand=brand or "TEN")
+    return best, validate_title_tag(best, h1=h1, brand=brand or "")
 
 
 def choose_meta(summary: str, body_md: str, keyword: str) -> tuple[str, list[str]]:
@@ -140,7 +140,7 @@ def build_seo(item: Any, *, site_url: str, path_prefix: str, brand: str, preferr
 def validate_seo(seo: dict[str, Any], *, brand: str = "") -> list[str]:
     """Every rule the SEO block must pass (used by the SEO Applier's final check)."""
     issues: list[str] = []
-    issues += validate_title_tag(str(seo.get("title_tag") or ""), h1=seo.get("h1"), brand=brand or "TEN")
+    issues += validate_title_tag(str(seo.get("title_tag") or ""), h1=seo.get("h1"), brand=brand or "")
     issues += validate_meta(str(seo.get("meta_description") or ""))
     issues += validate_slug(str(seo.get("slug") or ""))
     canonical = str(seo.get("canonical_url") or "")

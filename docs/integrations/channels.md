@@ -1,10 +1,10 @@
 # Channels and app connections
 
-Set these up in **Integrations → Connections → Add**. Secret fields are encrypted at rest and never shown again. Use **Test** after saving. Connections are picked per agent (Auto Publisher, Notifier, HTTP Action).
+Set these up in **Connections → Add**. Secret fields are encrypted at rest and never shown again. Use **Test** after saving. Agents pick connections in their settings: the Publisher & Verifier (websites and channels), the CRM Sender and Team Notifier (Lead Room), and the SEO Applier (GitHub, for code pull requests).
 
 ## LinkedIn
 Posts through LinkedIn's official API when an access token exists. Without one, posts are marked **manual** (copy-ready in Content).
-- **Author URN**: `urn:li:organization:<id>` (company page) or a member URN. Leave empty to use the newsroom's LinkedIn integration.
+- **Author URN**: `urn:li:organization:<id>` (company page) or a member URN.
 - **Access token**: from a LinkedIn developer app with `w_organization_social` (company) or `w_member_social` (member). Company posting needs LinkedIn's app review.
 
 ## Telegram
@@ -19,7 +19,7 @@ Threads are prepared for **copy-paste** (X API access is paid). Set the **handle
 Ghost Admin → **Settings → Integrations → Add custom integration** → copy the **Admin API key** (`id:secret`) and the **API URL**. Choose *Publish* or *Draft*.
 
 ## Slack
-Slack → **Apps → Incoming Webhooks** → add to a channel → paste the **webhook URL**. Used by the Notifier (alerts, daily digests, "new hackathons found").
+Slack → **Apps → Incoming Webhooks** → add to a channel → paste the **webhook URL**. Used by the Team Notifier (for example "hot lead from Pune") and platform alerts.
 
 ## Discord
 Channel settings → **Integrations → Webhooks → New webhook** → copy the **webhook URL**.
@@ -36,7 +36,7 @@ Any SMTP service (Google Workspace, Zoho, Amazon SES, Brevo…).
 | Default recipients | `team@client.com, owner@client.com` |
 
 ## REST API (CRM, Google Sheets, internal systems)
-Lets the **HTTP Action** agent call a JSON API, for example "create the lead in the CRM" or "append a row to a sheet".
+Lets the **CRM Sender** (Lead Room) call a JSON API, for example "create the lead in the CRM" or "append a row to a sheet". A REST API connection to `https://api.github.com` with a fine-grained token (contents + pull requests on one repository) is what the SEO Applier uses to open pull requests.
 - **Base URL**: `https://api.crm.example.com/v1`
 - **Auth header name / value**: e.g. `Authorization` / `Bearer …` (stored encrypted)
 - **Extra allowed hosts**: requests may only go to the base URL's host plus these. Anything else is refused, and private network addresses are blocked unless the server sets `CONNECTIONS_ALLOW_PRIVATE=true`.

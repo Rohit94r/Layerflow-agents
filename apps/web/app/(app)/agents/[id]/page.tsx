@@ -553,7 +553,7 @@ function AgentPage() {
     success: (r) => `${r.name} is ${r.status}`,
     invalidate: inv,
   });
-  const remove = useAction(() => del(`/agents/${id}`), { success: "Agent deleted", invalidate: [["agents"], ["agents-overview"], ["catalog"]], onSuccess: () => router.push("/agents") });
+  const remove = useAction(() => del(`/agents/${id}`), { success: "Agent deleted", invalidate: [["agents"], ["agents-overview"], ["teams"]], onSuccess: () => router.push("/agents") });
 
   if (agent.isError) return <ErrorState error={agent.error} onRetry={() => agent.refetch()} />;
   if (agent.isPending)
@@ -601,7 +601,7 @@ function AgentPage() {
               </span>
               <span className="text-muted">·</span>
               <span>v{a.version}</span>
-              <Badge>{a.source === "platform" ? "From the catalogue" : "Custom"}</Badge>
+              <Badge>{a.package_key?.startsWith("team:") ? "Room agent" : "Custom"}</Badge>
               {a.schedule.every_minutes ? (
                 <Badge tone="info">
                   <CalendarClock className="size-3" /> {formatEvery(a.schedule.every_minutes)}

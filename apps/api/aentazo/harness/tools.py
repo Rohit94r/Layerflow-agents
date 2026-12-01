@@ -1,4 +1,4 @@
-"""Harness tools added to the platform tool registry (`app.platform.tools`). They go through the same `invoke()`:
+"""Harness tools added to the platform tool registry (`aentazo.platform.tools`). They go through the same `invoke()`:
 permission check against the agent's allowlist, timeout, retries, redacted `tool.called` / `tool.result` events and
 an audit row for side effects. Test runs (persist=False) never write or call out for side-effect tools.
 
@@ -21,7 +21,7 @@ import uuid
 from typing import Any
 from urllib.parse import quote, urlsplit
 
-from app.platform.tools import TOOLS, ToolInfo, tool
+from aentazo.platform.tools import TOOLS, ToolInfo, tool
 
 S = {"type": "string"}
 N = {"type": "number"}
@@ -71,7 +71,7 @@ IMAGE_MAX_BYTES = 3 * 1024 * 1024
 async def image_upload(rctx, url: str, alt: str | None = None, credit: str | None = None, license: str | None = None) -> dict[str, Any]:
     """Copies the image into <SITE_ROOT>/<workspace>/media/ (served at /site/<workspace>/media/<file>) so the published
     page never hot-links a third-party server. The licence and credit travel with the record."""
-    from app.core.config import get_settings
+    from aentazo.core.config import get_settings
 
     if not rctx.persist:
         return {"dry_run": True, "url": url, "path": None, "bytes": 0, "sha256": None}
@@ -111,7 +111,7 @@ REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
 async def _repo_conn(rctx, connection_id: str):
-    from app.platform.tools.impl import _connections
+    from aentazo.platform.tools.impl import _connections
 
     conns = await _connections(rctx, [connection_id])
     if not conns:
@@ -126,7 +126,7 @@ async def _repo_conn(rctx, connection_id: str):
 @tool("repo.read")
 async def repo_read(rctx, connection_id: str, repo: str, path: str, branch: str = "main") -> dict[str, Any]:
     from aentazo.harness.repo_rules import check_path
-    from app.platform.connections import rest_request
+    from aentazo.platform.connections import rest_request
 
     if not REPO_RE.match(repo or ""):
         raise ValueError("repo must look like owner/name")
@@ -143,7 +143,7 @@ async def repo_patch(rctx, patch: Any, connection_id: str | None = None, repo: s
                      dry_run: bool = True) -> dict[str, Any]:
     """`patch` is an aentazo.harness.repo_rules.Patch. Dry run returns the diff + hash + rollback diff. Apply (after
     approval) creates branch `aentazo/seo-<hash>`, commits each file through the contents API and opens a PR."""
-    from app.platform.connections import rest_request
+    from aentazo.platform.connections import rest_request
 
     problems = patch.validate()
     if problems:
@@ -183,9 +183,9 @@ async def dataset_query(rctx, dataset_id: str, filters: list[dict[str, Any]] | N
     touch the database session directly."""
     from datetime import date
 
-    from app.platform.flow import FlowItem
-    from app.platform.kinds.data_transform import passes
-    from app.platform.tools.impl import dataset_read
+    from aentazo.platform.flow import FlowItem
+    from aentazo.platform.kinds.data_transform import passes
+    from aentazo.platform.tools.impl import dataset_read
 
     rows = await dataset_read(rctx, dataset_id)
     out = []
@@ -238,9 +238,9 @@ async def content_list(rctx, status: str | None = None, limit: int = 200, q: str
     text?}] newest first. `status` filters (draft / approved / published / rejected); `q` is a title substring."""
     from sqlalchemy import select
 
-    from app.core.db import session_factory
-    from app.models import ContentItem
-    from app.platform.content import primary_format, variant_body
+    from aentazo.core.db import session_factory
+    from aentazo.models import ContentItem
+    from aentazo.platform.content import primary_format, variant_body
 
     async with session_factory()() as db:
         stmt = select(ContentItem).where(ContentItem.tenant_id == rctx.tenant.id)
@@ -267,8 +267,8 @@ async def content_list(rctx, status: str | None = None, limit: int = 200, q: str
 async def runs_pending(rctx, limit: int = 50) -> list[dict[str, Any]]:
     from sqlalchemy import select
 
-    from app.core.db import session_factory
-    from app.models import Agent, ContentItem, Pipeline, PipelineRun
+    from aentazo.core.db import session_factory
+    from aentazo.models import Agent, ContentItem, Pipeline, PipelineRun
 
     async with session_factory()() as db:
         runs = list((await db.execute(select(PipelineRun).where(PipelineRun.tenant_id == rctx.tenant.id,

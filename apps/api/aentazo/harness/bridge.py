@@ -1,6 +1,6 @@
 """Bridge between the agent registry and the platform runtime.
 
-Registered primary agents become agent kinds of the existing platform (`app.platform.catalog.AGENT_KINDS`), so
+Registered primary agents become agent kinds of the existing platform (`aentazo.platform.catalog.AGENT_KINDS`), so
 everything already built around kinds works for them unchanged: config validation and dashboard forms, agent
 CRUD + versions + restore, single-agent runs, pipelines, approvals, schedules, the public run API and SSE events.
 Their config schema = the manifest's client rules + the standard harness settings (switched-off steps, blocked
@@ -20,7 +20,7 @@ BUDGET_LABEL = {"max_model_calls": "Max model calls per run", "max_tool_calls": 
 
 
 def standard_fields(m: Manifest, reg: Registry) -> list[dict[str, Any]]:
-    from app.platform.tools import TOOLS
+    from aentazo.platform.tools import TOOLS
 
     own = {f["key"] for f in m.config}
     fields: list[dict[str, Any]] = []
@@ -57,8 +57,8 @@ def config_schema(m: Manifest, reg: Registry) -> list[dict[str, Any]]:
 
 
 def harness_kind_infos(info_cls: Any) -> list[Any]:
-    """AgentKindInfo entries for every registered primary agent (registered by app.platform.catalog)."""
-    from app.platform.tools import KIND_TOOLS
+    """AgentKindInfo entries for every registered primary agent (registered by aentazo.platform.catalog)."""
+    from aentazo.platform.tools import KIND_TOOLS
 
     reg = get_registry()
     out = []
@@ -89,7 +89,7 @@ def harness_runner(kind: str):
 
 def prune_config(kind: str, config: dict[str, Any]) -> dict[str, Any]:
     """Drop settings a newer manifest version no longer has, so an old saved config keeps running."""
-    from app.platform.catalog import AGENT_KINDS
+    from aentazo.platform.catalog import AGENT_KINDS
 
     info = AGENT_KINDS.get(kind)
     if info is None or not getattr(info, "harness", False):

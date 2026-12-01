@@ -1,21 +1,24 @@
 # Aentazo — production stack for ONE VPS (tuned for Hostinger KVM 4: 4 vCPU · 16 GB RAM · 200 GB NVMe, no GPU).
+# The database is Neon (serverless Postgres): put its connection string in DATABASE_URL in .env.
 #
 #   cp .env.example .env      # or let scripts/vps/install.sh generate it
 #   docker compose up -d --build
 #   ./scripts/vps/pull-models.sh
 #
 # Only caddy publishes ports (80/443). The api container runs migrations + bootstrap on start.
-# Model on another machine (GPU box / Tailscale)? Remove `local-model` from COMPOSE_PROFILES and set OLLAMA_BASE_URL.
+# Profiles (COMPOSE_PROFILES in .env):
+#   local-model  Ollama inside compose (default). Model on another machine? remove it and set OLLAMA_BASE_URL.
+#   local-db     a local Postgres instead of Neon (then DATABASE_URL=postgresql://aentazo:<POSTGRES_PASSWORD>@postgres:5432/aentazo)
 #
-# RAM budget on 16 GB (approx. peak):
-#   ollama   ≤ 10 GB  (3B fast model + embeddings warm ≈ 2.5 GB; the 7B writer (≈ 4.7 GB) loads on demand, unloads after 30 min)
-#   postgres ≤ 1.5 GB · api ≤ 768 MB · worker ≤ 1.5 GB · web ≤ 512 MB · caddy ≤ 128 MB
-#   ≈ 1.5 GB left for the OS and page cache + 8 GB swap as a safety net. KVM 8 (32 GB)? raise OLLAMA_MEM_LIMIT to 20g.
+# RAM budget on 16 GB (approx. peak, Neon hosts the database):
+#   ollama ≤ 10 GB (3B fast model + embedder warm ≈ 2.5 GB; the 7B writer ≈ 4.7 GB loads on demand, unloads after 30 min)
+#   api ≤ 768 MB · worker ≤ 1.5 GB · web ≤ 512 MB · caddy ≤ 128 MB · OS + page cache + 8 GB swap as a safety net.
 
-name: aentazo   # existing LayerFlow installs: set COMPOSE_PROJECT_NAME=layerflow in .env to keep your volumes
+name: aentazo
 
 x-app-env: &app-env
-  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-layerflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-layerflow}
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (your Neon connection string) in .env}
+  DATABASE_URL_DIRECT: ${DATABASE_URL_DIRECT:-}
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
   SITE_ROOT: /data/site
   ARTIFACTS_DIR: /data/artifacts
@@ -27,35 +30,24 @@ x-logging: &logging
   options: { max-size: "50m", max-file: "5" }
 
 services:
+  # Only with COMPOSE_PROFILES=…,local-db (Neon is the default database).
   postgres:
     image: postgres:16-alpine
+    profiles: ["local-db"]
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-layerflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:-layerflow}
-    # Sized for a 16 GB host / many small tenants.
-    command:
-      - postgres
-      - -c
-      - shared_buffers=256MB
-      - -c
-      - effective_cache_size=1GB
-      - -c
-      - work_mem=16MB
-      - -c
-      - maintenance_work_mem=128MB
-      - -c
-      - max_connections=60
+      POSTGRES_USER: aentazo
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: aentazo
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=1GB", "-c", "max_connections=60"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-layerflow} -d ${POSTGRES_DB:-layerflow}"]
+      test: ["CMD-SHELL", "pg_isready -U aentazo -d aentazo"]
       interval: 5s
       timeout: 5s
       retries: 20
-    shm_size: 256m
     mem_limit: 1536m
     logging: *logging
 
@@ -98,12 +90,13 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5).status == 200 else 1)"]
       interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 40s
+      start_period: 60s
     mem_limit: 768m
     logging: *logging
 

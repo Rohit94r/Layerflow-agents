@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
 from aentazo.leads.scoring import ScoreConfig, rules_reason, score_lead
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 from tests.harness_helpers import agent_call, run_agent
 
 ENQUIRY = {"name": "Riya Sharma", "email": "riya.sharma@brightpath.example", "city": "pune", "course": "mba", "budget": 250000,

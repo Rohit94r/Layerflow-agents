@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from aentazo.harness.contracts import check_output
 from aentazo.subagents.create.image_insert import insert_after
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 from tests.agents.seo_create_helpers import ARTICLE, KEYWORD
 from tests.harness_helpers import agent_call, run_agent
 

@@ -11,8 +11,8 @@ from sqlalchemy import select
 from aentazo.harness.budgets import Budget, BudgetExceeded, clamp_budgets
 from aentazo.harness.manifest import BUDGET_CEILING, ManifestError, parse_manifest
 from aentazo.harness.repo_rules import FileChange, Patch, PatchRejected, check_path
-from app.core.db import session_factory
-from app.models import PipelineRun
+from aentazo.core.db import session_factory
+from aentazo.models import PipelineRun
 
 API = "/api/v1"
 BASE = {"key": "demo_agent", "name": "Demo", "team": "seo", "kind": "subagent", "group": "plan", "description": "d",

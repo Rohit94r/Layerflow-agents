@@ -7,7 +7,7 @@ from __future__ import annotations
 from aentazo.harness.contracts import check_output
 from aentazo.harness.registry import get_registry
 from aentazo.seo.checklist import contains_keyword, evidence_corpus, first_words, h1_of, placeholders, plain, untraced_numbers
-from app.services.text import word_count
+from aentazo.services.text import word_count
 from tests.agents.seo_create_helpers import KEYWORD, run_team, team, topic_item
 
 CONFIG = {"min_words": 150, "max_words": 1600, "tone": "professional", "audience": "students and parents"}

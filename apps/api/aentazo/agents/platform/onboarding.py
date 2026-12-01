@@ -17,11 +17,11 @@ from pydantic import BaseModel, Field
 from aentazo.harness.budgets import BudgetExceeded
 from aentazo.harness.context import AgentCall
 from aentazo.seo.cities import display_name, mentioned
-from app.platform.extract import page_text, parse_html
-from app.platform.flow import FlowItem
-from app.queue.jobs import JobError
-from app.services.htmlmeta import parse_page
-from app.services.text import word_count
+from aentazo.platform.extract import page_text, parse_html
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import JobError
+from aentazo.services.htmlmeta import parse_page
+from aentazo.services.text import word_count
 
 # course key → patterns as people write them on Indian education sites
 COURSES: dict[str, tuple[str, ...]] = {

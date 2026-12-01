@@ -95,7 +95,7 @@ function Builder() {
         </div>
         <div className="space-y-5 border-t border-line pt-6">
           <Field label="Name">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Hackathon Sorter" />
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Course fee extractor" />
           </Field>
           <Field label="What it does" hint="Shown on cards and in workflows.">
             <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} />

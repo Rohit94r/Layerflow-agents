@@ -2,7 +2,7 @@
 
 Every agent runs inside the same harness. The harness decides what an agent may do (tools, model, budgets,
 approvals), records everything it actually does (execution events), and makes the result typed and reviewable. The
-code is in `apps/api/aentazo/harness/`. It extends the platform runtime in `apps/api/app/platform/` rather than
+code is in `apps/api/aentazo/harness/`. It extends the platform runtime in `apps/api/aentazo/platform/` rather than
 replacing it.
 
 ## Vocabulary
@@ -112,7 +112,7 @@ Every save creates an agent version (`GET /agents/{id}/versions`, `POST …/vers
 3. Contract `packages/contracts/schemas/agents/<key>.json`, and `prompts/agents/<key>.md` if it uses a model.
 4. A test that mentions the key (`tests/subagents/test_<group>_<key>.py` or `tests/agents/test_<team>_<key>.py`).
    `tests/harness/test_registry.py` fails when any of the four is missing.
-5. `python -m app.cli doctor` lists any remaining problem. Restart the API: the room shows the new agent.
+5. `python -m aentazo.cli doctor` lists any remaining problem. Restart the API: the room shows the new agent.
 
 ## Runner checklist
 

@@ -5,6 +5,8 @@
   "description": "Aentazo: self-hosted AI agent teams (SEO + leads) with a real harness. Repository-level convenience scripts.",
   "scripts": {
     "postinstall": "pnpm --dir apps/web install",
+    "setup:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-local.ps1",
+    "setup:unix": "bash scripts/setup-local.sh",
     "dev": "node scripts/dev.mjs",
     "dev:web": "pnpm --dir apps/web run dev",
     "build": "pnpm --dir apps/web run build",

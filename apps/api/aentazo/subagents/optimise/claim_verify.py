@@ -11,8 +11,8 @@ import re
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.checklist import NumberIndex, evidence_corpus, untraced_numbers
-from app.platform.flow import FlowItem
-from app.services.text import numbers_in, sentences
+from aentazo.platform.flow import FlowItem
+from aentazo.services.text import numbers_in, sentences
 
 SKIP_LINE = re.compile(r"^\s*(!\[|<|```|\|)")
 

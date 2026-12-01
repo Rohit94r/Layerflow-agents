@@ -9,6 +9,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { AgentRuns } from "@/components/agents/agent-runs";
 import { ApprovalBanner } from "@/components/agents/approval-banner";
+import { ChatPanel } from "@/components/brain/chat-panel";
 import { CustomisePanel } from "@/components/agents/customise-panel";
 import { HarnessPanel } from "@/components/agents/harness-panel";
 import { StatusPill, usePermissions } from "@/components/platform/kit";
@@ -293,6 +294,14 @@ function AgentRoom() {
       {tab === "how" ? <HarnessPanel detail={d} /> : null}
       {tab === "customise" ? <CustomisePanel detail={d} teamKey={teamKey} /> : null}
       {tab === "runs" ? <AgentRuns agentKey={m.key} agentId={agent?.id} /> : null}
+      {tab === "live" && m.kind === "primary" ? (
+        <ChatPanel
+          key={`agent:${m.key}`}
+          scope={`agent:${m.key}`}
+          title={`Ask ${m.name}`}
+          suggestions={["What did you do in the last run?", `What do you need from me to do your job better?`, "Remember that our brand never says 'cheapest'"]}
+        />
+      ) : null}
     </div>
   );
 }

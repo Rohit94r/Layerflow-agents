@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from app.platform.flow import FlowItem
+from aentazo.platform.flow import FlowItem
 
 CALLS: list[str] = []
 

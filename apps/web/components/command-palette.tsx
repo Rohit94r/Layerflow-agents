@@ -1,13 +1,12 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { FileText, Newspaper, Rss, Search, CornerDownLeft } from "lucide-react";
+import { Bot, CornerDownLeft, Search, Workflow } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { get } from "@/lib/api";
-import { STATE_LABEL } from "@/lib/format";
-import { useDebounced } from "@/lib/hooks";
-import type { SearchResults } from "@/lib/types";
+import type { ManagedAgent } from "@/lib/platform-ops-types";
+import type { Pipeline } from "@/lib/platform-types";
 import { Kbd, Spinner, cn } from "./ui";
 
 const PAGES = [
@@ -18,7 +17,6 @@ const PAGES = [
   { label: "Keyword map", href: "/keyword-map" },
   { label: "Leads", href: "/leads" },
   { label: "Onboard a website", href: "/onboarding" },
-  { label: "Agent catalogue", href: "/catalogue" },
   { label: "My agents", href: "/agents" },
   { label: "Activity", href: "/activity" },
   { label: "Workflows", href: "/pipelines" },
@@ -26,24 +24,18 @@ const PAGES = [
   { label: "Content", href: "/content" },
   { label: "Datasets", href: "/datasets" },
   { label: "Assistant", href: "/assistant" },
+  { label: "Memory & skills", href: "/brain" },
   { label: "Connections", href: "/connections" },
   { label: "API keys & SDK", href: "/developers" },
   { label: "Webhooks", href: "/webhooks" },
   { label: "Members", href: "/settings/members" },
+  { label: "Models", href: "/settings/models" },
   { label: "Usage & plan", href: "/settings/usage" },
   { label: "Audit log", href: "/settings/audit" },
   { label: "Workspace settings", href: "/settings/workspace" },
   { label: "Platform overview", href: "/platform" },
   { label: "Clients", href: "/clients" },
   { label: "Platform health", href: "/platform/health" },
-  { label: "Newsroom overview", href: "/newsroom" },
-  { label: "News Feed", href: "/news" },
-  { label: "Content Studio", href: "/studio" },
-  { label: "Review Queue", href: "/review" },
-  { label: "SEO Workspace", href: "/seo" },
-  { label: "Calendar", href: "/calendar" },
-  { label: "Social", href: "/social" },
-  { label: "Newsroom settings", href: "/settings" },
 ];
 
 interface Item {
@@ -51,7 +43,7 @@ interface Item {
   label: string;
   hint?: string;
   href: string;
-  icon: "page" | "article" | "feed" | "source";
+  icon: "page" | "agent" | "workflow";
 }
 
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -59,11 +51,20 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const [q, setQ] = useState("");
   const [idx, setIdx] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const dq = useDebounced(q.trim(), 200);
-  const search = useQuery({
-    queryKey: ["search", dq],
-    queryFn: () => get<SearchResults>("/search", { q: dq }),
-    enabled: open && dq.length >= 2,
+  // The workspace's agents and workflows, searched in the browser (small lists, cached while the palette is open).
+  const agents = useQuery({
+    queryKey: ["agents"],
+    queryFn: () => get<{ items: ManagedAgent[] }>("/agents"),
+    select: (d) => d.items,
+    enabled: open,
+    staleTime: 30_000,
+  });
+  const workflows = useQuery({
+    queryKey: ["pipelines"],
+    queryFn: () => get<{ items: Pipeline[] }>("/pipelines"),
+    select: (d) => d.items,
+    enabled: open,
+    staleTime: 30_000,
   });
 
   useEffect(() => {
@@ -75,13 +76,18 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [open]);
 
   const items = useMemo<Item[]>(() => {
-    const pages = PAGES.filter((p) => !q || p.label.toLowerCase().includes(q.toLowerCase())).map<Item>((p) => ({ key: `p:${p.href}`, label: p.label, href: p.href, icon: "page" }));
-    const r = dq.length >= 2 ? search.data : undefined;
-    const arts = (r?.articles ?? []).map<Item>((a) => ({ key: `a:${a.id}`, label: a.title, hint: STATE_LABEL[a.state], href: `/studio/${a.id}`, icon: "article" }));
-    const feed = (r?.feed ?? []).map<Item>((f) => ({ key: `f:${f.id}`, label: f.title, hint: f.publisher ?? undefined, href: `/news?item=${f.id}`, icon: "feed" }));
-    const sources = (r?.sources ?? []).map<Item>((s) => ({ key: `s:${s.id}`, label: s.name, hint: s.kind, href: "/settings?tab=sources", icon: "source" }));
-    return [...arts, ...feed, ...sources, ...pages].slice(0, 20);
-  }, [q, dq, search.data]);
+    const needle = q.trim().toLowerCase();
+    const match = (s: string) => !needle || s.toLowerCase().includes(needle);
+    const pages = PAGES.filter((p) => match(p.label)).map<Item>((p) => ({ key: `p:${p.href}`, label: p.label, href: p.href, icon: "page" }));
+    if (!needle) return pages.slice(0, 20);
+    const ag = (agents.data ?? [])
+      .filter((a) => match(a.name))
+      .map<Item>((a) => ({ key: `a:${a.id}`, label: a.name, hint: "agent", href: `/agents/${a.id}`, icon: "agent" }));
+    const wf = (workflows.data ?? [])
+      .filter((w) => match(w.name))
+      .map<Item>((w) => ({ key: `w:${w.id}`, label: w.name, hint: "workflow", href: `/pipelines/${w.id}`, icon: "workflow" }));
+    return [...pages, ...ag, ...wf].slice(0, 20);
+  }, [q, agents.data, workflows.data]);
 
   useEffect(() => setIdx(0), [items.length]);
 
@@ -92,7 +98,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     router.push(item.href);
   };
   const Icon = ({ kind }: { kind: Item["icon"] }) =>
-    kind === "article" ? <FileText className="size-3.5" /> : kind === "feed" ? <Newspaper className="size-3.5" /> : kind === "source" ? <Rss className="size-3.5" /> : <CornerDownLeft className="size-3.5" />;
+    kind === "agent" ? <Bot className="size-3.5" /> : kind === "workflow" ? <Workflow className="size-3.5" /> : <CornerDownLeft className="size-3.5" />;
+  const loading = agents.isFetching || workflows.isFetching;
 
   return (
     <div className="fixed inset-0 z-[85] flex items-start justify-center bg-black/40 p-4 pt-[12vh]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -115,14 +122,14 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
               }
               if (e.key === "Enter") go(items[idx]);
             }}
-            placeholder="Search articles, stories, sources — or jump to a page"
+            placeholder="Jump to a page, an agent or a workflow"
             className="h-12 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
             aria-label="Search query"
           />
-          {search.isFetching ? <Spinner /> : <Kbd>Esc</Kbd>}
+          {loading ? <Spinner /> : <Kbd>Esc</Kbd>}
         </div>
         <ul className="max-h-[50vh] overflow-y-auto py-1" role="listbox">
-          {items.length === 0 ? <li className="px-4 py-6 text-center text-sm text-muted">{dq.length >= 2 ? "No matches" : "Type at least two characters"}</li> : null}
+          {items.length === 0 ? <li className="px-4 py-6 text-center text-sm text-muted">No matches</li> : null}
           {items.map((item, i) => (
             <li key={item.key} role="option" aria-selected={i === idx}>
               <button
