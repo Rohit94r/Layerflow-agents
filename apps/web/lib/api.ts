@@ -51,8 +51,6 @@ interface Options {
   workspace?: string;
 }
 
-let redirecting = false;
-
 export function activeWorkspace(): string | null {
   if (typeof window === "undefined") return null;
   try {
