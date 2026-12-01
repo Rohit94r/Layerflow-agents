@@ -55,7 +55,6 @@ import { useHealth } from "@/lib/hooks";
 import type { NotificationItem } from "@/lib/platform-ops-types";
 import type { Me } from "@/lib/types";
 import { useSwitchWorkspace, useWorkspace } from "@/lib/workspace";
-import { BrandMark } from "./brand";
 import { CommandPalette } from "./command-palette";
 import { Kbd, cn } from "./ui";
 
@@ -492,10 +491,17 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   const sidebarInner = (
     <>
-      <Link href="/" className="flex items-center gap-2 px-4 pt-4 pb-3" onClick={() => setMobileNav(false)}>
-        <BrandMark className="size-6 text-ink" />
-        <span className="text-[14px] font-semibold tracking-tight text-ink">Aentazo</span>
-      </Link>
+      <div className="flex items-center px-4 pt-4 pb-3">
+        <Link
+          href="/"
+          aria-label="Home"
+          onClick={() => setMobileNav(false)}
+          className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        >
+          {/* The designed wordmark (white on its dark plate): legible in both themes. */}
+          <img src="/brand/anetazo-logo.png" alt="Anetazo" width={600} height={169} className="h-7 w-auto rounded-md" />
+        </Link>
+      </div>
       <div className="px-3 pb-1">
         <WorkspaceSwitcher me={me} />
       </div>
