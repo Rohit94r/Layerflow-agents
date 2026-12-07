@@ -21,7 +21,7 @@ export default function PipelinesPage() {
     onSuccess: (r) => router.push(`/runs/${r.id}`),
   });
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Workflows"
         subtitle="Agents chained step by step. Each step hands its items to the next."
@@ -63,7 +63,7 @@ export default function PipelinesPage() {
         {q.data?.items.map((p) => {
           const agentSteps = p.steps.filter((s) => s.type !== "approval");
           return (
-            <div key={p.id} className="group relative rounded-xl border border-line bg-surface p-5 shadow-sm transition-all hover:border-line-strong hover:shadow-md">
+            <div key={p.id} className="group relative rounded-xl border border-line bg-surface p-4 shadow-sm transition-all hover:border-line-strong hover:shadow-md">
               <Link href={`/pipelines/${p.id}`} className="absolute inset-0 rounded-xl" aria-label={`Open ${p.name}`} />
               <div className="flex flex-wrap items-start gap-4">
                 <div className="min-w-0 flex-1">

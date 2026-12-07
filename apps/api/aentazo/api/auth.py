@@ -100,6 +100,25 @@ async def setup(body: SetupIn, request: Request, response: Response, db: AsyncSe
     return {"user": user_out(user), "tenant": tenant_out(tenant), "csrf_token": csrf}
 
 
+@router.get("/session")
+async def session_status(request: Request, db: AsyncSession = Depends(get_db)):
+    """Public auth probe for the dashboard: returns 200 with authenticated=false instead of a 401."""
+    if get_settings().disable_auth:
+        return {"authenticated": True}
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return {"authenticated": False}
+    active = (
+        await db.execute(
+            select(Session.id)
+            .join(User, User.id == Session.user_id)
+            .where(Session.token_hash == hash_token(token), Session.expires_at > utcnow(), User.active.is_(True))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return {"authenticated": active is not None}
+
+
 @router.post("/login")
 async def login(body: LoginIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     s = get_settings()

@@ -36,7 +36,7 @@ export default function WorkspaceSettingsPage() {
   });
 
   return (
-    <div className="mx-auto max-w-[880px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Workspace" subtitle="Name, brand and modules of this workspace." />
       {!slug ? (
         <div className="space-y-4">
@@ -138,10 +138,10 @@ function WorkspaceForm({ ws }: { ws: WorkspaceFull }) {
           if (!invalid && dirty && !reason) save.mutate(undefined);
         }}
       >
-        <fieldset disabled={Boolean(reason)} className="space-y-6">
+        <fieldset disabled={Boolean(reason)} className="space-y-4">
           <Card>
             <CardHeader title="General" />
-            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-4">
               <Field label="Name">
                 <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
               </Field>
@@ -174,7 +174,7 @@ function WorkspaceForm({ ws }: { ws: WorkspaceFull }) {
 
           <Card>
             <CardHeader title="Brand colour" subtitle="Used for buttons, highlights and the embed widget." />
-            <div className="flex flex-wrap items-center gap-6 p-4 sm:p-5">
+            <div className="flex flex-wrap items-center gap-4 p-4 sm:p-4">
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
                   <input
@@ -318,7 +318,7 @@ function DangerZone({ ws }: { ws: WorkspaceFull }) {
 
   return (
     <Card className="border-bad/30">
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-4">
         <div className="min-w-0">
           <p className="text-[13.5px] font-semibold text-ink">Delete workspace</p>
           <p className="mt-0.5 text-xs text-ink-2">Permanently deletes its agents, workflows, runs, content, datasets, connections and API keys.</p>

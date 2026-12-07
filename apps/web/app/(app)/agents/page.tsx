@@ -26,7 +26,7 @@ function Strip({ o }: { o: AgentsOverview }) {
     { label: "Success · 7d", value: pct(t.success_rate_7d) },
   ];
   return (
-    <div className="mb-8 grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-surface shadow-sm sm:grid-cols-4 lg:grid-cols-7">
+    <div className="mb-4 grid grid-cols-2 overflow-hidden rounded-xl border border-line bg-surface shadow-sm sm:grid-cols-4 lg:grid-cols-7">
       {cells.map((c, i) => (
         <div key={c.label} className={cn("border-line px-4 py-3.5", i > 0 && "border-l", i >= 2 && "max-sm:border-t", i >= 4 && "max-lg:border-t")}>
           <p className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted">
@@ -68,7 +68,7 @@ export default function AgentsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="My agents"
         subtitle="Every agent in this workspace. Room agents are installed when you activate a room; build a custom agent for anything else."
@@ -83,7 +83,7 @@ export default function AgentsPage() {
           </>
         }
       />
-      {overview.data ? <Strip o={overview.data} /> : <Skeleton className="mb-8 h-[74px] rounded-xl" />}
+      {overview.data ? <Strip o={overview.data} /> : <Skeleton className="mb-4 h-[74px] rounded-xl" />}
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <FilterChips
@@ -125,7 +125,7 @@ export default function AgentsPage() {
         {shown.map((a) => {
           const st = agentStatus(a);
           return (
-            <div key={a.id} className="group relative flex flex-col rounded-xl border border-line bg-surface p-5 shadow-sm transition-all hover:border-line-strong hover:shadow-md">
+            <div key={a.id} className="group relative flex flex-col rounded-xl border border-line bg-surface p-4 shadow-sm transition-all hover:border-line-strong hover:shadow-md">
               <Link href={`/agents/${a.id}`} className="absolute inset-0 rounded-xl" aria-label={`Open ${a.name}`} />
               <div className="flex items-start gap-3">
                 <AgentGlyph kind={a.kind} category={categoryOf(a.kind)} />

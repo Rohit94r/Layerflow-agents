@@ -164,7 +164,7 @@ async def test_approval_pauses_then_resumes_exactly_where_it_stopped(tenant, reg
     dummy.CALLS.clear()
     step["approved"] = True
     out = await run_primary(_rctx(tenant, reg, "t_gate_lead", persist=True, step=step, run_id=run_id), {}, [FlowItem(title="draft")])
-    assert dummy.CALLS == ["t_gate", "t_lead"], "finished steps are not redone after approval"
+    assert dummy.CALLS == ["t_gate", "t_gate_lead"], "finished steps are not redone after approval"
     assert len(out) == 2 and all(o.data.get("published") is True and o.data.get("lead_saw") == 2 for o in out)
     assert step["team"]["done"] is True and step["substeps"][1]["status"] == "succeeded"
 

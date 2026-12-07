@@ -116,7 +116,7 @@ function LiveRoom({ detail, teamKey, live, loaded }: { detail: AgentDetail; team
       : "No run yet";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {run && run.status === "awaiting_approval" && !walk.active ? (
         <ApprovalBanner
           runId={run.id}
@@ -235,7 +235,7 @@ function AgentRoom() {
   const wrongTeam = m.team !== teamKey;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="w-full max-w-none space-y-3.5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <Link href={`/teams/${teamKey}`} className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
@@ -286,7 +286,7 @@ function AgentRoom() {
         m.kind === "primary" ? (
           <LiveRoom detail={d} teamKey={teamKey} live={live.data} loaded={!live.isPending} />
         ) : (
-          <Card className="p-5 text-[13px] text-ink-2">
+          <Card className="p-4 text-[13px] text-ink-2">
             {m.name} is a helper (sub-agent): it works at a desk inside the rooms of the agents that use it.
           </Card>
         )

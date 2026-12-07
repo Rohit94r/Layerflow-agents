@@ -22,6 +22,14 @@ async def test_login_me_logout(client):
     assert (await client.get(f"{API}/auth/me")).status_code == 401
 
 
+async def test_session_status_is_public_and_quiet(client):
+    assert (await client.get(f"{API}/auth/session")).json() == {"authenticated": False}
+    await login(client)
+    assert (await client.get(f"{API}/auth/session")).json() == {"authenticated": True}
+    assert (await client.post(f"{API}/auth/logout")).status_code == 200
+    assert (await client.get(f"{API}/auth/session")).json() == {"authenticated": False}
+
+
 async def test_login_rate_limit(client):
     for _ in range(5):
         await client.post(f"{API}/auth/login", json={"email": ADMIN_EMAIL, "password": "nope-nope-nope"})

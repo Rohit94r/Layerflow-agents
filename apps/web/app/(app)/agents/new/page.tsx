@@ -81,9 +81,9 @@ function Builder() {
   const missing = missingRequired(type.config_schema, config);
   const reason = perms.reason("agents.manage") ?? (!name.trim() ? "Give the agent a name" : missing.length ? `Fill in: ${missing.join(", ")}` : null);
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <Card className="p-6">
-        <div className="mb-6 flex items-center gap-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <Card className="p-4">
+        <div className="mb-4 flex items-center gap-3">
           <AgentGlyph kind={type.kind} icon={type.icon} category={type.category} size="lg" />
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold text-ink">{type.name}</p>
@@ -93,7 +93,7 @@ function Builder() {
             Change type
           </Button>
         </div>
-        <div className="space-y-5 border-t border-line pt-6">
+        <div className="space-y-3.5 border-t border-line pt-6">
           <Field label="Name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Course fee extractor" />
           </Field>
@@ -107,7 +107,7 @@ function Builder() {
         </div>
       </Card>
       <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-        <Card className="p-5">
+        <Card className="p-4">
           <p className="text-[13px] font-semibold text-ink">Ready?</p>
           <p className="mt-1 text-[12.5px] text-ink-2">You can test it on the next screen, then add it to any workflow.</p>
           <Button variant="primary" size="lg" className="mt-4 w-full" loading={create.isPending} disabledReason={reason} onClick={() => create.mutate(undefined)}>
@@ -143,7 +143,7 @@ function Builder() {
 
 export default function NewAgentPage() {
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <Link href="/agents" className="mb-3 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> My agents
       </Link>

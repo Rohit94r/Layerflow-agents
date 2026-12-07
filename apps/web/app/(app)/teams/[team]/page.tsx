@@ -87,8 +87,8 @@ function NotActivated({ team }: { team: TeamDetail }) {
   const toast = useToast();
   const perms = usePermissions();
   return (
-    <div className="space-y-5">
-      <Card className="p-5">
+    <div className="space-y-3.5">
+      <Card className="p-4">
         <p className="max-w-3xl text-[13.5px] leading-relaxed text-ink-2">{team.description}</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button
@@ -155,7 +155,7 @@ function TeamRoom() {
   const run = live.data?.run ?? null;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="w-full max-w-none space-y-3.5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <Link href="/teams" className="inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
@@ -193,7 +193,7 @@ function TeamRoom() {
           <p className="text-[12px] text-muted">
             Click an agent to open its own room and watch its helpers. {run ? null : "The room is quiet: nothing has run yet."}
           </p>
-          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <Card>
               <CardHeader title="Workflows" subtitle="Start a workflow and watch the agents pass the work along." />
               <div className="space-y-3 p-4">

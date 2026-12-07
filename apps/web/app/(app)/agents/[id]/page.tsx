@@ -41,7 +41,7 @@ const SCHEDULES = [
 function Overview({ a, type, onTab }: { a: ManagedAgent; type?: AgentType; onTab: (t: Tab) => void }) {
   const { events } = useExecutionEvents({ agentId: a.id }, { intervalMs: 2000 });
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {a.live ? (
         <div className="flex items-center gap-3 rounded-xl border border-accent/30 bg-accent-soft px-4 py-3">
           <Dot tone="live" live />
@@ -65,8 +65,8 @@ function Overview({ a, type, onTab }: { a: ManagedAgent; type?: AgentType; onTab
           {a.last_error}
         </Banner>
       ) : null}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <Card className="p-5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Card className="p-4">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-[13.5px] font-semibold text-ink">Recent activity</h3>
             <button type="button" onClick={() => onTab("activity")} className="text-[12.5px] text-ink-2 hover:text-accent">
@@ -75,7 +75,7 @@ function Overview({ a, type, onTab }: { a: ManagedAgent; type?: AgentType; onTab
           </div>
           <EventTimeline events={events.slice(-8)} empty={<p className="py-8 text-center text-[13px] text-muted">No activity yet. Press Run now to see it work.</p>} />
         </Card>
-        <Card className="p-5">
+        <Card className="p-4">
           <h3 className="mb-3 text-[13.5px] font-semibold text-ink">About</h3>
           <p className="text-[13px] leading-relaxed text-ink-2">{a.description || type?.description}</p>
           <dl className="mt-4 space-y-2.5 text-[12.5px]">
@@ -109,7 +109,7 @@ function Row({ label, value }: { label: string; value: string }) {
 function LiveActivity({ a }: { a: ManagedAgent }) {
   const { events, mode, loaded } = useExecutionEvents({ agentId: a.id }, { intervalMs: 1200 });
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
           <h3 className="text-[13.5px] font-semibold text-ink">Execution timeline</h3>
@@ -178,9 +178,9 @@ function Configuration({ a, type }: { a: ManagedAgent; type?: AgentType }) {
   const missing = missingRequired(schema, config);
   const reason = perms.reason("agents.manage") ?? (!dirty ? "No changes yet" : missing.length ? `Fill in: ${missing.join(", ")}` : null);
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <div className="space-y-6">
-        <Card className="space-y-5 p-6">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="space-y-4">
+        <Card className="space-y-3.5 p-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name">
               <Input value={name} onChange={(e) => setName(e.target.value)} />
@@ -203,7 +203,7 @@ function Configuration({ a, type }: { a: ManagedAgent; type?: AgentType }) {
             <ConfigForm schema={schema} value={config} onChange={setConfig} disabled={!perms.can("agents.manage")} />
           </div>
         </Card>
-        <Card className="space-y-5 p-6">
+        <Card className="space-y-3.5 p-4">
           <p className="text-[13px] font-semibold text-ink">Run policy</p>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Max items per run">
@@ -236,7 +236,7 @@ function Configuration({ a, type }: { a: ManagedAgent; type?: AgentType }) {
         </Card>
       </div>
       <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-        <Card className="p-5">
+        <Card className="p-4">
           <p className="text-[13px] font-semibold text-ink">Save changes</p>
           <p className="mt-1 text-[12.5px] text-ink-2">Every save creates a new version you can restore later.</p>
           <Input className="mt-3" placeholder="What changed? (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -244,7 +244,7 @@ function Configuration({ a, type }: { a: ManagedAgent; type?: AgentType }) {
             Save as version {a.version + 1}
           </Button>
         </Card>
-        <Card className="p-5">
+        <Card className="p-4">
           <p className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
             <History className="size-3.5 text-muted" /> Versions
           </p>
@@ -369,16 +369,16 @@ function OutputsTab({ a }: { a: ManagedAgent }) {
   const keys = [...new Set(items.flatMap((i) => Object.keys(i.data ?? {})))].filter((k) => k !== "images").slice(0, 5);
   const images = items.flatMap((i) => (Array.isArray(i.data?.images) ? (i.data.images as MediaImage[]) : []));
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {images.length ? (
-        <Card className="p-5">
+        <Card className="p-4">
           <p className="text-[13.5px] font-semibold text-ink">Pictures found</p>
           <p className="mb-4 text-[12px] text-muted">{images.length} images · green badges are free to reuse with the credit shown</p>
           <ImageGallery images={images} />
         </Card>
       ) : null}
       {o.report ? (
-        <Card className="p-6">
+        <Card className="p-4">
           <Markdown text={o.report} />
         </Card>
       ) : null}
@@ -388,7 +388,7 @@ function OutputsTab({ a }: { a: ManagedAgent }) {
         </Banner>
       ) : null}
       {o.content_ids.length ? (
-        <Card className="p-5">
+        <Card className="p-4">
           <p className="mb-3 text-[13.5px] font-semibold text-ink">Content it helped create</p>
           <ul className="-mx-2">
             {o.content_ids.map((id) => {
@@ -558,7 +558,7 @@ function AgentPage() {
   if (agent.isError) return <ErrorState error={agent.error} onRetry={() => agent.refetch()} />;
   if (agent.isPending)
     return (
-      <div className="mx-auto max-w-[1200px] space-y-6">
+      <div className="w-full max-w-none space-y-4">
         <Skeleton className="h-16 rounded-xl" />
         <Skeleton className="h-80 rounded-xl" />
       </div>
@@ -567,7 +567,7 @@ function AgentPage() {
   const type = types.data?.items.find((t) => t.kind === a.kind);
   const st = agentStatus(a);
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <Link href="/agents" className="mb-4 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> My agents
       </Link>
@@ -590,7 +590,7 @@ function AgentPage() {
           Watch its sub-agents work, see its harness (tools, budgets, approvals) and customise its rules with version history from its room.
         </Banner>
       ) : null}
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-center gap-4">
           <AgentGlyph kind={a.kind} icon={type?.icon} category={categoryOf(a.kind, types.data?.items)} size="lg" />
           <div className="min-w-0">
@@ -632,7 +632,7 @@ function AgentPage() {
         </div>
       </div>
 
-      <Tabs tabs={TABS} value={tab} onChange={setTab} className="mb-6" />
+      <Tabs tabs={TABS} value={tab} onChange={setTab} className="mb-4" />
       {tab === "overview" ? <Overview a={a} type={type} onTab={setTab} /> : null}
       {tab === "activity" ? <LiveActivity a={a} /> : null}
       {tab === "config" ? <Configuration key={`${a.id}-${a.version}`} a={a} type={type} /> : null}

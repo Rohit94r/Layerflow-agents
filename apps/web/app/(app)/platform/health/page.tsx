@@ -13,20 +13,20 @@ export default function HealthPage() {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const h = q.data;
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Health" subtitle="Queue, workers, model and errors across the platform. Refreshes every 10 seconds." />
       {!h ? (
         <Skeleton className="h-96 rounded-xl" />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Kpi label="Running" value={h.queue.running} hint={`${h.queue.queued} queued`} />
             <Kpi label="Oldest queued" value={h.queue.oldest_queued_age_s === null ? "—" : `${h.queue.oldest_queued_age_s}s`} hint="Wait before a worker picks it up" />
             <Kpi label="Failed · 24h" value={h.queue.failed_24h} tone={h.queue.failed_24h ? "bad" : "ok"} />
             <Kpi label="Dead jobs" value={h.queue.dead} tone={h.queue.dead ? "bad" : undefined} hint="Gave up after retries" />
           </div>
-          <div className="grid gap-6 md:grid-cols-2">
-            <Card className="p-5">
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="p-4">
               <div className="mb-4 flex items-center justify-between">
                 <p className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
                   <Cpu className="size-4 text-muted" /> Model
@@ -45,7 +45,7 @@ export default function HealthPage() {
                 ))}
               </div>
             </Card>
-            <Card className="p-5">
+            <Card className="p-4">
               <p className="mb-4 flex items-center gap-2 text-[13.5px] font-semibold text-ink">
                 <Server className="size-4 text-muted" /> Workers
               </p>
@@ -68,7 +68,7 @@ export default function HealthPage() {
               )}
             </Card>
           </div>
-          <Card className="p-5">
+          <Card className="p-4">
             <p className="mb-3 text-[13.5px] font-semibold text-ink">Errors · last 24h</p>
             {h.errors_24h.length ? (
               <ul className="divide-y divide-line">

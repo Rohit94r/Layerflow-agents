@@ -24,7 +24,7 @@ function BrainView() {
   const pendingSkills = (skills.data ?? []).filter((s) => s.status === "pending").length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
+    <div className="w-full max-w-none space-y-3.5">
       <PageHeader
         title="Memory & skills"
         subtitle="What your agents remember about this workspace, the procedures they follow, and every conversation you had with them. Agents read memory and skills before each run and chat."

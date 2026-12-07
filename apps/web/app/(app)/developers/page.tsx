@@ -24,10 +24,10 @@ type Tab = "keys" | "sdk";
 export default function DevelopersPage() {
   const [tab, setTab] = useState<Tab>("keys");
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader title="API keys & SDK" subtitle="Let your website, app or backend read content and data, chat with the assistant, and start workflows." />
       <Tabs<Tab>
-        className="mb-6"
+        className="mb-4"
         value={tab}
         onChange={setTab}
         tabs={[
@@ -325,7 +325,7 @@ curl "${origin}/api/public/v1/runs/RUN_ID" \\
   const s = snippets[lang];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Card className="flex flex-wrap items-end gap-4 p-4">
         <Field label="Workflow" className="min-w-[220px] flex-1" hint={items.length ? "Its id is filled into the snippets below." : undefined}>
           {pipelines.isPending ? (

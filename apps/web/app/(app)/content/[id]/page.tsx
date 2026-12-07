@@ -70,7 +70,7 @@ export default function ContentDetailPage() {
   const query = useQuery({ queryKey: ["content", "item", id], queryFn: () => get<ContentItem>(`/content/${id}`), enabled: !!id });
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <Link href="/content" className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> Content
       </Link>
@@ -195,12 +195,12 @@ function ContentDetail({ item }: { item: ContentItem }) {
       />
 
       {s === "draft" ? (
-        <Banner tone="warn" title="Waiting for your approval" className="mb-6">
+        <Banner tone="warn" title="Waiting for your approval" className="mb-4">
           {item.run_id ? "Approving resumes the workflow run, so its publisher step delivers this content." : "Approve it to make it ready for publishing."}
         </Banner>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           {tabKeys.length && active ? (
             <>
@@ -305,12 +305,12 @@ function CoverImage({ item }: { item: ContentItem }) {
   const meta = imagesOf(item).find((i) => i.url === src);
   if (broken)
     return (
-      <div className="mb-8 flex aspect-[16/9] items-center justify-center gap-2 rounded-xl bg-surface-2 text-[12.5px] text-muted">
+      <div className="mb-4 flex aspect-[16/9] items-center justify-center gap-2 rounded-xl bg-surface-2 text-[12.5px] text-muted">
         <ImageOff className="size-4" aria-hidden /> The cover picture couldn&apos;t be loaded
       </div>
     );
   return (
-    <figure className="mb-8">
+    <figure className="mb-4">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={meta?.alt ?? ""} onError={() => setBroken(true)} className="aspect-[16/9] w-full rounded-xl object-cover" />
       {meta && (meta.credit || meta.license) ? (
@@ -425,7 +425,7 @@ function VariantPreview({ item, variant }: { item: ContentItem; variant: Content
       return <VideoScriptPreview body={variant.body} />;
     default:
       return (
-        <Card className="mx-auto max-w-[640px] p-5">
+        <Card className="mx-auto max-w-[640px] p-4">
           <p className="text-[14px] leading-relaxed whitespace-pre-wrap text-ink">{variant.body}</p>
           <div className="mt-4 flex justify-end">
             <Counter value={variant.body.length} limit={FORMAT_META[variant.format]?.limit} />
@@ -443,7 +443,7 @@ function LongFormPreview({ item, variant }: { item: ContentItem; variant: Conten
     <Card className="px-5 py-8 sm:px-10 sm:py-12">
       <article className="mx-auto max-w-[680px]">
         <CoverImage key={item.image_url ?? "none"} item={item} />
-        <h1 className="mb-6 font-serif text-[28px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">{title}</h1>
+        <h1 className="mb-4 font-serif text-[28px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">{title}</h1>
         <Markdown text={body} serif />
       </article>
     </Card>
@@ -537,9 +537,9 @@ function InstagramPreview({ title, body }: { title: string; body: string }) {
   const ws = useWorkspace();
   const handle = (ws.slug ?? "aentazo").replace(/[^a-z0-9_.]/gi, "");
   return (
-    <div className="mx-auto grid max-w-[880px] gap-5 md:grid-cols-2">
+    <div className="mx-auto grid max-w-[880px] gap-4 md:grid-cols-2">
       <div
-        className="relative flex aspect-square items-end overflow-hidden rounded-xl p-6 shadow-sm"
+        className="relative flex aspect-square items-end overflow-hidden rounded-xl p-4 shadow-sm"
         style={{ background: "linear-gradient(140deg, var(--accent) 0%, color-mix(in oklab, var(--accent) 45%, #7c3aed) 55%, color-mix(in oklab, var(--accent) 30%, #f97316) 100%)" }}
       >
         <span className="absolute top-5 left-6 text-[11px] font-semibold tracking-[0.18em] text-white/80 uppercase">{ws.name || handle}</span>
@@ -888,8 +888,8 @@ function DetailSkeleton() {
   return (
     <div>
       <Skeleton className="mb-2 h-8 w-2/3" />
-      <Skeleton className="mb-8 h-4 w-80" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Skeleton className="mb-4 h-4 w-80" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
           <Skeleton className="h-9 w-full" />
           <Skeleton className="h-[420px] w-full rounded-xl" />

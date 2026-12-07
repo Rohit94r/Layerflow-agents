@@ -24,7 +24,7 @@ function greeting() {
 
 function SectionTitle({ children, action, hint }: { children: ReactNode; action?: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 className="text-[17px] font-semibold tracking-tight text-ink">{children}</h2>
         {hint ? <p className="mt-0.5 text-[13px] text-ink-2">{hint}</p> : null}
@@ -41,7 +41,7 @@ function FirstRun({ canManage }: { canManage: string | null }) {
   return (
     <Card className="overflow-hidden rounded-2xl">
       <div className="grid md:grid-cols-2">
-        <div className="border-b border-line p-6 md:border-r md:border-b-0">
+        <div className="border-b border-line p-4 md:border-r md:border-b-0">
           <span className="flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <Rocket className="size-5" />
           </span>
@@ -54,7 +54,7 @@ function FirstRun({ canManage }: { canManage: string | null }) {
             Start onboarding
           </Button>
         </div>
-        <div className="p-6">
+        <div className="p-4">
           <span className="flex size-10 items-center justify-center rounded-xl bg-surface-2 text-ink-2">
             <TrendingUp className="size-5" />
           </span>
@@ -102,7 +102,7 @@ export default function HomePage() {
   const running = (teams.data ?? []).reduce((n, t) => n + t.live.running, 0);
 
   return (
-    <div className="mx-auto max-w-[1120px] space-y-12 pb-10">
+    <div className="w-full max-w-none space-y-4 pb-6">
       {/* Hello */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -134,16 +134,17 @@ export default function HomePage() {
           Rooms
         </SectionTitle>
         {teams.isPending ? (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+            <Skeleton className="h-[220px] rounded-2xl" />
             <Skeleton className="h-[220px] rounded-2xl" />
             <Skeleton className="h-[220px] rounded-2xl" />
           </div>
         ) : teams.isError ? (
           <ErrorState error={teams.error} onRetry={() => teams.refetch()} />
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-3.5">
             {!anyActive ? <FirstRun canManage={perms.reason("agents.manage")} /> : null}
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
               {teams.data.map((t) => (
                 <RoomPreview key={t.key} team={t} />
               ))}

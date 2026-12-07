@@ -172,14 +172,22 @@ export default function LoginPage() {
   const markUnreachable = useCallback(() => setUnreachable(true), []);
 
   useEffect(() => {
-    api<Me>("/auth/me", { redirectOn401: false })
-      .then((me) => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const session = await api<{ authenticated: boolean }>("/auth/session", { redirectOn401: false });
+        if (cancelled || !session.authenticated) return;
+        const me = await api<Me>("/auth/me", { redirectOn401: false });
+        if (cancelled) return;
         qc.setQueryData(["me"], me);
         router.replace("/");
-      })
-      .catch((err) => {
-        if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) setUnreachable(true);
-      });
+      } catch (err) {
+        if (!cancelled && err instanceof ApiError && (err.status === 0 || err.status >= 500)) setUnreachable(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [qc, router]);
 
   return (

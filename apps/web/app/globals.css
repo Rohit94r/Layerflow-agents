@@ -25,6 +25,12 @@
   --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.04);
   --shadow-md: 0 1px 2px rgb(16 24 40 / 0.04), 0 4px 12px -2px rgb(16 24 40 / 0.06);
   --shadow-lg: 0 12px 32px -8px rgb(16 24 40 / 0.18), 0 2px 6px rgb(16 24 40 / 0.06);
+  /* Compact SaaS density tokens: 20px page gutters, 16px sections/cards, 14px grids. */
+  --page-padding-x: 1.25rem;
+  --page-padding-y: 1rem;
+  --section-gap: 1rem;
+  --card-padding: 1rem;
+  --grid-gap: 0.875rem;
   /* agent categories */
   --cat-collect: #0284c7;
   --cat-create: #7c5cd6;

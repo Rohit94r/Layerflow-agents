@@ -103,7 +103,7 @@ export function HarnessPanel({ detail }: { detail: AgentDetail }) {
   const allTools = Array.from(new Set([...m.tools_allowlist, ...Object.values(detail.subagents).flatMap((x) => x.tools_allowlist)]));
   const gated = Object.entries(m.approval).filter(([k]) => k !== "audit_only");
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-4">
         <Card className="p-4">
           <div className="flex items-start gap-3">

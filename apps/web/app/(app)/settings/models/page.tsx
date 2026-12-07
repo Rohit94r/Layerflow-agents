@@ -31,12 +31,12 @@ export default function ModelsSettingsPage() {
   const listId = "available-models";
 
   return (
-    <div className="mx-auto max-w-[880px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Models" subtitle="Which local model each agent role uses in this workspace." />
       {q.isPending ? <Skeleton className="h-80 rounded-xl" /> : null}
       {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : null}
       {m ? (
-        <div className="space-y-5">
+        <div className="space-y-3.5">
           {!m.reachable ? (
             <Banner tone="warn" title="The model endpoint is not reachable">
               {m.detail ?? "Start Ollama (or check OLLAMA_BASE_URL) so agents can write and extract."}

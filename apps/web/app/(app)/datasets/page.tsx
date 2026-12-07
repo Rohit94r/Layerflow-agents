@@ -26,7 +26,7 @@ export default function DatasetsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Datasets" subtitle="Structured records your agents scrape and keep fresh. They power comparisons, the assistant and your public API." actions={newButton} />
 
       <QueryView
@@ -57,7 +57,7 @@ export default function DatasetsPage() {
 
 function DatasetCard({ d }: { d: Dataset }) {
   return (
-    <Link href={`/datasets/${d.id}`} className="group flex flex-col rounded-xl border border-line bg-surface p-5 shadow-sm transition-all hover:-translate-y-px hover:border-line-strong hover:shadow-md">
+    <Link href={`/datasets/${d.id}`} className="group flex flex-col rounded-xl border border-line bg-surface p-4 shadow-sm transition-all hover:-translate-y-px hover:border-line-strong hover:shadow-md">
       <div className="flex items-start justify-between gap-3">
         <span className="inline-flex size-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
           <Database className="size-4" aria-hidden />
@@ -143,7 +143,7 @@ function NewDatasetDialog({ open, onClose }: { open: boolean; onClose: () => voi
         </>
       }
     >
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name">
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Engineering colleges" />

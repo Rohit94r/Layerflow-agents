@@ -93,7 +93,7 @@ export function Card({ className, children, ...rest }: { className?: string; chi
 
 export function CardHeader({ title, subtitle, actions, className }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-start justify-between gap-3 border-b border-line px-5 py-3.5", className)}>
+    <div className={cn("flex items-start justify-between gap-3 border-b border-line px-4 py-3", className)}>
       <div className="min-w-0">
         <h2 className="text-[13.5px] font-semibold tracking-[-0.005em] text-ink">{title}</h2>
         {subtitle ? <p className="mt-0.5 text-xs text-muted">{subtitle}</p> : null}
@@ -105,10 +105,10 @@ export function CardHeader({ title, subtitle, actions, className }: { title: Rea
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-7 flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+    <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
       <div className="min-w-0">
         <h1 className="font-display text-[24px] leading-tight font-semibold tracking-[-0.015em] text-ink">{title}</h1>
-        {subtitle ? <p className="mt-1.5 max-w-2xl text-[13.5px] leading-relaxed text-ink-2">{subtitle}</p> : null}
+        {subtitle ? <p className="mt-1 max-w-none text-[13.5px] leading-relaxed text-ink-2">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

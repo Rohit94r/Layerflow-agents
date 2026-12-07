@@ -79,7 +79,7 @@ function Fact({ label, value }: { label: string; value: string | null | undefine
 
 function Reports({ reports }: { reports: InstallReport[] }) {
   return (
-    <Card className="p-5">
+    <Card className="p-4">
       <div className="flex items-center gap-2">
         <span className="flex size-7 items-center justify-center rounded-full bg-ok text-white">
           <Check className="size-4" strokeWidth={2.6} />
@@ -149,14 +149,14 @@ export default function OnboardingPage() {
   const manage = perms.reason("agents.manage");
 
   return (
-    <div className="mx-auto max-w-[1040px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Onboard a website"
         subtitle="The onboarding agent reads the site (sitemap, pages, feeds) and proposes a configuration from what it actually finds. You review and edit every value before any room is activated."
       />
 
       {/* Step 1: website */}
-      <Card className="p-5">
+      <Card className="p-4">
         <form onSubmit={read} className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <label className="block flex-1">
             <span className="mb-1 block text-xs font-medium text-ink-2">Website</span>
@@ -173,7 +173,7 @@ export default function OnboardingPage() {
       </Card>
 
       {discover.isPending ? (
-        <Card className="mt-6 flex items-center gap-3 p-5">
+        <Card className="mt-6 flex items-center gap-3 p-4">
           <Spinner />
           <div>
             <p className="text-[13.5px] font-medium text-ink">Reading the website…</p>
@@ -207,10 +207,10 @@ export default function OnboardingPage() {
 
       {/* Step 2: review the proposal */}
       {proposal ? (
-        <div className="mt-6 space-y-6">
+        <div className="mt-6 space-y-4">
           <Card>
             <CardHeader title="What the agent found" subtitle={`${proposal.pages_read} page${proposal.pages_read === 1 ? "" : "s"} read on ${proposal.domain ?? proposal.website}`} />
-            <div className="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
               <Fact label="Brand" value={proposal.brand_name} />
               <Fact label="Platform" value={proposal.platform && proposal.platform !== "unknown" ? titleCase(proposal.platform) : null} />
               <Fact label="Suggested schedule" value={proposal.schedule} />
@@ -242,7 +242,7 @@ export default function OnboardingPage() {
 
           <Card>
             <CardHeader title="Your configuration" subtitle="Edit anything. These values become the rules of the Keyword & Locale Engine and the Topic Finder." />
-            <div className="grid gap-5 p-5 md:grid-cols-2">
+            <div className="grid gap-4 p-4 md:grid-cols-2">
               <ChipEditor label="Cities" values={cities} onChange={setCities} placeholder="Add a city" hint="City slugs like pune, mumbai. Only cities found on the site are proposed." />
               <ChipEditor label="Courses" values={courses} onChange={setCourses} placeholder="Add a course" hint="e.g. btech, mba, bca" />
               <ChipEditor label="Seed keyword templates" values={templates} onChange={setTemplates} placeholder="best {course} colleges in {city}" hint="Use {city} and {course} as placeholders." />
@@ -282,7 +282,7 @@ export default function OnboardingPage() {
           ) : null}
 
           {/* Step 3: rooms */}
-          <Card className="p-5">
+          <Card className="p-4">
             <p className="text-[14px] font-semibold text-ink">Activate rooms</p>
             <p className="mt-0.5 text-[12.5px] text-ink-2">Each room installs its agents, empty datasets and workflows. Publishing, CRM pushes and code changes always wait for approval.</p>
             <div className="mt-4 grid gap-3 md:grid-cols-2">

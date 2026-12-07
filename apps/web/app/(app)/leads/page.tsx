@@ -127,7 +127,7 @@ export default function LeadsPage() {
   );
 
   return (
-    <div className="mx-auto max-w-[1280px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Leads"
         subtitle="Scored by fixed rules (same lead, same score), routed to an owner by city. The model only writes the reason. CRM pushes and notifications wait for approval."
@@ -182,7 +182,7 @@ export default function LeadsPage() {
           />
         </Card>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat label="Leads" value={num(data.stats.total)} />
             <Stat label="Hot (70+)" value={num(data.stats.hot)} tone={data.stats.hot ? "bad" : undefined} />

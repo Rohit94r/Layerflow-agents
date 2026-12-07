@@ -21,7 +21,7 @@ export default function DatasetDetailPage() {
   const { id } = useParams<{ id: string }>();
   const query = useQuery({ queryKey: ["datasets", id], queryFn: () => get<Dataset>(`/datasets/${id}`), enabled: !!id });
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <Link href="/datasets" className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> Datasets
       </Link>
@@ -30,7 +30,7 @@ export default function DatasetDetailPage() {
         skeleton={
           <div>
             <Skeleton className="mb-2 h-8 w-72" />
-            <Skeleton className="mb-8 h-4 w-[28rem] max-w-full" />
+            <Skeleton className="mb-4 h-4 w-[28rem] max-w-full" />
             <Skeleton className="h-[420px] rounded-xl" />
           </div>
         }
@@ -742,8 +742,8 @@ function SchemaTab({ ds, denied }: { ds: Dataset; denied: string | null }) {
   });
 
   return (
-    <Card className="p-5">
-      <div className="space-y-5">
+    <Card className="p-4">
+      <div className="space-y-3.5">
         <Field label="Description" hint="Shown to your team and returned by the public API.">
           <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} disabled={!!denied} />
         </Field>
@@ -804,7 +804,7 @@ function ApiTab({ ds, denied }: { ds: Dataset; denied: string | null }) {
   const fetchSnippet = `const res = await fetch(\n  "${url}",\n  { headers: { Authorization: "Bearer lf_pk_…" } },\n);\nconst { dataset, items, total } = await res.json();\n// items[0].data.${firstText?.key ?? "name"}`;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="space-y-4">
         <CodeBlock title="curl" code={curl} />
         <CodeBlock title="JavaScript · fetch" code={fetchSnippet} />

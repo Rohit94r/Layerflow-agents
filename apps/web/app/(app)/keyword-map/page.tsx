@@ -204,7 +204,7 @@ export default function KeywordMapPage() {
   const planReady = (data?.page_plan ?? []).filter((r) => !r.needs_data).length;
 
   return (
-    <div className="mx-auto max-w-[1280px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Keyword map"
         subtitle="Every keyword the Keyword & Locale Engine planned. Variants share one page per cluster, and a city page is only built when your local dataset has enough real fields for it."
@@ -260,7 +260,7 @@ export default function KeywordMapPage() {
           />
         </Card>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat label="Keywords" value={num(data.stats.keywords)} />
             <Stat label="Pages planned (clusters)" value={num(data.stats.clusters)} hint={`${num(planReady)} ready to build`} />

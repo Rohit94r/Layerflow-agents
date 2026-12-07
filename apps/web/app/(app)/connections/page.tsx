@@ -140,7 +140,7 @@ export default function ConnectionsPage() {
   const items = connections.data?.items ?? [];
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Connections"
         subtitle="The places your agents can post to and send messages: your website, social accounts, chat apps and email."
@@ -152,7 +152,7 @@ export default function ConnectionsPage() {
       />
 
       {connections.isPending ? (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-[200px] rounded-xl" />
           ))}
@@ -173,7 +173,7 @@ export default function ConnectionsPage() {
           }
         />
       ) : (
-        <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((c) => (
             <ConnectionCard
               key={c.id}
@@ -307,7 +307,7 @@ function ConnectionCard({
 
   return (
     <Card className="flex flex-col">
-      <div className="p-5">
+      <div className="p-4">
         <div className="flex items-start gap-3">
           <KindIcon kind={c.kind} icon={info?.icon} />
           <div className="min-w-0 flex-1">
@@ -797,7 +797,7 @@ function ConnectSite({ onSetup, manageReason }: { onSetup: (kind: ConnectionKind
             { value: "rest", label: "Any site / REST" },
           ]}
         />
-        <div className="space-y-4 p-4 sm:p-5">
+        <div className="space-y-4 p-4 sm:p-4">
           {tab === "nextjs" ? <NextjsSnippets origin={origin} onSetup={() => onSetup("nextjs")} manageReason={manageReason} /> : null}
           {tab === "widget" ? <WidgetSnippets origin={origin} /> : null}
           {tab === "wordpress" ? <WordpressSnippets origin={origin} onSetup={onSetup} manageReason={manageReason} /> : null}
@@ -894,7 +894,7 @@ export async function POST(req: Request) {
 }`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <p className="text-[13px] text-ink-2">Content stays in Aentazo. Your site fetches it with ISR caching, and Aentazo pings the site the moment something is published. No rebuilds, no redeploys.</p>
       <Step n={1} title="Add the environment variables">
         <CodeBlock code={env} title=".env.local" />
@@ -933,7 +933,7 @@ function WidgetSnippets({ origin }: { origin: string }) {
     ["data-position", "right (default) or left for the floating bubble"],
   ];
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       <p className="text-[13px] text-ink-2">One script tag adds a chat assistant that answers questions and compares records side by side. Works on plain HTML, WordPress, Webflow, Shopify and Next.js.</p>
       <CodeBlock code={script} title="HTML · before </body>" />
       <div className="overflow-hidden rounded-xl border border-line">

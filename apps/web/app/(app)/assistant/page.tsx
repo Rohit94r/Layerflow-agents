@@ -82,7 +82,7 @@ export default function AssistantPage() {
   const nothing = !loading && !assistants.length && !datasets.length;
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Assistant"
         subtitle="Ask questions about your data in plain language. Answers come with a side-by-side comparison."
@@ -241,7 +241,7 @@ function Chat({
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-[860px] space-y-6">
+          <div className="mx-auto max-w-[860px] space-y-4">
             {turns.map((t) =>
               t.role === "user" ? (
                 <UserBubble key={t.id} turn={t} />

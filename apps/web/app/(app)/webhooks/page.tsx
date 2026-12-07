@@ -16,9 +16,9 @@ const OUTBOUND: ConnectionKind[] = ["nextjs", "webhook", "slack", "discord", "re
 
 export default function WebhooksPage() {
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Webhooks" subtitle="Start workflows from anywhere with an inbound URL, and see every delivery Aentazo sends to your sites and channels." />
-      <div className="space-y-12">
+      <div className="space-y-4">
         <Inbound />
         <Outbound />
       </div>

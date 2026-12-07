@@ -41,7 +41,7 @@ export default function MembersPage() {
   const myEmail = me.data?.user.email;
 
   return (
-    <div className="mx-auto max-w-[1040px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Members"
         subtitle="Who can open this workspace and what they can do."

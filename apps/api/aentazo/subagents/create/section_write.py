@@ -144,7 +144,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             cleaned = []
             for p in paras:
                 text, n = _clean(p, phrases)
-                notes += n
+                notes.extend(n)
                 if text:
                     cleaned.append(text)
             return cleaned

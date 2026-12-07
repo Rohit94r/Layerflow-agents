@@ -22,7 +22,7 @@ export default function UsagePage() {
   const usage = useQuery({ queryKey: ["usage"], queryFn: () => get<WorkspaceUsageWithAgents>("/usage") });
 
   return (
-    <div className="mx-auto max-w-[1040px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Usage & plan" subtitle="What this workspace uses against its plan's limits." />
       <QueryView
         query={usage}
@@ -53,7 +53,7 @@ function UsageView({ u }: { u: WorkspaceUsage & { by_agent?: AgentUsage[] } }) {
   return (
     <div className="space-y-10">
       {/* Plan */}
-      <Card className="p-5">
+      <Card className="p-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">

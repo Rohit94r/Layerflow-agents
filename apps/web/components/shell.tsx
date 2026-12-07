@@ -295,7 +295,7 @@ function Sidebar({ nav, pathname, onNavigate }: { nav: NavEntry[]; pathname: str
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cn(
-          "group flex items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] transition-colors",
+          "group flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] transition-colors",
           nested && "pl-[34px]",
           active ? "bg-surface font-medium text-ink shadow-sm ring-1 ring-line" : "text-ink-2 hover:bg-surface-2/80 hover:text-ink",
         )}
@@ -306,7 +306,7 @@ function Sidebar({ nav, pathname, onNavigate }: { nav: NavEntry[]; pathname: str
     );
   };
   return (
-    <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3" aria-label="Main">
+    <nav className="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-2.5" aria-label="Main">
       {nav.map((e) => {
         if (!isGroup(e)) return link(e, false);
         const containsActive = e.items.some(isActive);
@@ -318,7 +318,7 @@ function Sidebar({ nav, pathname, onNavigate }: { nav: NavEntry[]; pathname: str
               type="button"
               onClick={() => toggle(e.key, open)}
               aria-expanded={open}
-              className="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-[7px] text-[13px] text-ink-2 transition-colors hover:bg-surface-2/80 hover:text-ink"
+              className="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-[13px] text-ink-2 transition-colors hover:bg-surface-2/80 hover:text-ink"
             >
               <Icon className={cn("size-4 shrink-0", containsActive ? "text-accent" : "text-muted group-hover:text-ink-2")} aria-hidden />
               <span className="flex-1 truncate text-left">{e.label}</span>
@@ -412,13 +412,13 @@ function NotificationBell() {
 function UserMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const ref = useOutside(open, () => setOpen(false));
-  const qc = useQueryClient();
   const logout = async () => {
     try {
       await post("/auth/logout");
     } finally {
-      qc.clear();
-      window.location.href = "/login";
+      // A full navigation discards the in-memory query cache; clearing it here
+      // would refetch active queries after the session cookie has been deleted.
+      window.location.replace("/login");
     }
   };
   return (
@@ -471,7 +471,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   const sidebarInner = (
     <>
-      <div className="flex items-center px-4 pt-4 pb-3">
+      <div className="flex items-center px-3 pt-3 pb-2.5">
         <Link
           href="/"
           aria-label="Home"
@@ -479,14 +479,14 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           className="inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         >
           {/* The designed wordmark (white on its dark plate): legible in both themes. */}
-          <img src="/brand/anetazo-logo.png" alt="Anetazo" width={600} height={169} className="h-7 w-auto rounded-md" />
+          <img src="/brand/anetazo-logo.png" alt="Anetazo" width={600} height={169} className="h-6 w-auto rounded-md" />
         </Link>
       </div>
-      <div className="px-3 pb-1">
+      <div className="px-2.5 pb-1">
         <WorkspaceSwitcher me={me} />
       </div>
       <Sidebar nav={nav} pathname={pathname} onNavigate={() => setMobileNav(false)} />
-      <div className="border-t border-line px-4 py-3">
+      <div className="border-t border-line px-3 py-2.5">
         <ModelStatus />
       </div>
     </>
@@ -500,11 +500,11 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-line bg-bg md:flex">{sidebarInner}</aside>
+        <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-line bg-bg md:flex">{sidebarInner}</aside>
         {mobileNav ? (
           <div className="fixed inset-0 z-[75] md:hidden" onMouseDown={(e) => e.target === e.currentTarget && setMobileNav(false)}>
             <div className="absolute inset-0 bg-black/30" onClick={() => setMobileNav(false)} />
-            <aside className="animate-in absolute inset-y-0 left-0 flex w-[280px] flex-col border-r border-line bg-bg shadow-lg">
+            <aside className="animate-in absolute inset-y-0 left-0 flex w-[272px] flex-col border-r border-line bg-bg shadow-lg">
               <button type="button" className="absolute top-3 right-3 rounded-lg p-1.5 text-muted hover:bg-surface-2" onClick={() => setMobileNav(false)} aria-label="Close menu">
                 <X className="size-4" />
               </button>
@@ -513,14 +513,14 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </div>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md lg:px-8">
-            <button type="button" onClick={() => setMobileNav(true)} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 md:hidden" aria-label="Open menu">
+          <header className="sticky top-0 z-40 flex h-12 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md md:px-5">
+            <button type="button" onClick={() => setMobileNav(true)} className="rounded-lg p-1.5 text-ink-2 hover:bg-surface-2 md:hidden" aria-label="Open menu">
               <Menu className="size-4" />
             </button>
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="flex h-9 w-full max-w-xs items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] text-muted shadow-sm hover:border-line-strong"
+              className="flex h-8 w-full max-w-xs items-center gap-2 rounded-lg border border-line bg-surface px-3 text-[13px] text-muted shadow-sm hover:border-line-strong"
               aria-label="Search (Ctrl+K)"
             >
               <Search className="size-3.5" />
@@ -529,13 +529,13 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
             </button>
             <div className="ml-auto flex items-center gap-1">
               <NotificationBell />
-              <button type="button" onClick={toggleTheme} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 hover:text-ink" aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title="Toggle theme">
+              <button type="button" onClick={toggleTheme} className="rounded-lg p-1.5 text-ink-2 hover:bg-surface-2 hover:text-ink" aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title="Toggle theme">
                 {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
               </button>
               <UserMenu me={me} />
             </div>
           </header>
-          <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">{children}</main>
+          <main className="min-w-0 flex-1 px-4 py-4 md:px-[var(--page-padding-x)] md:py-[var(--page-padding-y)]">{children}</main>
         </div>
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />

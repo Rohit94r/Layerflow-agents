@@ -37,7 +37,7 @@ export default function AuditPage() {
   }, [audit.data, range, searchQ]);
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Audit log" subtitle="Who changed what in this workspace: people, agents, API keys and support access." />
 
       <div className="mb-4 flex flex-wrap gap-2">

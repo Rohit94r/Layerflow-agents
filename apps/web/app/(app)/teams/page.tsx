@@ -59,7 +59,7 @@ function TeamCard({ team }: { team: TeamSummary }) {
   const toast = useToast();
   const perms = usePermissions();
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+    <section className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: team.color }} aria-hidden>
@@ -102,7 +102,7 @@ function TeamCard({ team }: { team: TeamSummary }) {
           )}
         </div>
       </div>
-      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+      <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
         <div>
           <MiniFloor team={team} size={52} />
           <p className="mt-3 text-[12.5px] leading-relaxed text-ink-2">{team.description}</p>
@@ -130,14 +130,14 @@ function TeamCard({ team }: { team: TeamSummary }) {
 export default function TeamsPage() {
   const teams = useTeams();
   return (
-    <div className="mx-auto max-w-6xl">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Rooms"
         subtitle="Each room is a team of agents. Open a room to watch them work live, open an agent to see its own small team of helpers, and change how they work."
       />
       <QueryView query={teams} skeleton={<SkeletonRows rows={6} />} isEmpty={(d) => d.length === 0} empty={<p className="text-[13px] text-muted">No rooms are registered.</p>}>
         {(items) => (
-          <div className="space-y-5">
+          <div className="space-y-3.5">
             {items.map((t) => (
               <TeamCard key={t.key} team={t} />
             ))}

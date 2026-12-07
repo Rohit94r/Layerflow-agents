@@ -45,7 +45,7 @@ export function ConfigForm({ schema, value, onChange, disabled, compact }: { sch
   const set = (key: string, v: unknown) => onChange({ ...value, [key]: v });
   if (!schema.length) return <p className="text-[13px] text-muted">This agent has no settings.</p>;
   return (
-    <div className={cn("space-y-5", compact && "space-y-4")}>
+    <div className={cn("space-y-4", compact && "space-y-3")}>
       {schema.map((f) => (
         <div key={f.key}>
           <div className="mb-1.5 flex items-baseline justify-between gap-3">

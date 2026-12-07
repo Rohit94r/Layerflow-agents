@@ -223,7 +223,7 @@ export function MemoryTab() {
   const pendingCount = (memories.data ?? []).filter((m) => m.status === "pending").length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       <AddMemory options={scopes.options} reason={reason} />
       {memories.isPending ? (
         <SkeletonRows rows={5} />

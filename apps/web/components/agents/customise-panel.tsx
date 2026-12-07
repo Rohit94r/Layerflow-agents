@@ -169,8 +169,8 @@ export function CustomisePanel({ detail, teamKey }: { detail: AgentDetail; teamK
   const harness = detail.config_schema.filter((f) => !rules.includes(f));
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-      <div className="space-y-5">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="space-y-3.5">
         <Card>
           <CardHeader title="Rules" subtitle="What this agent works with in your workspace. Every save is a new version you can restore." />
           <div className="p-4">

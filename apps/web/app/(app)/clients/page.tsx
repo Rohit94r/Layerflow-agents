@@ -131,7 +131,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
         </div>
       ) : (
         <div>
-          <div className="mb-6 flex gap-1.5">
+          <div className="mb-4 flex gap-1.5">
             {steps.map((s, i) => (
               <span key={s} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-accent" : "bg-surface-3")} />
             ))}
@@ -176,7 +176,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
             </div>
           ) : null}
           {step === 3 ? (
-            <div className="space-y-5">
+            <div className="space-y-3.5">
               <Field label="Brand colour" hint="Used as the accent colour in this client's workspace.">
                 <ColorPicker value={color} onChange={setColor} />
               </Field>
@@ -295,7 +295,7 @@ function Clients() {
     }
   }, [params, router]);
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Clients"
         subtitle="Each client gets its own workspace: agents, workflows, data, connections and brand."
@@ -316,7 +316,7 @@ function Clients() {
       {q.data && !q.data.items.length ? <Empty title="No clients yet" action={<Button variant="primary" onClick={() => setWizard(true)}>New client</Button>} /> : null}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {q.data?.items.map((w) => (
-          <div key={w.slug} className={cn("flex flex-col rounded-xl border bg-surface p-5 shadow-sm", w.slug === ws.slug ? "border-accent/40" : "border-line")}>
+          <div key={w.slug} className={cn("flex flex-col rounded-xl border bg-surface p-4 shadow-sm", w.slug === ws.slug ? "border-accent/40" : "border-line")}>
             <div className="flex items-start gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[15px] font-semibold text-white" style={{ background: w.brand_color }}>
                 {w.name.slice(0, 1)}

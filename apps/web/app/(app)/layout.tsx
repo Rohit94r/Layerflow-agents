@@ -11,8 +11,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (me.isPending) {
     return (
       <div className="flex min-h-screen" aria-busy="true">
-        <div className="hidden w-[248px] border-r border-line bg-bg md:block" />
-        <div className="flex-1 space-y-6 px-10 py-10">
+        <div className="hidden w-56 border-r border-line bg-bg md:block" />
+        <div className="flex-1 space-y-4 px-5 py-5">
           <Skeleton className="h-8 w-64" />
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (

@@ -79,11 +79,11 @@ export function RoomPreview({ team }: { team: TeamSummary }) {
           ) : null}
         </div>
       </div>
-      <p className="mt-2.5 line-clamp-2 text-[12.5px] text-ink-2">{team.tagline}</p>
-      <div className="mt-3">
+      <p className="mt-2 line-clamp-2 text-[12.5px] text-ink-2">{team.tagline}</p>
+      <div className="mt-2.5">
         <MiniFloor team={team} />
       </div>
-      <div className="mt-auto pt-3">
+      <div className="mt-auto pt-2.5">
         <Link
           href={`/teams/${team.key}`}
           className={`${s.press} inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-ink shadow-sm hover:border-line-strong hover:bg-surface-2`}

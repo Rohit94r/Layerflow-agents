@@ -153,7 +153,7 @@ export default function RunPage() {
   if (run.isError) return <ErrorState error={run.error} onRetry={() => run.refetch()} />;
   if (!r)
     return (
-      <div className="mx-auto max-w-[1100px] space-y-4">
+      <div className="w-full max-w-none space-y-4">
         <Skeleton className="h-16 rounded-xl" />
         <Skeleton className="h-96 rounded-xl" />
       </div>
@@ -177,11 +177,11 @@ export default function RunPage() {
   const sourceHref = r.pipeline_id ? `/pipelines/${r.pipeline_id}` : r.agent_id || r.steps[0]?.agent_id ? `/agents/${r.agent_id ?? r.steps[0].agent_id}` : null;
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <Link href="/runs" className="mb-4 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> Runs
       </Link>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h1 className="truncate text-[24px] font-semibold tracking-tight text-ink">{r.pipeline_name}</h1>
@@ -213,7 +213,7 @@ export default function RunPage() {
       </div>
 
       {awaiting ? (
-        <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-warn/40 bg-warn-soft px-5 py-4">
+        <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-warn/40 bg-warn-soft px-5 py-4">
           <UserCheck className="size-5 text-warn" />
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-semibold text-ink">Waiting for your approval{paused ? ` · ${paused.label || paused.agent_name}` : ""}</p>
@@ -226,7 +226,7 @@ export default function RunPage() {
         </div>
       ) : null}
       {r.status === "failed" && r.error ? (
-        <Banner tone="bad" title="This run failed" className="mb-6">
+        <Banner tone="bad" title="This run failed" className="mb-4">
           {r.error}
         </Banner>
       ) : null}
@@ -256,7 +256,7 @@ export default function RunPage() {
           </ol>
         </div>
         <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <Card className="p-5">
+          <Card className="p-4">
             <p className="mb-3 text-[13px] font-semibold text-ink">Summary</p>
             <KeyValue
               items={[
@@ -271,7 +271,7 @@ export default function RunPage() {
             />
           </Card>
           {drafts.data?.length ? (
-            <Card className="p-5">
+            <Card className="p-4">
               <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                 <FileText className="size-3.5 text-muted" /> Content from this run
               </p>

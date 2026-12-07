@@ -24,6 +24,8 @@ os.environ.update(
         "FETCH_CACHE_DIR": str(_TMP / "cache"),
         "APP_BASE_URL": "http://testserver",
         "DISABLE_AUTH": "false",
+        # Tests exercise sign-up explicitly by toggling settings; never inherit the local .env value.
+        "ALLOW_SIGNUP": "false",
         "RATE_LIMIT_MUTATIONS_PER_MIN": "1000",
         "RATE_LIMIT_READS_PER_MIN": "5000",
         "FETCH_MIN_INTERVAL_S": "0",

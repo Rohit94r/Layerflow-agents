@@ -31,7 +31,7 @@ function Runs() {
   const count = (s: RunStatus) => items.filter((r) => r.status === s).length;
   const pName = pipes.data?.items.find((p) => p.id === pipelineId)?.name;
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Runs" subtitle={pName ? `Runs of ${pName}` : "Every workflow and agent run, newest first."} />
       <div className="mb-4">
         <FilterChips

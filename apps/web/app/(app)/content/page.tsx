@@ -98,7 +98,7 @@ function ContentList() {
   const pipelineName = list.data?.items.find((c) => c.pipeline_id === pipelineId)?.pipeline_name;
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Content" subtitle="Everything your workflows wrote, in every format. Review drafts, approve and publish." />
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -169,7 +169,7 @@ function ContentRow({ item }: { item: ContentItem }) {
   const thumb = item.image_url ?? images[0]?.thumb_url ?? images[0]?.url ?? null;
   return (
     <li>
-      <Link href={`/content/${item.id}`} className="group flex flex-col gap-2 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:flex-row sm:items-center sm:gap-6 sm:px-5">
+      <Link href={`/content/${item.id}`} className="group flex flex-col gap-2 px-4 py-3.5 transition-colors hover:bg-surface-2/60 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <ContentThumb src={thumb} alt="" className="size-14" />
           <div className="min-w-0 flex-1">
@@ -244,9 +244,9 @@ function ContentSkeleton({ rowsOnly }: { rowsOnly?: boolean }) {
   );
   if (rowsOnly) return rows;
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <Skeleton className="mb-2 h-7 w-40" />
-      <Skeleton className="mb-6 h-4 w-80" />
+      <Skeleton className="mb-4 h-4 w-80" />
       <Skeleton className="mb-4 h-8 w-full max-w-xl" />
       {rows}
     </div>
