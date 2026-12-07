@@ -28,7 +28,7 @@ from app.services.fetcher import Fetcher, FetchError
 
 SETUP_STEPS: dict[str, list[str]] = {
     "nextjs": ["Add the LayerFlow receiver route to your Next.js app (see the guide).",
-               "Create a long random signing secret and put it in the site's environment as LAYERFLOW_SECRET.",
+               "Create a long random signing secret and put it in the site's environment as LAYERFLOW_WEBHOOK_SECRET.",
                "Paste the route's full URL and the same secret here, then press Test: you should see 'answered 200'.",
                "Optional: add your public site URL so published links point to the live pages."],
     "wordpress": ["In WordPress go to Users → Profile → Application Passwords.",
