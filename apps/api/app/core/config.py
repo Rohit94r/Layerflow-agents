@@ -87,6 +87,10 @@ class Settings(BaseSettings):
     disable_auth: bool = False
     admin_email: str = ""
     admin_password: str = ""
+    # "Continue with Google" (OAuth 2.0 authorization-code flow). Leave empty to hide the button.
+    # Authorized redirect URI to register in Google Cloud Console: <APP_BASE_URL>/api/v1/auth/google/callback
+    google_client_id: str = ""
+    google_client_secret: str = ""
     session_days: int = 7
     cookie_secure: bool | None = None
     login_attempts_per_15min: int = 5
@@ -124,6 +128,14 @@ class Settings(BaseSettings):
         if self.cookie_secure is not None:
             return self.cookie_secure
         return self.is_production and self.app_base_url.startswith("https://")
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.google_client_id.strip() and self.google_client_secret.strip())
+
+    @property
+    def google_redirect_uri(self) -> str:
+        return f"{self.app_base_url.rstrip('/')}/api/v1/auth/google/callback"
 
     @property
     def is_sqlite(self) -> bool:

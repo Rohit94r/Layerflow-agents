@@ -4,9 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { GoogleButton, OrDivider } from "@/components/google-button";
 import { Button, Field, Input, Select } from "@/components/ui";
-import { ApiError, errorMessage, post, setActiveWorkspace } from "@/lib/api";
+import { ApiError, errorMessage, get, post, setActiveWorkspace } from "@/lib/api";
 import type { RegisterRequest } from "@/lib/platform-ops-types";
 import type { Me } from "@/lib/types";
 import { INDUSTRIES } from "@/lib/workspace";
@@ -18,6 +19,10 @@ export default function RegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [disabled, setDisabled] = useState(false);
   const [pending, setPending] = useState(false);
+  const [google, setGoogle] = useState(false);
+  useEffect(() => {
+    get<{ google_enabled: boolean }>("/auth/setup").then((s) => setGoogle(s.google_enabled)).catch(() => {});
+  }, []);
   const set = (k: keyof RegisterRequest) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async (e: FormEvent) => {
@@ -58,6 +63,13 @@ export default function RegisterPage() {
               </Link>
             </div>
           ) : (
+            <>
+              {google ? (
+                <Suspense fallback={null}>
+                  <GoogleButton label="Sign up with Google" />
+                  <OrDivider />
+                </Suspense>
+              ) : null}
             <form onSubmit={submit} className="space-y-4">
               <Field label="Company">
                 <Input required value={form.company} onChange={(e) => set("company")(e.target.value)} placeholder="Acme Media" className="h-10" />
@@ -94,6 +106,7 @@ export default function RegisterPage() {
                 Create workspace
               </Button>
             </form>
+            </>
           )}
         </div>
         <p className="mt-6 text-center text-[13px] text-muted">

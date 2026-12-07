@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import re
+import secrets
 from datetime import timedelta
+from urllib.parse import urlencode
 
+import httpx
 from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +29,7 @@ from app.core.security import (
 from app.models import Membership, Session, Tenant, User
 from app.platform.schemas import LoginIn, RegisterIn, SetupIn
 from app.platform.serializers import tenant_out, user_out
+from app.services.slug import slugify
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -59,7 +65,7 @@ async def _user_count(db: AsyncSession) -> int:
 @router.get("/setup")
 async def setup_status(db: AsyncSession = Depends(get_db)):
     """Whether the first-run "create admin account" screen should be shown."""
-    return {"needs_setup": await _user_count(db) == 0}
+    return {"needs_setup": await _user_count(db) == 0, "google_enabled": get_settings().google_enabled}
 
 
 @router.post("/setup")
@@ -173,10 +179,6 @@ async def me_payload(db: AsyncSession, principal: Principal, csrf: str | None) -
 async def register(body: RegisterIn, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """Self-service sign-up (ALLOW_SIGNUP=true): a user, their company workspace on the free plan and an owner
     membership, then a session."""
-    import re
-
-    from app.services.slug import slugify
-
     s = get_settings()
     if not s.allow_signup:
         raise ApiError(403, "signup_disabled", "Sign-up is not enabled on this server. Ask the operator for an invite.")
@@ -216,3 +218,127 @@ async def register(body: RegisterIn, request: Request, response: Response, db: A
 @router.get("/me")
 async def me(request: Request, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
     return await me_payload(db, principal, request.cookies.get(CSRF_COOKIE))
+
+
+# ---------------- Sign in with Google ----------------
+GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
+GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
+GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
+OAUTH_STATE_COOKIE = "lf_oauth_state"
+
+
+def _safe_next(value: str | None) -> str:
+    return value if value and value.startswith("/") and not value.startswith("//") else "/"
+
+
+def _login_error(code: str) -> RedirectResponse:
+    resp = RedirectResponse(f"/login?{urlencode({'error': code})}", status_code=303)
+    resp.delete_cookie(OAUTH_STATE_COOKIE, path="/")
+    return resp
+
+
+@router.get("/google/start")
+async def google_start(next: str | None = None):
+    """Send the browser to Google's consent screen. A random `state` (cookie + query) defends against CSRF."""
+    s = get_settings()
+    if not s.google_enabled:
+        return _login_error("google_disabled")
+    state = secrets.token_urlsafe(24)
+    params = {
+        "client_id": s.google_client_id.strip(),
+        "redirect_uri": s.google_redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "prompt": "select_account",
+    }
+    resp = RedirectResponse(f"{GOOGLE_AUTH_URL}?{urlencode(params)}", status_code=303)
+    resp.set_cookie(OAUTH_STATE_COOKIE, f"{state}|{_safe_next(next)}", max_age=600, httponly=True, samesite="lax",
+                    secure=s.secure_cookies, path="/")
+    return resp
+
+
+@router.get("/google/callback")
+async def google_callback(request: Request, code: str | None = None, state: str | None = None, error: str | None = None,
+                          db: AsyncSession = Depends(get_db)):
+    """Google redirects here. Exchange the code, require a verified email, then sign in (or create the account)."""
+    s = get_settings()
+    if not s.google_enabled:
+        return _login_error("google_disabled")
+    if error or not code or not state:
+        return _login_error("google_cancelled")
+    cookie = request.cookies.get(OAUTH_STATE_COOKIE) or ""
+    expected, _, nxt = cookie.partition("|")
+    if not expected or not secrets.compare_digest(expected, state):
+        return _login_error("google_state")
+    ip = client_ip(request)
+    allowed, _retry = limiter.hit(f"google:{ip}", 20, 900)
+    if not allowed:
+        return _login_error("rate_limited")
+
+    try:
+        async with httpx.AsyncClient(timeout=15) as http:
+            tok = await http.post(GOOGLE_TOKEN_URL, data={
+                "code": code, "client_id": s.google_client_id.strip(), "client_secret": s.google_client_secret.strip(),
+                "redirect_uri": s.google_redirect_uri, "grant_type": "authorization_code",
+            })
+            if tok.status_code != 200:
+                return _login_error("google_exchange")
+            info = await http.get(GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {tok.json().get('access_token', '')}"})
+            if info.status_code != 200:
+                return _login_error("google_exchange")
+            profile = info.json()
+    except (httpx.HTTPError, ValueError):
+        return _login_error("google_unreachable")
+
+    email = str(profile.get("email") or "").strip().lower()
+    if not email or profile.get("email_verified") is not True:
+        return _login_error("google_unverified")
+    name = (profile.get("name") or "").strip() or None
+
+    user = (await db.execute(select(User).where(func.lower(User.email) == email).limit(1))).scalar_one_or_none()
+    first_user = await _user_count(db) == 0
+    if user is not None and not user.active:
+        return _login_error("account_disabled")
+    if user is None:
+        if first_user:
+            tenant = (await db.execute(select(Tenant).where(Tenant.slug == s.tenant_default).limit(1))).scalar_one_or_none() \
+                or (await db.execute(select(Tenant).order_by(Tenant.created_at).limit(1))).scalar_one_or_none()
+            if tenant is None:
+                return _login_error("no_tenant")
+            role, platform_admin = "owner", True  # the first account on an instance operates the platform
+        elif s.allow_signup:
+            company = name or email.split("@")[0]
+            base = re.sub(r"-+", "-", slugify(company, max_words=4)).strip("-")[:36] or "workspace"
+            slug, n = base, 2
+            while (await db.execute(select(Tenant.id).where(Tenant.slug == slug))).scalar_one_or_none() is not None:
+                slug, n = f"{base}-{n}", n + 1
+            tenant = Tenant(slug=slug, name=company, timezone="Asia/Kolkata", industry="other",
+                            modules=["pipelines", "datasets", "assistant"], plan="free",
+                            settings={"brand": {"name": company, "short_name": company[:24]}})
+            db.add(tenant)
+            await db.flush()
+            role, platform_admin = "owner", False
+        else:
+            return _login_error("no_account")
+        # Google-only accounts get an unguessable password so password sign-in stays closed until one is set.
+        user = User(tenant_id=tenant.id, email=email, name=name, role=role, is_platform_admin=platform_admin,
+                    password_hash=hash_password(secrets.token_urlsafe(32)))
+        db.add(user)
+        await db.flush()
+        db.add(Membership(user_id=user.id, tenant_id=tenant.id, role="owner", status="active"))
+        user.tenant = tenant
+        audit(db, tenant_id=tenant.id, actor_type="user", actor_id=user.id, action="auth.google_signup", entity="user",
+              entity_id=user.id, detail={"ip": ip})
+    elif not user.name and name:
+        user.name = name
+    for m in (await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.status == "invited"))).scalars():
+        m.status = "active"
+    token, csrf = _open_session(db, user, request)
+    audit(db, tenant_id=user.tenant_id, actor_type="user", actor_id=user.id, action="auth.login", entity="user",
+          entity_id=user.id, detail={"ip": ip, "via": "google"})
+    await db.commit()
+    resp = RedirectResponse(_safe_next(nxt), status_code=303)
+    resp.delete_cookie(OAUTH_STATE_COOKIE, path="/")
+    _set_cookies(resp, token, csrf)
+    return resp

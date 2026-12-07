@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, Field, Input } from "@/components/ui";
+import { GoogleButton, OrDivider, oauthErrorMessage } from "@/components/google-button";
 import { ApiError, api, errorMessage, get, post } from "@/lib/api";
 import type { Me } from "@/lib/types";
 
@@ -126,12 +127,16 @@ function CreateAdminForm() {
 
 function AuthForm({ onUnreachable }: { onUnreachable: () => void }) {
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
+  const [google, setGoogle] = useState(false);
+  const oauthError = oauthErrorMessage(useSearchParams().get("error"));
 
   useEffect(() => {
     let cancelled = false;
-    get<{ needs_setup: boolean }>("/auth/setup")
+    get<{ needs_setup: boolean; google_enabled: boolean }>("/auth/setup")
       .then((status) => {
-        if (!cancelled) setNeedsSetup(status.needs_setup);
+        if (cancelled) return;
+        setNeedsSetup(status.needs_setup);
+        setGoogle(status.google_enabled);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -144,7 +149,22 @@ function AuthForm({ onUnreachable }: { onUnreachable: () => void }) {
   }, [onUnreachable]);
 
   if (needsSetup === null) return <p className="py-8 text-center text-[13px] text-muted">Loading…</p>;
-  return needsSetup ? <CreateAdminForm /> : <SignInForm />;
+  return (
+    <>
+      {oauthError ? (
+        <p role="alert" className="mb-4 rounded-md bg-bad-soft px-3 py-2 text-[13px] text-bad">
+          {oauthError}
+        </p>
+      ) : null}
+      {google ? (
+        <>
+          <GoogleButton label={needsSetup ? "Create the owner account with Google" : "Continue with Google"} />
+          <OrDivider />
+        </>
+      ) : null}
+      {needsSetup ? <CreateAdminForm /> : <SignInForm />}
+    </>
+  );
 }
 
 export default function LoginPage() {

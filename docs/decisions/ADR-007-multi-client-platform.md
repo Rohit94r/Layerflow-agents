@@ -14,7 +14,6 @@ LayerFlow was built for one publication (TEN): a fixed 10-agent editorial pipeli
 4. **Content, Datasets and Connections are first-class**, so outputs reach client sites through a **public API with scoped keys**, signed webhooks, an embeddable widget and ready-made Next.js/WordPress kits.
 5. **The newsroom engine becomes a module** (`modules: ["newsroom"]`) instead of the whole product.
 6. **Real-time assistant bypasses the job queue** and uses the warm fast model. Comparison tables are computed deterministically from records.
-7. **The dashboard has a demo mode** (in-browser mock backend) so the product can be shown without any server.
 
 ## Consequences
 
