@@ -466,7 +466,7 @@ export function CopyField({ value, label, mono = true }: { value: string; label?
 /* ---------------- Markdown (small, safe: builds React nodes, no HTML injection) ---------------- */
 function inline(text: string, keyBase: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*\s][^*]*\*|_[^_\s][^_]*_)/g;
+  const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*\s][^*]*\*|(?<![A-Za-z0-9])_[^_\s][^_]*_(?![A-Za-z0-9]))/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;

@@ -123,6 +123,7 @@ async def test_auto_setup_reads_the_connected_website(authed, monkeypatch):
     kw = next(a for a in (await authed.get(f"{API}/teams/seo")).json()["agents"] if a["key"] == "keyword_locale")
     cfg = (await authed.get(f"{API}/agents/{kw['agent_id']}")).json()["config"]
     assert cfg["cities"] == ["pune", "mumbai"] and cfg["courses"] == ["btech"] and cfg["seed_templates"]
+    assert cfg["local_dataset"], "the local-facts table is linked so the site's own facts unlock city pages"
     again = (await authed.post(f"{API}/teams/seo/auto-setup", json={})).json()
     assert again["status"] == "ready" and len(seen) == 1, "a configured room is not re-read"
 
@@ -139,3 +140,19 @@ async def test_auto_setup_reports_what_the_site_does_not_state(authed, monkeypat
     monkeypatch.setattr(teams_api, "_discover", thin)
     out = (await authed.post(f"{API}/teams/seo/auto-setup", json={})).json()
     assert out["status"] == "partial" and "keyword_locale.cities" in out["missing"]
+
+
+async def test_results_and_excel_export(authed):
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    await activate(authed, "seo")
+    res = (await authed.get(f"{API}/teams/seo/results")).json()
+    assert {t["slug"] for t in res["tables"]} >= {"seo-keyword-map", "seo-page-plan", "seo-audit", "seo-live-checks"}
+    assert res["articles"] == [] and res["counts"]["articles"] == 0, "nothing is invented before a run"
+    r = await authed.get(f"{API}/teams/seo/export.xlsx")
+    assert r.status_code == 200 and "spreadsheetml" in r.headers["content-type"]
+    wb = load_workbook(BytesIO(r.content))
+    assert {"Summary", "Articles", "Agent reports"} <= set(wb.sheetnames)
+    assert (await authed.get(f"{API}/teams/nope/results")).status_code == 404

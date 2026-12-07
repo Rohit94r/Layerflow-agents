@@ -57,8 +57,8 @@ async def test_keyword_locale_matrix_one_url_per_cluster_and_doorway_guard(tenan
     assert check_output(get_registry().get("keyword_locale"), out) == []
 
     rows = rctx.step["substeps"]
-    assert [r["key"] for r in rows] == ["keyword_expand", "intent_classify", "competitor_terms", "keyword_locale"]
-    assert [r["status"] for r in rows] == ["succeeded", "succeeded", "off", "succeeded"]
+    assert [r["key"] for r in rows] == ["local_facts", "keyword_expand", "intent_classify", "competitor_terms", "keyword_locale"]
+    assert [r["status"] for r in rows] == ["succeeded", "succeeded", "succeeded", "off", "succeeded"]
     assert "2 ready to build" in rctx.outputs["report"] and "8 waiting for local data" in rctx.outputs["report"]
 
 

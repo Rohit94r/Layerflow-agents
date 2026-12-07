@@ -30,6 +30,7 @@ compositions:
     - page_fetch
     - "@self"
   keyword_locale:
+    - {use: local_facts, on_error: skip}
     - keyword_expand
     - intent_classify
     - {use: competitor_terms, enabled: false, on_error: skip}
@@ -119,6 +120,22 @@ datasets:
       - {key: alt_coverage, label: Image alt coverage (%), type: number}
       - {key: fingerprint, label: Content fingerprint, type: text}
       - {key: audited_at, label: Audited at, type: date}
+  - slug: seo-local-facts
+    name: Local facts (from your website)
+    key_field: key
+    description: Facts each city page needs (fees, placement rate, ranking, exams, courses), read from your own website with the sentence they came from.
+    fields:
+      - {key: key, label: Key, type: text}
+      - {key: name, label: Page, type: text}
+      - {key: city, label: City, type: text}
+      - {key: courses, label: Courses, type: list}
+      - {key: fees_total, label: Total fees (INR), type: number}
+      - {key: placement_rate, label: Placement rate (%), type: number}
+      - {key: nirf_rank, label: NIRF rank, type: number}
+      - {key: avg_package, label: Average package (LPA), type: number}
+      - {key: entrance_exams, label: Entrance exams, type: list}
+      - {key: source_url, label: Source page, type: url}
+      - {key: evidence, label: Evidence, type: text}
   - slug: seo-live-checks
     name: SEO live verification
     key_field: url
@@ -135,7 +152,7 @@ datasets:
 # Agent settings filled in at activation ("@slug" = the id of the dataset above, or of a workspace dataset).
 defaults:
   site_crawler: {audit_dataset: "@seo-audit"}
-  keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan"}
+  keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan", local_dataset: "@seo-local-facts"}
   topic_finder: {page_plan_dataset: "@seo-page-plan"}
   internal_linking: {page_plan_dataset: "@seo-page-plan"}
   publisher_verifier: {live_checks_dataset: "@seo-live-checks"}

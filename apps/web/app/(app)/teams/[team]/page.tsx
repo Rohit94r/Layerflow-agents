@@ -12,6 +12,7 @@ import { CopyField, StatusPill, iconFor, usePermissions } from "@/components/pla
 import { Character } from "@/components/room/character";
 import { EventTicker } from "@/components/room/event-ticker";
 import s from "@/components/room/room.module.css";
+import { RoomResults } from "@/components/room/results";
 import { TeamFloor } from "@/components/room/team-floor";
 import { Banner, Button, Card, CardHeader, ErrorState, SkeletonRows } from "@/components/ui";
 import { useActivateTeam, useRoomLive, useTeam } from "@/lib/aentazo-api";
@@ -260,6 +261,7 @@ function TeamRoom() {
               <EventTicker events={live.data?.events ?? []} empty="No events yet." />
             </Card>
           </div>
+          <RoomResults teamKey={team.key} />
           <ChatPanel
             key={`room:${team.key}`}
             scope={`room:${team.key}`}

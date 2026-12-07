@@ -3,7 +3,7 @@
 // the backend; nothing is simulated in the browser.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { get, post } from "./api";
-import type {
+import type { TeamResults,
   AgentDetail,
   InstallReport,
   KeywordMapOut,
@@ -89,5 +89,14 @@ export function useOnboardingApply() {
   return useMutation({
     mutationFn: (body: OnboardingApplyIn) => post<OnboardingApplyOut>("/onboarding/apply", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: roomKeys.teams }),
+  });
+}
+
+export function useTeamResults(key: string, enabled = true) {
+  return useQuery({
+    queryKey: ["teams", key, "results"] as const,
+    queryFn: () => get<TeamResults>(`/teams/${key}/results`),
+    enabled,
+    refetchInterval: 10_000,
   });
 }

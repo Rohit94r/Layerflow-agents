@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/local_facts.json",
+  "title": "Local Facts Builder",
+  "input": {"description": "Any items (passed through); the site, cities and courses come from the Keyword & Locale Engine settings.", "type": "object"},
+  "output": {"description": "The input items, unchanged. Side effect: one record per (page, city) in the local dataset.", "type": "object"}
+}

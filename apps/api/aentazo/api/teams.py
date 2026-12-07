@@ -452,14 +452,22 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
             report = await activate_team(db, tenant, key, user_id=principal.user.id, overrides=overrides)
         except ConfigError as exc:
             raise ApiError(422, "invalid_config", "The proposal does not fit the agents' settings", exc.problems) from exc
+        local_ds = (await db.execute(select(Dataset).where(Dataset.tenant_id == tenant.id, Dataset.slug == "seo-local-facts"))).scalar_one_or_none()
         for row in report["agents"]:
-            if row["created"] or row["key"] not in overrides:
+            if row["created"]:
+                continue
+            extra: dict[str, Any] = {}
+            if row["key"] == "keyword_locale" and local_ds is not None:
+                extra["local_dataset"] = str(local_ds.id)  # rooms activated earlier get the local-facts table linked too
+            if row["key"] not in overrides and not extra:
                 continue
             agent = await db.get(Agent, uuid.UUID(row["id"]))
             if agent is None:
                 continue
+            if extra and (agent.config or {}).get("local_dataset"):
+                extra = {}  # never replace a table the client chose themselves
             try:
-                new_cfg = validate_config(agent.kind, {**(agent.config or {}), **overrides[row["key"]]}, require=False)
+                new_cfg = validate_config(agent.kind, {**(agent.config or {}), **overrides.get(row["key"], {}), **extra}, require=False)
             except ConfigError as exc:
                 raise ApiError(422, "invalid_config", f"{agent.name}: settings are invalid", exc.problems) from exc
             if new_cfg != (agent.config or {}):
@@ -541,3 +549,137 @@ async def auto_setup(key: str, force: bool = False, principal: Principal = Depen
                            f"{', '.join(g.split('.')[1] for g in gaps)}. Add them under Onboard a website."}
     return {"status": "configured", "website": website, "found": found_counts,
             "message": f"Read {found_counts['pages_read']} page(s) of {website} and set the room up from them."}
+
+
+# ---------------------------------------------------------------- results: everything a room produced, as tables + Excel
+def _cell(v: Any) -> Any:
+    if v is None or isinstance(v, int | float | bool):
+        return v
+    if isinstance(v, list):
+        return ", ".join(str(x) for x in v)
+    if isinstance(v, dict):
+        import json as _json
+
+        return _json.dumps(v, ensure_ascii=False)
+    return str(v)
+
+
+async def _team_tables(db: AsyncSession, tenant_id: uuid.UUID, team: Team, limit: int) -> list[dict[str, Any]]:
+    """One table per dataset of the team, with the dataset's own field labels as columns. Only real rows."""
+    tables = []
+    for spec in team.datasets:
+        ds = (await db.execute(select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.slug == spec["slug"]))).scalar_one_or_none()
+        cols = [{"key": f["key"], "label": f.get("label") or f["key"]} for f in (ds.fields if ds else spec.get("fields") or [])]
+        rows = await _records(db, ds, limit)
+        tables.append({"slug": spec["slug"], "name": spec.get("name") or spec["slug"], "dataset_id": str(ds.id) if ds else None,
+                       "columns": cols, "rows": [{c["key"]: _cell(r.get(c["key"])) for c in cols} for r in rows]})
+    return tables
+
+
+def _article_row(c: Any) -> dict[str, Any]:
+    from aentazo.platform.content import primary_format, variant_body
+
+    fmt = primary_format(c, "article") or "article"
+    seo = c.seo or {}
+    live = next((p.get("url") for p in (c.publications or []) if p.get("url")), None)
+    return {"id": str(c.id), "title": c.title, "slug": c.slug, "status": c.status, "summary": c.summary or "",
+            "title_tag": seo.get("title_tag") or "", "meta_description": seo.get("meta_description") or "",
+            "tags": list(c.tags or []), "images": len(c.images or []), "quality_score": (c.quality or {}).get("score"),
+            "quality_flags": list((c.quality or {}).get("flags") or []), "source_url": c.source_url, "live_url": live,
+            "words": len((variant_body(c, fmt) or "").split()), "body": variant_body(c, fmt) or "",
+            "created_at": iso(c.created_at), "published_at": iso(c.published_at)}
+
+
+def _run_reports(run: PipelineRun | None) -> list[dict[str, Any]]:
+    out = []
+    for s in (run.steps if run else None) or []:
+        if s.get("type") not in (None, "agent"):
+            continue
+        rep = (s.get("outputs") or {}).get("report")
+        out.append({"agent": s.get("agent_name") or s.get("label"), "kind": s.get("kind"), "status": s.get("status"),
+                    "duration_ms": s.get("duration_ms"), "items_out": s.get("items_out"), "error": s.get("error"),
+                    "report": rep if isinstance(rep, str) else None,
+                    "model_calls": s.get("model_calls"), "tool_calls": s.get("tool_calls")})
+    return out
+
+
+async def _team_articles(db: AsyncSession, tenant_id: uuid.UUID, limit: int) -> list[Any]:
+    from aentazo.models import ContentItem
+
+    return list((await db.execute(select(ContentItem).where(ContentItem.tenant_id == tenant_id)
+                                  .order_by(ContentItem.created_at.desc()).limit(limit))).scalars())
+
+
+@router.get("/teams/{key}/results")
+async def team_results(key: str, run_id: str | None = None, principal: Principal = Depends(current_principal),
+                       db: AsyncSession = Depends(get_db)):
+    """Everything the room has produced, from real rows: the datasets it fills (keyword map, page plan, audit,
+    live checks, leads), the articles it wrote (with SEO, images, quality and publish state) and each agent's
+    report for the chosen (default: latest) run."""
+    reg = get_registry()
+    team = _team_or_404(reg, key)
+    run = None
+    if run_id:
+        run = await owned(db, PipelineRun, run_id, principal.tenant_id, "run")
+    else:
+        pipe_names = {w.name for w in team.workflows}
+        pipe_ids = {p.id for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == principal.tenant_id))).scalars()
+                    if p.name in pipe_names}
+        run = next((r for r in (await db.execute(select(PipelineRun).where(PipelineRun.tenant_id == principal.tenant_id)
+                                                 .order_by(PipelineRun.created_at.desc()).limit(60))).scalars()
+                    if r.pipeline_id in pipe_ids and r.status in ("succeeded", "awaiting_approval", "running")), None)
+    tables = await _team_tables(db, principal.tenant_id, team, 2000)
+    articles = [_article_row(c) for c in await _team_articles(db, principal.tenant_id, 200)] if team.key == "seo" else []
+    return {"team": team.key, "run": _run_lite(run, await _names(db, principal.tenant_id)), "reports": _run_reports(run),
+            "tables": tables, "articles": articles,
+            "counts": {**{t["slug"]: len(t["rows"]) for t in tables}, "articles": len(articles),
+                       "published": sum(1 for a in articles if a["status"] == "published")}}
+
+
+@router.get("/teams/{key}/export.xlsx")
+async def team_export(key: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """The room's results as one Excel workbook: a sheet per dataset, an Articles sheet, and the latest agent reports."""
+    from io import BytesIO
+
+    from fastapi.responses import Response
+    from openpyxl import Workbook
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    data = await team_results(key, None, principal, db)
+    wb = Workbook()
+    wb.remove(wb.active)
+
+    def sheet(title: str, headers: list[str], rows: list[list[Any]], widths: list[int] | None = None) -> None:
+        ws = wb.create_sheet(title[:31])
+        ws.append(headers)
+        for c in ws[1]:
+            c.font = Font(bold=True, color="FFFFFF")
+            c.fill = PatternFill("solid", fgColor="0F766E")
+        for r in rows:
+            ws.append([(_cell(v)[:32000] if isinstance(_cell(v), str) else _cell(v)) for v in r])
+        ws.freeze_panes = "A2"
+        if rows:
+            ws.auto_filter.ref = ws.dimensions
+        for i, h in enumerate(headers, 1):
+            w = (widths[i - 1] if widths and i <= len(widths) else min(max(len(str(h)) + 4, 14), 48))
+            ws.column_dimensions[get_column_letter(i)].width = w
+        for row in ws.iter_rows(min_row=2):
+            for c in row:
+                c.alignment = Alignment(vertical="top", wrap_text=True)
+
+    sheet("Summary", ["Item", "Count"], [[k, v] for k, v in data["counts"].items()])
+    for t in data["tables"]:
+        sheet(t["name"], [c["label"] for c in t["columns"]], [[r[c["key"]] for c in t["columns"]] for r in t["rows"]])
+    if data["team"] == "seo":
+        cols = ["title", "status", "slug", "title_tag", "meta_description", "tags", "words", "images", "quality_score", "quality_flags",
+                "live_url", "source_url", "created_at", "published_at", "body"]
+        sheet("Articles", [c.replace("_", " ").title() for c in cols], [[a[c] for c in cols] for a in data["articles"]],
+              [38, 12, 28, 38, 50, 24, 8, 8, 10, 24, 36, 36, 22, 22, 90])
+    sheet("Agent reports", ["Agent", "Status", "Items", "Seconds", "Report"],
+          [[r["agent"], r["status"], r["items_out"], round((r["duration_ms"] or 0) / 1000, 1), r["report"] or r["error"] or ""] for r in data["reports"]],
+          [28, 12, 8, 9, 120])
+    buf = BytesIO()
+    wb.save(buf)
+    return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{key}-room-results.xlsx"'})

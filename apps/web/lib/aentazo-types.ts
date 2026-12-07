@@ -340,3 +340,29 @@ export interface AutoSetupOut {
   found?: { pages_read: number; cities: number; courses: number; templates: number; feeds: number };
   missing?: string[];
 }
+
+/** GET /teams/{key}/results: everything a room produced, from real rows. */
+export interface ResultsTable {
+  slug: string;
+  name: string;
+  dataset_id: string | null;
+  columns: { key: string; label: string }[];
+  rows: Record<string, string | number | boolean | null>[];
+}
+export interface ResultsArticle {
+  id: string; title: string; slug: string; status: string; summary: string; title_tag: string; meta_description: string;
+  tags: string[]; images: number; quality_score: number | null; quality_flags: string[]; source_url: string | null;
+  live_url: string | null; words: number; body: string; created_at: string | null; published_at: string | null;
+}
+export interface ResultsReport {
+  agent: string | null; kind: string | null; status: string | null; duration_ms: number | null; items_out: number | null;
+  error: string | null; report: string | null; model_calls: number | null; tool_calls: number | null;
+}
+export interface TeamResults {
+  team: string;
+  run: { id: string; status: string; created_at: string; name?: string } | null;
+  reports: ResultsReport[];
+  tables: ResultsTable[];
+  articles: ResultsArticle[];
+  counts: Record<string, number>;
+}

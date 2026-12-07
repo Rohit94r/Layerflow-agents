@@ -1,0 +1,29 @@
+key: local_facts
+name: Local Facts Builder
+team: seo
+kind: subagent
+group: collect
+order: 18
+description: Reads your own website and records, for each city and course, the facts the pages actually state (fees,
+  placement rate, ranking, entrance exams, courses) with the sentence each came from. Rules find the numbers first; the
+  fast model fills gaps only where its answer can be seen in the page. This is what lets city pages be planned without
+  anyone typing data in.
+plain_language: Collects the real facts about each city from your website so pages are never empty doorway pages.
+doing: Collecting local facts from your website
+avatar: {color: "#0e7490", accessory: visor}
+base: dataset_builder
+runner: aentazo.subagents.collect.local_facts.run
+contract: packages/contracts/schemas/agents/local_facts.json
+model: fast
+prompts: {system: prompts/agents/local_facts.md}
+temperature: 0.0
+max_tokens: 900
+tools_allowlist: [web.fetch, sitemap.read, links.collect, dataset.upsert]
+budgets: {max_model_calls: 12, max_tokens: 120000, max_tool_calls: 150, timeout_s: 1200, max_items: 500}
+retry: {attempts: 1, backoff_s: 3, retryable: [network, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0
