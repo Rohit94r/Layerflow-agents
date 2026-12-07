@@ -9,6 +9,7 @@ per-token bill. Neon is the database.
 | **Run it on your PC** | `powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1`, then `pnpm dev` · [guide](docs/setup/local-dev.md) |
 | **Database** | [Neon setup](docs/setup/neon.md) |
 | **Deploy (Hostinger KVM 4)** | `sudo bash scripts/vps/install.sh` · [runbook](docs/setup/vps-kvm4.md) |
+| **Auto-deploy** | Push to `main` → tests → live on the VPS in a few minutes. One-time: `bash scripts/vps/setup-auto-deploy.sh user@host /path/on/server` |
 | **What it is** | [Product overview](docs/product/overview.md) · [Agents](docs/platform/agents.md) · [Harness](docs/platform/harness.md) · [Brain](docs/platform/brain.md) |
 | **Connect client sites** | [Integrations](docs/integrations/README.md) · [API](docs/platform/API.md) |
 | **All docs** | [docs/README.md](docs/README.md) |

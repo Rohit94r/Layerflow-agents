@@ -35,9 +35,7 @@ Every document lives in this folder. The root `README.md` and `AGENTS.md` only p
 [007 Workspace brain](decisions/ADR-007-workspace-brain.md)
 
 ## Other
-[brand.md](brand.md) (logo files and the Aentazo/Anetazo spelling note) · [history/agent-system-audit.md](history/agent-system-audit.md) (audit of the old repo + target design) ·
-[history/rebuild-brief.md](history/rebuild-brief.md) (the original
-rebuild brief, kept for reference)
+[brand.md](brand.md) (logo files and the Aentazo/Anetazo spelling note)
 
 > Agent prompts live in [`/prompts/agents`](../prompts/agents/) and agent definitions in [`/config`](../config/). They are
 > runtime data read by the agents, not documentation.

@@ -1,0 +1,96 @@
+# On every push to main: run the checks, then copy the code to the VPS and rebuild/restart the stack.
+# Pull requests run the checks only. Needs these repository secrets (Settings → Secrets and variables → Actions):
+#   VPS_HOST  VPS_USER  VPS_SSH_KEY (private key, no passphrase)  VPS_PATH (project folder on the server)
+name: CI and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  api:
+    name: API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/api/pyproject.toml
+      - run: pip install -e "apps/api[dev]"
+      - run: python -m pytest -q
+        working-directory: apps/api
+
+  web:
+    name: Dashboard typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - run: pnpm exec tsc --noEmit
+        working-directory: apps/web
+
+  deploy:
+    name: Deploy to VPS
+    needs: [api, web]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deploy secrets
+        id: chk
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::VPS_SSH_KEY is not set, so nothing was deployed. Run scripts/vps/setup-auto-deploy.sh once."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: SSH setup
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -T 15 -H "$HOST" >> ~/.ssh/known_hosts
+      - name: Copy code
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_: ${{ secrets.VPS_USER }}
+          DEST: ${{ secrets.VPS_PATH }}
+        run: |
+          SSH="ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes"
+          X=(--exclude .git --exclude .github --exclude node_modules --exclude .next --exclude __pycache__ --exclude .venv --exclude data --exclude '*.egg-info' --exclude .env)
+          for d in apps config prompts packages docs scripts infra integrations design; do
+            rsync -az --delete "${X[@]}" -e "$SSH" "$d" "$USER_@$HOST:$DEST/"
+          done
+          rsync -az -e "$SSH" docker-compose.yml docker-compose.shared-proxy.yml Caddyfile package.json README.md AGENTS.md .env.example "$USER_@$HOST:$DEST/"
+      - name: Rebuild and restart
+        if: steps.chk.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_: ${{ secrets.VPS_USER }}
+          DEST: ${{ secrets.VPS_PATH }}
+        run: ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes "$USER_@$HOST" "cd '$DEST' && SHARED_PROXY=1 bash scripts/vps/deploy.sh"
