@@ -1,0 +1,26 @@
+key: claim_verify
+name: Claim Verifier
+team: quality
+kind: subagent
+group: optimise
+order: 40
+description: >
+  Checks that every number in the article appears in the evidence (evidence lines, the local dataset record in any
+  common written form, the sources). With repair on, a sentence with an untraced number is removed and listed;
+  otherwise the item is flagged. Headings are never rewritten.
+plain_language: Makes sure every number in the article comes from a real source.
+doing: Tracing every number to its source
+avatar: {color: "#d97706", accessory: visor}
+base: fact_checker
+runner: aentazo.subagents.optimise.claim_verify.run
+contract: packages/contracts/schemas/agents/claim_verify.json
+model: none
+tools_allowlist: [content.save]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 100, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: []
+effect: none
+version: 1.0.0

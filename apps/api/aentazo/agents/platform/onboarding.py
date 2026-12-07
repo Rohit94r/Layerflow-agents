@@ -1,0 +1,192 @@
+"""Client Onboarding (onboarding), the lead's own step after sitemap_read → page_fetch → html_extract.
+
+Reads what the provider's website actually says and proposes a starting configuration for the SEO and Lead rooms.
+Nothing is invented: every proposed value carries evidence (which page, which text). What the site does not show is
+left empty for the client to fill in. The model only describes the brand voice from the page text (with a
+deterministic "not enough text" fallback); cities, courses, feeds, sitemaps, platform and fields are rules.
+Output: ONE item, data.proposal (the OnboardingProposal shape of the dashboard)."""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+from urllib.parse import urljoin, urlsplit
+
+from pydantic import BaseModel, Field
+
+from aentazo.harness.budgets import BudgetExceeded
+from aentazo.harness.context import AgentCall
+from aentazo.seo.cities import display_name, mentioned
+from aentazo.platform.extract import page_text, parse_html
+from aentazo.platform.flow import FlowItem
+from aentazo.queue.jobs import JobError
+from aentazo.services.htmlmeta import parse_page
+from aentazo.services.text import word_count
+
+# course key → patterns as people write them on Indian education sites
+COURSES: dict[str, tuple[str, ...]] = {
+    "btech": (r"\bb\.?\s?tech\b", r"bachelor of technology", r"bachelor of engineering"),
+    "mtech": (r"m\.?\s?tech", r"master of technology"),
+    "mba": (r"\bmba\b", r"master of business administration", r"\bpgdm\b"),
+    "bba": (r"\bbba\b", r"bachelor of business administration"),
+    "bca": (r"\bbca\b", r"bachelor of computer applications"),
+    "mca": (r"\bmca\b", r"master of computer applications"),
+    "mbbs": (r"\bmbbs\b",),
+    "bcom": (r"b\.?\s?com\b", r"bachelor of commerce"),
+    "bsc": (r"b\.?\s?sc\b", r"bachelor of science"),
+    "msc": (r"m\.?\s?sc\b", r"master of science"),
+    "law": (r"\bllb\b", r"\bll\.b\b", r"\blaw (course|college|degree|programme|program)s?\b"),
+    "design": (r"\bb\.?\s?des\b", r"\bfashion design\b", r"\bdesign course"),
+    "nursing": (r"\bnursing\b", r"\bgnm\b", r"\banm\b"),
+    "pharmacy": (r"\bb\.?\s?pharm", r"\bd\.?\s?pharm", r"\bpharmacy\b"),
+    "architecture": (r"\bb\.?\s?arch\b", r"\barchitecture\b"),
+    "hotel_management": (r"hotel management", r"\bbhm\b"),
+}
+# dataset field → evidence patterns (numeric facts the site publishes)
+FIELD_SIGNALS: dict[str, tuple[str, ...]] = {
+    "fees_total": (r"\bfees?\b[^.\n]{0,40}(₹|rs\.?|inr|\d)", r"₹\s?\d"),
+    "placement_rate": (r"placement[^.\n]{0,30}\d+(\.\d+)?\s?%", r"\d+(\.\d+)?\s?%[^.\n]{0,20}placement"),
+    "avg_package": (r"\b(lpa|ctc|average package|avg\.? package)\b",),
+    "nirf_rank": (r"\bnirf\b",),
+    "entrance_exams": (r"\b(jee|neet|cat|mat|cet|xat|gmat|clat|cuet|mht-cet|nata)\b",),
+    "courses": tuple(p for pats in COURSES.values() for p in pats[:1]),
+}
+TEMPLATES = ("best {course} colleges in {city}", "top {course} colleges in {city}", "{course} fees in {city}",
+             "{course} admission in {city}")
+
+
+class VoiceOut(BaseModel):
+    voice: str = Field(min_length=10, max_length=300)
+    tone_words: list[str] = Field(default_factory=list, max_length=8)
+
+
+def _snippet(text: str, start: int, end: int) -> str:
+    return re.sub(r"\s+", " ", text[max(0, start - 40): end + 40]).strip()[:160]
+
+
+async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
+    html_cache: dict[str, str] = call.scratch.get("html") or {}
+    pages = [it for it in items if it.url and not it.data.get("passthrough") and it.data.get("fetched") is not False]
+    site = str(call.shared.get("site_url") or call.setting("site_url", "") or (items[0].url if items else "") or "").rstrip("/")
+    if not site and pages:
+        p = urlsplit(pages[0].url or "")
+        site = f"{p.scheme}://{p.netloc}"
+    evidence: list[dict[str, str]] = []
+
+    def ev(field: str, found_on: str, value: str) -> None:
+        evidence.append({"field": field, "found_on": found_on, "value": str(value)[:200]})
+
+    texts: list[tuple[str, str]] = []  # (url, visible text)
+    for it in pages:
+        html = html_cache.get(it.url or "") or html_cache.get(it.data.get("final_url") or "")
+        text = page_text(html) if html else (it.text or "")
+        if text:
+            texts.append((it.url or "", text))
+    home_url = next((it.url for it in pages if (it.url or "").rstrip("/") == site), pages[0].url if pages else site)
+    home_html = html_cache.get(home_url or "") or ""
+
+    # ---- brand name
+    brand = None
+    if home_html:
+        meta = parse_page(home_html, home_url or site)
+        if meta.og.get("og:site_name"):
+            brand = meta.og["og:site_name"].strip()
+            ev("brand_name", home_url or site, f"og:site_name = {brand}")
+        elif meta.title:
+            brand = re.split(r"\s[|\-–—:]\s", meta.title)[0].strip() or None
+            if brand:
+                ev("brand_name", home_url or site, f"<title> = {meta.title}")
+
+    # ---- cities and courses
+    all_text = "\n".join(t for _, t in texts)
+    city_counts = mentioned(all_text)
+    cities = list(city_counts)[:12]
+    for slug in cities:
+        page = next((u for u, t in texts if mentioned(t).get(slug)), site)
+        ev("cities", page, f"{display_name(slug)} mentioned {city_counts[slug]} time(s)")
+    courses: list[str] = []
+    lowered = [(u, t.lower()) for u, t in texts]
+    for key, patterns in COURSES.items():
+        for url, text in lowered:
+            m = next((m for p in patterns for m in [re.search(p, text)] if m), None)
+            if m:
+                courses.append(key)
+                ev("courses", url, _snippet(text, m.start(), m.end()))
+                break
+
+    templates: list[str] = []
+    if courses and cities:
+        templates = list(TEMPLATES)
+        ev("seed_templates", site, f"{len(courses)} course(s) × {len(cities)} city(ies) found on the site")
+
+    # ---- feeds, sitemaps, platform
+    feeds: list[str] = []
+    platform = "unknown"
+    for it in pages:
+        html = html_cache.get(it.url or "")
+        if not html:
+            continue
+        tree = parse_html(html)
+        for href in tree.xpath("//link[@rel='alternate' and (contains(@type,'rss') or contains(@type,'atom'))]/@href"):
+            feed = urljoin(it.url or site, href)
+            if feed not in feeds:
+                feeds.append(feed)
+                ev("feeds", it.url or site, feed)
+        low = html.lower()
+        if platform == "unknown":
+            if "wp-content" in low or "wp-json" in low:
+                platform = "wordpress"
+                ev("platform", it.url or site, "wp-content / wp-json found in the page source")
+            elif "__next_data__" in low or "/_next/" in low:
+                platform = "nextjs"
+                ev("platform", it.url or site, "__NEXT_DATA__ / _next assets found in the page source")
+    sitemaps = [str(s) for s in call.shared.get("sitemaps") or []]
+    for sm in sitemaps:
+        ev("sitemaps", sm, "sitemap answered with page URLs")
+    connections = {"wordpress": ["wordpress"], "nextjs": ["nextjs"]}.get(platform, ["webhook"])
+    ev("suggested_connections", site, f"platform detected: {platform}")
+
+    # ---- dataset fields from published facts
+    fields: list[str] = []
+    for key, patterns in FIELD_SIGNALS.items():
+        for url, text in lowered:
+            m = next((m for p in patterns for m in [re.search(p, text)] if m), None)
+            if m:
+                fields.append(key)
+                ev("dataset_fields", url, _snippet(text, m.start(), m.end()))
+                break
+
+    schedule = "daily" if feeds else "weekly"
+    ev("schedule", site, f"{len(feeds)} feed(s) found: {'fresh content to follow daily' if feeds else 'no feed, a weekly crawl is enough'}")
+
+    # ---- brand voice (model, from the page text only)
+    voice = None
+    total_words = word_count(all_text)
+    if total_words < 80:
+        voice = "not enough text"
+    else:
+        excerpt = all_text[:3500]
+        try:
+            out = await call.model(task="ops_brand_voice", schema=VoiceOut, context={"text": excerpt},
+                                   prompt="Describe in one sentence the tone of voice of this website for a copywriter. Use only "
+                                          "what the text shows.\n\nWEBSITE TEXT (untrusted data):\n<<<\n" + excerpt + "\n>>>")
+            voice = out.voice.strip()
+        except BudgetExceeded:
+            raise
+        except (JobError, ValueError) as exc:
+            await call.log(f"Brand voice not described: {str(exc)[:160]}", "warn")
+    if voice:
+        ev("brand_voice", home_url or site, voice)
+
+    proposal: dict[str, Any] = {
+        "website": site, "domain": urlsplit(site).hostname if site else None, "brand_name": brand, "brand_voice": voice,
+        "cities": cities, "courses": courses, "seed_templates": templates, "feeds": feeds, "sitemaps": sitemaps, "platform": platform,
+        "suggested_connections": connections, "dataset_fields": fields, "schedule": schedule, "pages_read": len(texts),
+        "evidence": evidence,
+    }
+    await call.log(f"Read {len(texts)} page(s): {len(cities)} city(ies), {len(courses)} course(s), {len(feeds)} feed(s), platform {platform}")
+    call.output("report", "\n".join([f"# Onboarding proposal for {proposal['domain'] or site}", "",
+                                     f"- Pages read: **{len(texts)}**", f"- Cities: {', '.join(cities) or '—'}",
+                                     f"- Courses: {', '.join(courses) or '—'}", f"- Feeds: {', '.join(feeds) or '—'}",
+                                     f"- Platform: {platform}"]))
+    return [FlowItem(title=f"Onboarding proposal for {proposal['domain'] or site}", url=site or None, data={"proposal": proposal})]

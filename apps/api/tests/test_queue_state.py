@@ -1,12 +1,15 @@
-"""Job queue: claim, retry with backoff, dead after max attempts, visibility-timeout recovery, dedupe."""
+"""Queue: claim, retry/backoff, dead after max attempts, visibility-timeout recovery (kill a worker mid-job),
+dedupe, permanent failures are not retried."""
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-from app.core.db import session_factory, utcnow
-from app.models import Job
-from app.queue import jobs as q
+import pytest
+
+from aentazo.core.db import session_factory, utcnow
+from aentazo.models import Job
+from aentazo.queue import jobs as q
 
 
 async def test_enqueue_claim_complete(tenant):
@@ -49,7 +52,7 @@ async def test_retry_backoff_then_dead(tenant):
 
 async def test_permanent_failure_not_retried(tenant):
     async with session_factory()() as db:
-        await q.enqueue(db, tenant_id=tenant.id, type="content_publish", payload={"content_id": "x"})
+        await q.enqueue(db, tenant_id=tenant.id, type="brain_learn", payload={"run_id": "x"})
         await db.commit()
     async with session_factory()() as db:
         c = await q.claim(db, "w", q.IO_LANE)
@@ -72,3 +75,4 @@ async def test_worker_killed_mid_job_is_requeued(tenant):
         assert row.status == "queued" and "visibility timeout" in row.last_error
         again = await q.claim(db, "w2", q.MODEL_LANE)
         assert again.id == j.id and again.attempts == 2
+

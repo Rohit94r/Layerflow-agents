@@ -1,0 +1,35 @@
+key: site_crawler
+name: Site Crawler & Auditor
+team: seo
+kind: primary
+order: 10
+description: >-
+  Crawls the website from its sitemap (or home page links) and audits every page: status, title, meta description,
+  H1, canonical, Open Graph, JSON-LD, indexability, hreflang, image alt coverage, duplicate content and broken
+  internal links. Every finding comes with the page URL and its evidence.
+plain_language: Walks through every page of your website and lists exactly what needs fixing, with proof.
+doing: Checking every page of the website
+avatar: {color: "#0f766e", accessory: cap}
+base: site_auditor
+runner: aentazo.agents.seo.site_crawler.run
+contract: packages/contracts/schemas/agents/site_crawler.json
+model: none
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 2, max_tokens: 4000, max_tool_calls: 400, timeout_s: 1200, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - key: site_url
+    label: Website URL
+    type: text
+    default: ""
+    placeholder: "https://www.example.com"
+    help: "Start of the crawl. Empty = the workspace domain."
+  - {key: max_pages, label: Max pages per crawl, type: number, default: 50, min: 1, max: 500}
+  - {key: audit_dataset, label: Audit dataset, type: dataset, default: "", help: "One record per page (seo-audit)."}
+sample_input: {url: "https://www.example.com"}
+version: 1.0.0

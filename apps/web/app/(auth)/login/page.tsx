@@ -5,8 +5,9 @@ import { WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, Field, Input } from "@/components/ui";
+import { BrandMark } from "@/components/brand";
 import { GoogleButton, OrDivider, oauthErrorMessage } from "@/components/google-button";
+import { Button, Field, Input } from "@/components/ui";
 import { ApiError, api, errorMessage, get, post } from "@/lib/api";
 import type { Me } from "@/lib/types";
 
@@ -167,6 +168,20 @@ function AuthForm({ onUnreachable }: { onUnreachable: () => void }) {
   );
 }
 
+function UnreachableNotice() {
+  return (
+    <div className="mt-4 rounded-2xl border border-warn/40 bg-warn-soft p-4">
+      <p className="flex items-start gap-2 text-[13px] text-warn">
+        <WifiOff className="mt-0.5 size-4 shrink-0" />
+        <span>
+          <strong className="font-semibold">The Aentazo API isn&apos;t reachable.</strong> Start the API and worker (see
+          docs/setup/local-dev.md), then reload this page to sign in.
+        </span>
+      </p>
+    </div>
+  );
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -177,41 +192,38 @@ export default function LoginPage() {
   const markUnreachable = useCallback(() => setUnreachable(true), []);
 
   useEffect(() => {
-    api<Me>("/auth/me", { redirectOn401: false })
-      .then((me) => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const session = await api<{ authenticated: boolean }>("/auth/session", { redirectOn401: false });
+        if (cancelled || !session.authenticated) return;
+        const me = await api<Me>("/auth/me", { redirectOn401: false });
+        if (cancelled) return;
         qc.setQueryData(["me"], me);
         router.replace("/");
-      })
-      .catch((err) => {
-        if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) setUnreachable(true);
-      });
+      } catch (err) {
+        if (!cancelled && err instanceof ApiError && (err.status === 0 || err.status >= 500)) setUnreachable(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [qc, router]);
 
   return (
     <div className="bg-grid flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-[400px]">
         <div className="mb-7 flex flex-col items-center text-center">
-          <span className="mb-4 flex size-10 items-center justify-center rounded-xl bg-ink text-bg shadow-md">
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
-              <path d="M4 7h10M4 12h16M4 17h7" />
-            </svg>
-          </span>
-          <h1 className="text-[22px] font-semibold tracking-tight text-ink">Sign in to LayerFlow</h1>
-          <p className="mt-1 text-[13.5px] text-ink-2">AI agents for every client: activate, chain and run.</p>
+          <BrandMark className="mb-4 size-10 text-ink drop-shadow-sm" />
+          <h1 className="text-[22px] font-semibold tracking-tight text-ink">Sign in to Aentazo</h1>
+          <p className="mt-1 text-[13.5px] text-ink-2">SEO and lead agent teams for every website you run.</p>
         </div>
         <div className="rounded-2xl border border-line bg-surface p-6 shadow-md">
           <Suspense fallback={null}>
             <AuthForm onUnreachable={markUnreachable} />
           </Suspense>
         </div>
-        {unreachable ? (
-          <p className="mt-4 flex items-start gap-2 rounded-2xl border border-warn/40 bg-warn-soft p-4 text-[13px] text-warn">
-            <WifiOff className="mt-0.5 size-4 shrink-0" />
-            <span>
-              <strong className="font-semibold">The LayerFlow API isn&apos;t reachable.</strong> Start the backend to sign in.
-            </span>
-          </p>
-        ) : null}
+        {unreachable ? <UnreachableNotice /> : null}
         <p className="mt-6 text-center text-[13px] text-muted">
           New company?{" "}
           <Link href="/register" className="font-medium text-accent hover:underline">

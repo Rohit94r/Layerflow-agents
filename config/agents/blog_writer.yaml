@@ -1,0 +1,50 @@
+key: blog_writer
+name: SEO Blog Writer
+team: seo
+kind: primary
+order: 40
+description: >
+  Writes one evidence-backed article per planned topic - evidence first, then an outline, then sections written
+  from that evidence only, then every number traced back to its source. The city paragraph appears only when the
+  page has real local data. Articles are saved as drafts until approved.
+plain_language: Writes a blog post for each topic, using only facts from real sources and your own data.
+doing: Writing an evidence-backed article
+avatar: {color: "#7c3aed", accessory: glasses}
+base: persona_rewriter
+runner: aentazo.agents.seo.blog_writer.run
+contract: packages/contracts/schemas/agents/blog_writer.json
+model: writer
+prompts: {system: prompts/agents/blog_writer.md}
+temperature: 0.4
+max_tokens: 900
+tools_allowlist: [content.save]
+budgets: {max_model_calls: 120, max_tokens: 360000, max_tool_calls: 60, timeout_s: 5400, max_items: 10}
+retry: {attempts: 1, backoff_s: 2, retryable: [network]}
+approval: {publish: true}
+on_error: stop
+requires_evidence: true
+client_overridable: [prompts, tools_allowlist, budgets, approval, rules, model, substeps, schedule]
+config:
+  - key: tone
+    label: Tone
+    type: select
+    default: professional
+    options:
+      - {value: professional, label: Professional}
+      - {value: conversational, label: Conversational}
+      - {value: authoritative, label: Authoritative}
+      - {value: friendly, label: Friendly}
+      - {value: neutral, label: Neutral}
+  - {key: audience, label: Audience, type: text, default: "Students and parents comparing their options"}
+  - {key: min_words, label: Minimum words, type: number, default: 800, min: 150, max: 5000}
+  - {key: max_words, label: Maximum words, type: number, default: 1600, min: 300, max: 8000}
+  - {key: banned_phrases, label: Banned phrases, type: string_list, default: [],
+     help: "Never used in articles (added to the house list of banned filler phrases)."}
+  - {key: site_url, label: Website address, type: text, default: "", placeholder: "https://www.example.com"}
+  - {key: path_prefix, label: Blog path, type: text, default: "/blog"}
+  - {key: brand_name, label: Brand name, type: text, default: ""}
+  - {key: max_evidence, label: Max facts per article, type: number, default: 15, min: 3, max: 60,
+     help: "How many evidence lines (sources + your data) the writer may use for one article."}
+  - {key: max_evidence_per_source, label: Max facts from one source, type: number, default: 6, min: 1, max: 20}
+effect: none
+version: 1.0.0

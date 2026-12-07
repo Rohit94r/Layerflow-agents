@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/topic_rank.json",
+  "title": "Topic Ranker",
+  "input": {
+    "description": "Plan items (data.plan_item or data.cluster_id without a URL) and candidate source items with a URL.",
+    "type": "object"
+  },
+  "output": {
+    "description": "Plan items unchanged (plan_item = true) followed by the ranked source items with their scores.",
+    "type": "object",
+    "properties": {
+      "plan_item": {"type": "boolean"},
+      "score": {"type": "integer", "minimum": 0, "maximum": 100},
+      "freshness": {"type": "number", "minimum": 0, "maximum": 1},
+      "fit": {"type": "number", "minimum": 0, "maximum": 1},
+      "evidence_count": {"type": "integer", "minimum": 0},
+      "duplicate_of": {"type": "object"}
+    }
+  }
+}

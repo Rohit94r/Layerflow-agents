@@ -1,0 +1,81 @@
+key: keyword_locale
+name: Keyword & Locale Engine
+team: seo
+kind: primary
+order: 20
+description: >-
+  Turns seed templates, cities, courses and modifiers into a keyword map, groups keywords so each cluster gets ONE
+  page, and plans a page only where your own dataset has enough real local facts for that city (doorway-page guard).
+plain_language: Decides which city pages to build, and which ones need more of your data first.
+doing: Planning one page per city and course
+avatar: {color: "#0369a1", accessory: glasses}
+base: keyword_researcher
+runner: aentazo.agents.seo.keyword_locale.run
+contract: packages/contracts/schemas/agents/keyword_locale.json
+model: none
+tools_allowlist: [dataset.query, dataset.upsert]
+budgets: {max_model_calls: 2, max_tokens: 4000, max_tool_calls: 150, timeout_s: 900, max_items: 5000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - key: seed_templates
+    label: Seed templates
+    type: string_list
+    default:
+      - "best {course} colleges in {city}"
+      - "top {course} colleges in {city}"
+      - "{course} fees in {city}"
+      - "{course} admission in {city}"
+    help: "Use {city}, {course} and {modifier}. Each line is one template."
+  - key: cities
+    label: Cities
+    type: string_list
+    default: []
+    placeholder: pune
+    help: "One city per line (any spelling, e.g. Bengaluru or Bangalore)."
+  - {key: courses, label: Courses, type: string_list, default: [], placeholder: btech}
+  - key: modifiers
+    label: Modifiers
+    type: string_list
+    default: []
+    help: "Used by templates that contain {modifier} (best, top, fees, 2026 and so on)."
+  - {key: language, label: Language, type: text, default: en}
+  - {key: region, label: Region, type: text, default: IN}
+  - {key: max_keywords, label: Max keywords, type: number, default: 500, min: 1, max: 5000}
+  - {key: use_autosuggest, label: Add free search suggestions, type: boolean, default: false}
+  - {key: max_suggest_requests, label: Max suggestion requests, type: number, default: 10, min: 0, max: 100}
+  - key: competitor_urls
+    label: Competitor pages
+    type: string_list
+    default: []
+    help: "Used when the Competitor Terms step is switched on."
+  - {key: competitor_terms, label: Competitor terms to keep, type: number, default: 25, min: 1, max: 200}
+  - key: local_dataset
+    label: Local data (your colleges)
+    type: dataset
+    default: ""
+    help: "Records with city, courses and facts such as fees_total, placement_rate, nirf_rank, entrance_exams."
+  - key: required_local_fields
+    label: Local fields that count
+    type: string_list
+    default: [fees_total, placement_rate, nirf_rank, courses, entrance_exams]
+  - key: min_local_fields_required
+    label: Min local fields per page
+    type: number
+    default: 2
+    min: 0
+    max: 10
+    help: "A city page is planned only when your data has at least this many of the fields above."
+  - {key: url_pattern, label: City page URL pattern, type: text, default: "/{course}-colleges-in-{city}"}
+  - {key: guide_pattern, label: Guide URL pattern, type: text, default: "/guides/{course}-in-{city}"}
+  - {key: hub_pattern, label: Course hub URL pattern, type: text, default: "/{course}-colleges"}
+  - {key: city_pattern, label: City hub URL pattern, type: text, default: "/colleges-in-{city}"}
+  - {key: site_url, label: Website URL, type: text, default: "", help: "Empty = the workspace domain."}
+  - {key: max_pages_per_run, label: Pages handed to the writers per run, type: number, default: 5, min: 1, max: 100}
+  - {key: keyword_map_dataset, label: Keyword map dataset, type: dataset, default: ""}
+  - {key: page_plan_dataset, label: Page plan dataset, type: dataset, default: ""}
+version: 1.0.0

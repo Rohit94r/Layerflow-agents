@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { FlowLine, flowState } from "@/components/platform/flow";
 import { AgentGlyph, KeyValue, StatusPill, categoryOf, usePermissions } from "@/components/platform/kit";
+import { BudgetBar, SubStepList } from "@/components/platform/substeps";
 import { Banner, Button, Card, Dialog, ErrorState, Field, Skeleton, Textarea, cn } from "@/components/ui";
 import { get, post } from "@/lib/api";
 import { ago, dateTime, ms } from "@/lib/format";
@@ -81,6 +82,12 @@ function StepRow({ s, next, last, open, onToggle, approvalActions }: { s: RunSte
           {s.status === "running" && !isApproval && s.logs.length ? <p className="mt-2 truncate pl-10 text-[12.5px] text-accent">{s.logs[s.logs.length - 1].message}</p> : null}
           {s.error ? <p className="mt-2 pl-10 text-[12.5px] text-bad">{s.error}</p> : null}
         </button>
+        {s.substeps?.length ? (
+          <div className="mt-2 space-y-2 pl-3">
+            <SubStepList rows={s.substeps} />
+            {s.budget ? <BudgetBar budget={s.budget} /> : null}
+          </div>
+        ) : null}
         {approvalActions}
         {open ? (
           <div className="mt-2 rounded-xl border border-line bg-surface-2/60 p-3">
@@ -134,7 +141,7 @@ export default function RunPage() {
     if (running) setOpen((o) => (o[running.step_id] === undefined ? { ...o, [running.step_id]: true } : o));
   }, [r]);
   const inv = [["run", id], ["runs"], ["content"], ["notifications"], ["workspace-dashboard"]];
-  const approve = useAction(() => post<PipelineRun>(`/runs/${id}/approve`, {}), { success: "Approved, publishing now", invalidate: inv });
+  const approve = useAction(() => post<PipelineRun>(`/runs/${id}/approve`, {}), { success: "Approved: the run continues", invalidate: inv });
   const reject = useAction(() => post<PipelineRun>(`/runs/${id}/reject`, { reason }), { success: "Rejected", invalidate: inv, onSuccess: () => setRejecting(false) });
   const cancel = useAction(() => post<PipelineRun>(`/runs/${id}/cancel`), { success: "Run cancelled", invalidate: inv });
   const again = useAction(() => (r?.pipeline_id ? post<PipelineRun>(`/pipelines/${r.pipeline_id}/run`, {}) : post<PipelineRun>(`/agents/${r?.agent_id ?? r?.steps[0]?.agent_id}/run`, {})), {
@@ -146,7 +153,7 @@ export default function RunPage() {
   if (run.isError) return <ErrorState error={run.error} onRetry={() => run.refetch()} />;
   if (!r)
     return (
-      <div className="mx-auto max-w-[1100px] space-y-4">
+      <div className="w-full max-w-none space-y-4">
         <Skeleton className="h-16 rounded-xl" />
         <Skeleton className="h-96 rounded-xl" />
       </div>
@@ -154,6 +161,9 @@ export default function RunPage() {
   const done = r.steps.filter((s) => s.status === "succeeded" || s.status === "skipped").length;
   const pctDone = r.steps.length ? Math.round((done / r.steps.length) * 100) : 0;
   const awaiting = r.status === "awaiting_approval";
+  // The paused step is the first one that has not finished; its last log line says what is waiting (written by the runtime).
+  const paused = awaiting ? r.steps.find((s) => !["succeeded", "skipped", "failed"].includes(s.status)) : undefined;
+  const pausedMessage = paused?.logs.length ? paused.logs[paused.logs.length - 1].message : null;
   const approvalButtons = (
     <div className="flex flex-wrap gap-2">
       <Button variant="primary" icon={<ThumbsUp className="size-3.5" />} loading={approve.isPending} onClick={() => approve.mutate(undefined)} disabledReason={perms.reason("content.approve")}>
@@ -167,11 +177,11 @@ export default function RunPage() {
   const sourceHref = r.pipeline_id ? `/pipelines/${r.pipeline_id}` : r.agent_id || r.steps[0]?.agent_id ? `/agents/${r.agent_id ?? r.steps[0].agent_id}` : null;
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <Link href="/runs" className="mb-4 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> Runs
       </Link>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h1 className="truncate text-[24px] font-semibold tracking-tight text-ink">{r.pipeline_name}</h1>
@@ -203,19 +213,20 @@ export default function RunPage() {
       </div>
 
       {awaiting ? (
-        <div className="mb-6 flex flex-wrap items-center gap-4 rounded-xl border border-warn/40 bg-warn-soft px-5 py-4">
+        <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-warn/40 bg-warn-soft px-5 py-4">
           <UserCheck className="size-5 text-warn" />
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-semibold text-ink">Waiting for your approval</p>
+            <p className="text-[14px] font-semibold text-ink">Waiting for your approval{paused ? ` · ${paused.label || paused.agent_name}` : ""}</p>
+            {pausedMessage ? <p className="text-[12.5px] text-ink">{pausedMessage}</p> : null}
             <p className="text-[12.5px] text-ink-2">
-              {drafts.data?.length ? `${drafts.data.length} draft${drafts.data.length === 1 ? "" : "s"} ready. Review them, then approve to publish.` : "Approve to let the remaining steps run."}
+              {drafts.data?.length ? `${drafts.data.length} draft${drafts.data.length === 1 ? "" : "s"} ready. Review them, then approve to continue.` : "Approve to let the remaining steps run."}
             </p>
           </div>
           {approvalButtons}
         </div>
       ) : null}
       {r.status === "failed" && r.error ? (
-        <Banner tone="bad" title="This run failed" className="mb-6">
+        <Banner tone="bad" title="This run failed" className="mb-4">
           {r.error}
         </Banner>
       ) : null}
@@ -245,7 +256,7 @@ export default function RunPage() {
           </ol>
         </div>
         <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <Card className="p-5">
+          <Card className="p-4">
             <p className="mb-3 text-[13px] font-semibold text-ink">Summary</p>
             <KeyValue
               items={[
@@ -260,7 +271,7 @@ export default function RunPage() {
             />
           </Card>
           {drafts.data?.length ? (
-            <Card className="p-5">
+            <Card className="p-4">
               <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                 <FileText className="size-3.5 text-muted" /> Content from this run
               </p>

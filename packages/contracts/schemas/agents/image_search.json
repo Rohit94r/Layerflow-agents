@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/image_search.json",
+  "title": "Image Scout",
+  "input": {
+    "description": "item.data.image_slots (from the outline); without slots one hero slot is searched with the keyword.",
+    "type": "object",
+    "properties": {"image_slots": {"type": "array"}, "keyword": {"type": "string"}}
+  },
+  "output": {
+    "description": "Candidates per slot (openly licensed unless the workspace allows otherwise) and the slots left empty, with reasons.",
+    "type": "object",
+    "required": ["image_candidates", "no_image", "image_slots"],
+    "properties": {
+      "image_candidates": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {"type": "object", "required": ["url", "source", "license", "open_license"],
+                    "properties": {"url": {"type": "string"}, "license": {"type": ["string", "null"]}, "open_license": {"type": "boolean"},
+                                   "credit": {"type": ["string", "null"]}, "hash": {"type": ["string", "null"]}}}
+        }
+      },
+      "no_image": {"type": "array", "items": {"type": "object", "required": ["slot", "reason"]}},
+      "image_slots": {"type": "array"}
+    }
+  }
+}

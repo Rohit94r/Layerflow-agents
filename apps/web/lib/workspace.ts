@@ -10,11 +10,9 @@ import type { Module, WorkspaceLite } from "./platform-types";
 export const DEFAULT_BRAND = "#0f766e";
 
 export const INDUSTRIES: { value: string; label: string }[] = [
-  { value: "news_media", label: "News & media" },
   { value: "education", label: "Education" },
-  { value: "events", label: "Events & hackathons" },
-  { value: "executive_media", label: "Executive media" },
   { value: "ecommerce", label: "E-commerce" },
+  { value: "services", label: "Local services" },
   { value: "blog", label: "Blog / content site" },
   { value: "other", label: "Other" },
 ];

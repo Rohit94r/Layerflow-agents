@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/keyword_locale.json",
+  "title": "Keyword & Locale Engine",
+  "input": {
+    "description": "Nothing (the keyword templates, cities and courses are settings) or keyword items.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per planned page that has enough real local data (needs_data is always false here).",
+    "type": "object",
+    "required": ["keyword", "keywords", "cluster_id", "target_url", "canonical", "needs_data", "local_fields", "missing_fields", "priority",
+                 "page_type"],
+    "properties": {
+      "keyword": {"type": "string", "minLength": 1},
+      "keywords": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+      "city": {"type": ["string", "null"]},
+      "course": {"type": ["string", "null"]},
+      "intent": {"enum": ["informational", "commercial", "transactional", "navigational"]},
+      "cluster_id": {"type": "string", "minLength": 1},
+      "target_url": {"type": "string", "minLength": 1},
+      "canonical": {"type": "string", "minLength": 1},
+      "parent_url": {"type": ["string", "null"]},
+      "priority": {"type": "integer", "minimum": 0, "maximum": 100},
+      "needs_data": {"const": false},
+      "local_fields": {"type": "array", "items": {"type": "string"}},
+      "missing_fields": {"type": "array", "items": {"type": "string"}},
+      "local_data": {"type": "object"},
+      "local_records": {"type": "array", "items": {"type": "object"}},
+      "page_type": {"enum": ["listing", "guide", "hub", "city"]},
+      "plan_item": {"const": true}
+    }
+  }
+}

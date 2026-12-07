@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/image_insert.json",
+  "title": "Image Inserter",
+  "input": {
+    "description": "item.formats.article, item.data.image_slots and item.data.image_candidates (with alt text).",
+    "type": "object",
+    "properties": {"image_slots": {"type": "array"}, "image_candidates": {"type": "object"}}
+  },
+  "output": {
+    "description": "Every slot is either in images (with alt, credit/licence) or in no_image with a reason.",
+    "type": "object",
+    "required": ["images", "no_image"],
+    "properties": {
+      "images": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["slot", "url", "source_url", "alt", "license", "credit", "stored"],
+          "properties": {
+            "slot": {"type": "string"}, "url": {"type": "string"}, "source_url": {"type": "string"},
+            "alt": {"type": "string", "minLength": 1}, "license": {"type": ["string", "null"]}, "license_url": {"type": ["string", "null"]},
+            "credit": {"type": ["string", "null"]}, "width": {"type": ["integer", "null"]}, "height": {"type": ["integer", "null"]},
+            "stored": {"type": "boolean"}
+          }
+        }
+      },
+      "no_image": {"type": "array", "items": {"type": "object", "required": ["slot", "reason"]}}
+    }
+  }
+}

@@ -1,4 +1,4 @@
-# LayerFlow dashboard — Next.js standalone build (pnpm, reproducible from pnpm-lock.yaml)
+# Aentazo dashboard — Next.js standalone build (pnpm, reproducible from pnpm-lock.yaml)
 FROM node:22-alpine AS deps
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@10 --activate
@@ -14,7 +14,6 @@ COPY . .
 # Rewrites are resolved at build time; point them at the api service on the compose network.
 ARG API_INTERNAL_URL=http://api:8000
 ENV API_INTERNAL_URL=${API_INTERNAL_URL}
-# "true" builds a backend-free demo (sample data only). The VPS build keeps it off.
 RUN pnpm run build
 
 FROM node:22-alpine AS run

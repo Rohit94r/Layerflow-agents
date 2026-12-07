@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/url_collect.json",
+  "title": "Link Collector",
+  "input": {"description": "Any items; with search_from_items each item's data.keyword (or title) is searched.", "type": "object"},
+  "output": {
+    "description": "Input items first (data.plan_item = true when searched for), then the collected URLs.",
+    "type": "object",
+    "properties": {
+      "source": {"type": "string"},
+      "found_on": {"type": "string"},
+      "query": {"type": "string"},
+      "for_keyword": {"type": ["string", "null"]},
+      "for_cluster": {"type": ["string", "null"]},
+      "plan_item": {"type": "boolean"}
+    }
+  }
+}

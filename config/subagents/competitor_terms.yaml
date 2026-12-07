@@ -1,0 +1,25 @@
+key: competitor_terms
+name: Competitor Terms
+team: seo
+kind: subagent
+group: plan
+order: 30
+description: >-
+  Reads the competitor pages you list (public pages only, robots.txt respected) and adds the distinctive terms they
+  use (TF-IDF across the pages) to the keyword list as unclustered ideas.
+plain_language: Looks at what similar websites talk about so no important topic is missed.
+doing: Reading competitor pages
+avatar: {color: "#be185d", accessory: visor}
+base: keyword_researcher
+runner: aentazo.subagents.plan.competitor_terms.run
+contract: packages/contracts/schemas/agents/competitor_terms.json
+model: none
+tools_allowlist: [web.fetch]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 25, timeout_s: 300, max_items: 5000}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

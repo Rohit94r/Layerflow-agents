@@ -70,4 +70,3 @@ export function useHotkey(key: string, handler: (e: KeyboardEvent) => void, enab
     return () => window.removeEventListener("keydown", onKey);
   }, [key, handler, enabled]);
 }
-

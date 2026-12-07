@@ -4,22 +4,18 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Check, Pencil, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { POPULAR_KEYS, popular } from "@/components/platform/catalog-utils";
-import { AgentGlyph, Empty, StatusPill } from "@/components/platform/kit";
+import { Empty, StatusPill } from "@/components/platform/kit";
 import { Badge, Button, Dialog, ErrorState, Field, Input, PageHeader, Select, Skeleton, cn } from "@/components/ui";
-import { api, errorMessage, get, patch, post } from "@/lib/api";
+import { useTeams } from "@/lib/aentazo-api";
+import { errorMessage, get, patch, post } from "@/lib/api";
 import { ago, num } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
-import type { CatalogAgent, Plan, PlanKey, WorkspaceAdminFields } from "@/lib/platform-ops-types";
+import type { Plan, PlanKey, WorkspaceAdminFields } from "@/lib/platform-ops-types";
 import type { Workspace } from "@/lib/platform-types";
 import { INDUSTRIES, industryLabel, useSwitchWorkspace, useWorkspace } from "@/lib/workspace";
 
 type W = Workspace & Partial<WorkspaceAdminFields>;
-const ROOM_OPTIONS = [
-  { key: "seo", name: "SEO Room", blurb: "Keyword research, daily researched articles for review, scheduled publishing and site audits." },
-  { key: "leads", name: "Lead Room", blurb: "Finds and scores companies, drafts personal cold emails for your approval, sends follow-ups." },
-];
 const SWATCHES = ["#0f766e", "#2563eb", "#c2410c", "#be123c", "#4d7c0f", "#7c3aed", "#0e7490", "#334155"];
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -37,63 +33,55 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (v: string)
 }
 
 /* ---------------- New client wizard ---------------- */
+/** Rooms a new client workspace can start with. Names and descriptions come from the registry (/teams) when it has
+ * loaded; these fallbacks only label the checkboxes. Nothing is pre-filled: activation creates empty datasets. */
+const ROOM_FALLBACK: { key: string; name: string; tagline: string }[] = [
+  { key: "seo", name: "SEO Room", tagline: "Site audit, city keyword map, evidence-backed blogs, metadata, approved publishing." },
+  { key: "leads", name: "Lead Room", tagline: "Public-source leads and website enquiries, scored by rules and routed by city." },
+];
+
 function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void }) {
   const switchTo = useSwitchWorkspace();
   const toast = useToast();
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
-  const [industry, setIndustry] = useState("news_media");
-  const [picked, setPicked] = useState<string[]>([]);
-  const [rooms, setRooms] = useState<string[]>([]);
+  const [industry, setIndustry] = useState("education");
+  const [picked, setPicked] = useState<string[]>(["seo", "leads"]);
   const [color, setColor] = useState(SWATCHES[1]);
   const [domain, setDomain] = useState("");
-  const [created, setCreated] = useState<{ ws: Workspace; activated: number; failed: string[] } | null>(null);
+  const [created, setCreated] = useState<{ ws: Workspace; rooms: string[] } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const catalog = useQuery({ queryKey: ["catalog"], queryFn: () => get<{ items: CatalogAgent[] }>("/catalog"), enabled: open });
-  const items = catalog.data?.items ?? [];
+  const teams = useTeams();
+  const rooms = (teams.data ?? []).length
+    ? (teams.data ?? []).filter((t) => t.key === "seo" || t.key === "leads").map((t) => ({ key: t.key, name: t.name, tagline: t.tagline }))
+    : ROOM_FALLBACK;
   useEffect(() => {
     if (open) {
       setStep(0);
       setName("");
-      setIndustry("news_media");
+      setIndustry("education");
+      setPicked(["seo", "leads"]);
       setColor(SWATCHES[1]);
       setDomain("");
-      setRooms([]);
       setCreated(null);
       setBusy(null);
     }
   }, [open]);
-  useEffect(() => {
-    if (open && catalog.data) setPicked(popular(catalog.data.items).filter((a) => a.pricing.tier === "free").map((a) => a.key));
-  }, [open, catalog.data]);
   const toggle = (k: string) => setPicked((p) => (p.includes(k) ? p.filter((x) => x !== k) : [...p, k]));
   const create = async () => {
     setBusy("Creating the workspace…");
     try {
-      const ws = await post<Workspace>("/workspaces", { name: name.trim(), industry, brand_color: color, domain: domain || null, ...(rooms.length ? { rooms } : {}) });
-      let activated = 0;
-      const failed: string[] = [];
-      for (const key of picked) {
-        setBusy(`Adding agents ${activated + failed.length + 1}/${picked.length}…`);
-        try {
-          await api(`/catalog/${key}/activate`, { method: "POST", body: {}, workspace: ws.slug });
-          activated += 1;
-        } catch {
-          failed.push(items.find((i) => i.key === key)?.name ?? key);
-        }
-      }
-      setCreated({ ws, activated, failed });
+      const ws = await post<Workspace>("/workspaces", { name: name.trim(), industry, brand_color: color, domain: domain || null, teams: picked });
+      setCreated({ ws, rooms: picked });
     } catch (e) {
       toast.error("Couldn't create the client", errorMessage(e));
     } finally {
       setBusy(null);
     }
   };
-  const toggleRoom = (k: string) => setRooms((r) => (r.includes(k) ? r.filter((x) => x !== k) : [...r, k]));
-  const steps = ["Name", "Industry", "Rooms", "Starter agents", "Brand"];
+  const steps = ["Name", "Industry", "Rooms", "Brand"];
   const canNext = step === 0 ? name.trim().length > 1 : true;
-  const free = items.filter((a) => a.pricing.tier === "free");
-  const shownStarters = [...popular(free), ...free.filter((a) => !POPULAR_KEYS.includes(a.key))];
+  const roomName = (k: string) => rooms.find((r) => r.key === k)?.name ?? k;
   return (
     <Dialog
       open={open}
@@ -135,19 +123,22 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
             {created.ws.name.slice(0, 1)}
           </span>
           <p className="mt-3 text-[15px] font-semibold text-ink">{created.ws.name}</p>
-          <p className="mt-1 text-[13px] text-ink-2">{created.activated ? `${created.activated} starter agent${created.activated === 1 ? "" : "s"} ready to go.` : "An empty workspace: add agents from the catalogue."}</p>
-          {created.failed.length ? <p className="mt-1 text-[12px] text-warn">Couldn&apos;t add: {created.failed.join(", ")}</p> : null}
+          <p className="mt-1 text-[13px] text-ink-2">
+            {created.rooms.length
+              ? `${created.rooms.map(roomName).join(" and ")} activated with empty datasets. Configure the agents inside each room.`
+              : "An empty workspace: activate a room from Rooms when you are ready."}
+          </p>
         </div>
       ) : (
         <div>
-          <div className="mb-6 flex gap-1.5">
+          <div className="mb-4 flex gap-1.5">
             {steps.map((s, i) => (
               <span key={s} className={cn("h-1 flex-1 rounded-full", i <= step ? "bg-accent" : "bg-surface-3")} />
             ))}
           </div>
           {step === 0 ? (
             <Field label="Client name" hint="You can change it later.">
-              <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. MarketPulse News" className="h-10" onKeyDown={(e) => e.key === "Enter" && canNext && setStep(1)} />
+              <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. the provider's brand name" className="h-10" onKeyDown={(e) => e.key === "Enter" && canNext && setStep(1)} />
             </Field>
           ) : null}
           {step === 1 ? (
@@ -161,59 +152,31 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
           ) : null}
           {step === 2 ? (
             <div>
-              <p className="mb-3 text-[13px] text-ink-2">Rooms are ready-made teams. Pick the ones this client needs; they can be installed or topped up later from Rooms.</p>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <p className="text-[13px] text-ink-2">Rooms to activate. Each room installs its team of agents and workflows with empty datasets.</p>
+                <button type="button" onClick={() => setPicked([])} className="shrink-0 text-[12px] text-muted hover:text-ink">
+                  Start empty
+                </button>
+              </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                {ROOM_OPTIONS.map((r) => {
-                  const on = rooms.includes(r.key);
+                {rooms.map((r) => {
+                  const on = picked.includes(r.key);
                   return (
-                    <button key={r.key} type="button" onClick={() => toggleRoom(r.key)} aria-pressed={on} className={cn("flex items-start gap-3 rounded-xl border p-4 text-left", on ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
+                    <button key={r.key} type="button" onClick={() => toggle(r.key)} aria-pressed={on} className={cn("flex items-start gap-3 rounded-xl border p-3 text-left", on ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-[13.5px] font-semibold text-ink">{r.name}</span>
-                        <span className="block text-[12px] text-ink-2">{r.blurb}</span>
+                        <span className="block text-[13px] font-semibold text-ink">{r.name}</span>
+                        <span className="line-clamp-2 block text-[12px] text-ink-2">{r.tagline}</span>
                       </span>
                       <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border", on ? "border-accent bg-accent-solid text-white" : "border-line-strong")}>{on ? <Check className="size-3" /> : null}</span>
                     </button>
                   );
                 })}
               </div>
-              <p className="mt-3 text-[12px] text-muted">{rooms.length ? `${rooms.length} room${rooms.length === 1 ? "" : "s"} selected` : "No rooms: start with an empty workspace."}</p>
+              <p className="mt-3 text-[12px] text-muted">{picked.length ? `${picked.length} selected` : "Starting empty"} · the client&apos;s plan limits how many agents it can have.</p>
             </div>
           ) : null}
           {step === 3 ? (
-            catalog.isPending ? (
-              <Skeleton className="h-48" />
-            ) : (
-              <div>
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <p className="text-[13px] text-ink-2">Pick a few agents to start with. Popular ones are already ticked; you can add more any time.</p>
-                  <button type="button" onClick={() => setPicked([])} className="shrink-0 text-[12px] text-muted hover:text-ink">
-                    Start empty
-                  </button>
-                </div>
-                <div className="grid max-h-[46vh] gap-2 overflow-y-auto sm:grid-cols-2">
-                  {shownStarters.map((a) => {
-                    const on = picked.includes(a.key);
-                    return (
-                      <button key={a.key} type="button" onClick={() => toggle(a.key)} aria-pressed={on} className={cn("flex items-start gap-3 rounded-xl border p-3 text-left", on ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
-                        <AgentGlyph kind={a.kind} icon={a.icon} category={a.kind_category} size="sm" />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
-                            {a.name}
-                            {POPULAR_KEYS.includes(a.key) ? <span className="rounded-full bg-warn-soft px-1.5 text-[10.5px] font-medium text-warn">Popular</span> : null}
-                          </span>
-                          <span className="line-clamp-2 block text-[12px] text-ink-2">{a.everyday_use || a.tagline}</span>
-                        </span>
-                        <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border", on ? "border-accent bg-accent-solid text-white" : "border-line-strong")}>{on ? <Check className="size-3" /> : null}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="mt-3 text-[12px] text-muted">{picked.length ? `${picked.length} selected` : "Starting empty"} · free agents here; premium agents follow the client&apos;s plan.</p>
-              </div>
-            )
-          ) : null}
-          {step === 4 ? (
-            <div className="space-y-5">
+            <div className="space-y-3.5">
               <Field label="Brand colour" hint="Used as the accent colour in this client's workspace.">
                 <ColorPicker value={color} onChange={setColor} />
               </Field>
@@ -227,7 +190,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
                 <span>
                   <span className="block text-[13.5px] font-semibold text-ink">{name || "New client"}</span>
                   <span className="block text-[12px] text-muted">
-                    {industryLabel(industry)} · {rooms.length} room{rooms.length === 1 ? "" : "s"} · {picked.length} starter agent{picked.length === 1 ? "" : "s"}
+                    {industryLabel(industry)} · {picked.length ? picked.map(roomName).join(", ") : "no rooms yet"}
                   </span>
                 </span>
               </div>
@@ -332,7 +295,7 @@ function Clients() {
     }
   }, [params, router]);
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Clients"
         subtitle="Each client gets its own workspace: agents, workflows, data, connections and brand."
@@ -353,7 +316,7 @@ function Clients() {
       {q.data && !q.data.items.length ? <Empty title="No clients yet" action={<Button variant="primary" onClick={() => setWizard(true)}>New client</Button>} /> : null}
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {q.data?.items.map((w) => (
-          <div key={w.slug} className={cn("flex flex-col rounded-xl border bg-surface p-5 shadow-sm", w.slug === ws.slug ? "border-accent/40" : "border-line")}>
+          <div key={w.slug} className={cn("flex flex-col rounded-xl border bg-surface p-4 shadow-sm", w.slug === ws.slug ? "border-accent/40" : "border-line")}>
             <div className="flex items-start gap-3">
               <span className="flex size-10 shrink-0 items-center justify-center rounded-xl text-[15px] font-semibold text-white" style={{ background: w.brand_color }}>
                 {w.name.slice(0, 1)}

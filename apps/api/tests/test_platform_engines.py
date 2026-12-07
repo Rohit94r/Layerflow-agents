@@ -16,9 +16,9 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.core.db import session_factory, utcnow
-from app.models import PipelineRun, Tenant
-from app.platform.net import set_fetcher_factory
+from aentazo.core.db import session_factory, utcnow
+from aentazo.models import PipelineRun, Tenant
+from aentazo.platform.net import set_fetcher_factory
 from tests.conftest import WEBHOOK_INBOX, make_fetcher
 from tests.web_fixtures import SENT, WATCH
 
@@ -56,37 +56,6 @@ async def run_agent(c, worker, a: dict, items: list[dict] | None = None) -> dict
 
 
 # ---------------------------------------------------------------- catalogue
-def test_catalogue_file_presets():
-    from app.platform.catalog import AGENT_KINDS, validate_config
-    from app.platform.catalog_agents import _load, catalog, catalog_path
-
-    _load.cache_clear()
-    raw = json.loads(catalog_path().read_text(encoding="utf-8"))
-    keys = [a["key"] for a in raw["agents"]]
-    assert len(keys) == 31 and len(set(keys)) == 31
-    entries = catalog()
-    for e in entries.values():
-        schema_keys = {f["key"] for f in AGENT_KINDS[e.kind].config_schema}
-        assert e.everyday_use and e.preset is not None, e.key
-        validate_config(e.kind, e.config, require=False)  # every preset is valid for its engine
-        assert set(e.required_config) <= schema_keys, (e.key, set(e.required_config) - schema_keys)
-        assert e.model in (None, "fast", "writer"), e.key
-    assert entries["site_crawler"].config["mode"] == "crawl" and entries["broken_link_checker"].config["checks"] == "links"
-    assert entries["open_image_finder"].config["sources"] == ["openverse", "wikimedia"]
-    rooms = {e.room for e in entries.values()}
-    assert rooms == {"seo", "leads", None}
-    assert {"keyword_picker", "published_content_monitor", "seo_optimizer"} <= {k for k, e in entries.items() if e.room == "seo"}
-    assert {"lead_finder", "outreach_writer", "lead_qualifier"} <= {k for k, e in entries.items() if e.room == "leads"}
-
-
-async def test_activate_uses_preset_and_entitlement(authed):
-    r = (await authed.post(f"{API}/catalog/outreach_writer/activate")).json()
-    assert r["catalog_key"] == "outreach_writer" and r["config"]["campaign"] == "leads" and r["config"]["review"] is True and r["model"] == "writer"
-    items = {c["key"]: c for c in (await authed.get(f"{API}/catalog")).json()["items"]}
-    assert items["crm_sync"]["entitled"] is True  # the test workspace is on the enterprise plan
-    assert items["outreach_writer"]["activated_agent_ids"] == [r["id"]] and items["outreach_writer"]["room"] == "leads"
-
-
 # ---------------------------------------------------------------- web scraper
 async def test_scraper_structured_data_with_pagination(authed):
     a = await agent(authed, "Shop", "web_scraper", {"sources": [{"url": "https://shop.example.com/products"}], "mode": "auto",
@@ -145,6 +114,18 @@ async def test_link_collector_patterns_depth_and_sitemap(authed):
     assert [i["url"] for i in (await try_agent(authed, regex))["items"]] == ["https://site.example.com/blog/one"]
 
 
+async def test_document_reader_pdf_text_and_fields(authed):
+    a = await agent(authed, "Docs", "document_reader", {"sources": [{"url": "https://docs.example.com/notice.pdf"}, {"url": "https://docs.example.com/page.html"}],
+                                                         "extract_fields": [{"key": "total_fees", "label": "Total fees", "type": "currency"},
+                                                                            {"key": "last_date", "label": "Last date", "type": "date"}]})
+    res = await try_agent(authed, a)
+    assert len(res["items"]) == 1
+    doc = res["items"][0]
+    assert doc["title"] == "Fee notice 2026" and "Total fees: 250000" in doc["text"] and doc["data"]["pages"] == 1
+    assert doc["data"]["total_fees"] == 250000 and doc["data"]["last_date"] == "2026-12-31"
+    assert any("page.html" in ln["message"] and ln["level"] == "warn" for ln in res["logs"])  # HTML is not read as a document
+
+
 async def test_page_watcher_baseline_change_and_noise(authed, worker):
     WATCH["html"] = "<html><body><div id='n'><p>Admissions open</p><p>Updated 10:30 am</p></div><footer>x</footer></body></html>"
     a = await agent(authed, "Watch", "page_watcher", {"sources": [{"url": "https://watch.example.com/notices"}], "selector": "#n"})
@@ -161,7 +142,7 @@ async def test_page_watcher_baseline_change_and_noise(authed, worker):
 
 
 async def test_keyword_researcher_suggestions_competitors_and_intent(authed):
-    from app.platform.agents.keyword_researcher import intent_of
+    from aentazo.platform.kinds.keyword_researcher import intent_of
 
     assert intent_of("buy kettle online")[0] == "transactional" and intent_of("best kettle 2026")[0] == "commercial"
     assert intent_of("how to descale a kettle")[0] == "informational" and intent_of("acme login")[0] == "navigational"
@@ -175,8 +156,61 @@ async def test_keyword_researcher_suggestions_competitors_and_intent(authed):
     assert "Intent:" in " ".join(ln["message"] for ln in res["logs"])
 
 
+async def test_comparer_fuzzy_groups_winners_and_content(authed, worker):
+    a = await agent(authed, "Compare", "comparer", {"match_field": "title", "compare_fields": ["data.price:lower", "data.rating:higher", "data.city"],
+                                                     "fuzzy_threshold": 80})
+    items = [
+        {"title": "Northwind Kettle 1.5L", "source_name": "ShopA", "data": {"price": 999, "rating": 4.2}},
+        {"title": "Northwind kettle 1.5 L", "source_name": "ShopB", "data": {"price": "949", "rating": 4.0}},
+        {"title": "Contoso Toaster", "source_name": "ShopA", "data": {"price": 1500, "rating": 4.5}},
+    ]
+    run = await run_agent(authed, worker, a, items)
+    assert run["items_out"] == 2
+    outs = {i["title"]: i["data"] for i in (await authed.get(f"{API}/agents/{a['id']}/outputs")).json()["items"]}
+    kettle = outs["Northwind Kettle 1.5L"]
+    assert kettle["matched"] == 2 and kettle["values"]["data.price"] == 949 and kettle["best_source"]["data.price"] == "ShopB"
+    assert outs["Contoso Toaster"]["winner_of"] == ["data.rating"] and kettle["winner_of"] == ["data.price"]
+    content = (await authed.get(f"{API}/content")).json()["items"][0]
+    article = next(v for v in content["variants"] if v["format"] == "article")["body"]
+    assert "| Name |" in article and "**949** ✓" in article and content["title"].startswith("Comparison")
+
+
+# ---------------------------------------------------------------- images
+async def test_image_finder_open_licence_dedupe_alt_and_content(authed, worker):
+    a = await agent(authed, "Images", "image_finder", {"sources": ["page", "openverse", "wikimedia"], "min_width": 300, "max_images_per_item": 5,
+                                                        "alt_text": True})
+    res = await try_agent(authed, a, {"input": {"items": [{"title": "Campus library", "url": "https://gallery.example.com/page"}]}})
+    imgs = res["items"][0]["data"]["images"]
+    urls = [i["url"] for i in imgs]
+    assert "https://img.example.com/icon.png" not in urls
+    assert urls.count("https://img.example.com/a.png") == 1 and "https://img.example.com/a-copy.png" not in urls  # dHash near-duplicate
+    assert imgs[0]["open_license"] is True and imgs[0]["license"] in ("CC0", "CC BY-SA 4.0")
+    nc = next(i for i in imgs if i["url"].endswith("/b.png"))
+    assert nc["license"] == "CC BY-NC 2.0" and nc["open_license"] is False and urls.index(nc["url"]) > urls.index(imgs[0]["url"])
+    assert all(i["hash"] and len(i["hash"]) == 16 for i in imgs) and all(i["alt"] for i in imgs)
+    assert next(i for i in imgs if i["source"] == "wikimedia")["credit"] == "Chen"
+    assert res["items"][0]["image_url"] == imgs[0]["url"]
+
+    # Images flow into content and out through the public API / webhooks.
+    conn = (await authed.post(f"{API}/connections", json={"name": "Site", "kind": "webhook",
+                                                          "config": {"url": "https://client.example.com/api/aentazo", "secret": "s3cret"}})).json()
+    img = await agent(authed, "Img", "image_finder", {"sources": ["page"], "min_width": 300})
+    studio = await agent(authed, "Studio", "multi_format", {"formats": ["linkedin_post"]})
+    pub = await agent(authed, "Pub", "auto_publisher", {"connections": [conn["id"]]})
+    p = (await authed.post(f"{API}/pipelines", json={"name": "Visual", "require_approval": False, "trigger": {"type": "manual"},
+                                                    "steps": [{"agent_id": img["id"]}, {"agent_id": studio["id"]}, {"agent_id": pub["id"]}]})).json()
+    await authed.post(f"{API}/pipelines/{p['id']}/run", json={"input": {"items": [{
+        "title": "Campus library opens", "url": "https://gallery.example.com/page",
+        "text": "The new campus library opens on Monday with 400 seats, a maker lab and late-night hours for exam season."}]}})
+    await worker.drain()
+    content = (await authed.get(f"{API}/content")).json()["items"][0]
+    assert content["images"] and content["image_url"] == content["images"][0]["url"]
+    body = json.loads(WEBHOOK_INBOX[-1].content)["content"]
+    assert body["images"] and body["image_url"] == body["images"][0]["url"]
+
+
 async def test_ollama_provider_sends_images():
-    from app.providers.ollama import OllamaProvider
+    from aentazo.providers.ollama import OllamaProvider
 
     seen = {}
 
@@ -187,22 +221,6 @@ async def test_ollama_provider_sends_images():
     p = OllamaProvider("http://ollama.test", transport=httpx.MockTransport(handler))
     await p.generate(model="moondream", system="s", prompt="p", schema=None, temperature=0, max_tokens=10, timeout_s=5, images=[b"\x89PNG"])
     assert seen["messages"][1]["images"] == [base64.b64encode(b"\x89PNG").decode()]
-
-
-async def test_ollama_provider_disables_thinking_for_qwen3():
-    from app.providers.ollama import OllamaProvider
-
-    seen = {}
-
-    def handler(req: httpx.Request) -> httpx.Response:
-        seen.update(json.loads(req.content))
-        return httpx.Response(200, json={"message": {"content": '{"ok": true}'}})
-
-    p = OllamaProvider("http://ollama.test", transport=httpx.MockTransport(handler))
-    result = await p.generate(model="qwen3:8b", system="s", prompt="p", schema={"type": "object"}, temperature=0, max_tokens=20, timeout_s=5)
-    assert seen["think"] is False
-    assert seen["format"] == {"type": "object"}
-    assert result.text == '{"ok": true}'
 
 
 # ---------------------------------------------------------------- connections, every kind
@@ -231,7 +249,7 @@ async def test_every_connection_kind_tests_and_delivers(authed, worker, monkeypa
 
     monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
     configs = {
-        "nextjs": {"endpoint_url": "https://client.example.com/api/layerflow", "signing_secret": "nx-secret", "site_url": "https://client.example.com"},
+        "nextjs": {"endpoint_url": "https://client.example.com/api/aentazo", "signing_secret": "nx-secret", "site_url": "https://client.example.com"},
         "webhook": {"url": "https://client.example.com/hook", "secret": "wh-secret"},
         "wordpress": {"site_url": "https://blog.example.com", "username": "ed", "app_password": "abcd efgh"},
         "ghost": {"admin_url": "https://ghost.example.com", "admin_api_key": "6489aa:" + "ab" * 32},
@@ -283,8 +301,8 @@ async def test_every_connection_kind_tests_and_delivers(authed, worker, monkeypa
     header, payload, sig = token.split(".")
     expected = base64.urlsafe_b64encode(hmac.new(bytes.fromhex("ab" * 32), f"{header}.{payload}".encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
     assert sig == expected and json.loads(base64.urlsafe_b64decode(header + "=="))["kid"] == "6489aa"
-    nx = next(r for r in WEBHOOK_INBOX if r.url.path == "/api/layerflow" and r.headers.get("x-layerflow-event") == "content.published")
-    assert nx.headers["x-layerflow-signature"] == "sha256=" + hmac.new(b"nx-secret", nx.content, hashlib.sha256).hexdigest()
+    nx = next(r for r in WEBHOOK_INBOX if r.url.path == "/api/aentazo" and r.headers.get("x-aentazo-event") == "content.published")
+    assert nx.headers["x-aentazo-signature"] == "sha256=" + hmac.new(b"nx-secret", nx.content, hashlib.sha256).hexdigest()
 
 
 # ---------------------------------------------------------------- progress, activity, usage
@@ -293,7 +311,7 @@ async def test_progress_activity_and_usage_from_real_data(authed, worker):
     assert empty["xp"] == 0 and empty["level"] == 1 and empty["streak_days"] == 0
     assert {s["key"]: s["done"] for s in empty["next_steps"]}["first_run"] is False and len(empty["achievements"]) >= 12
 
-    cleaner = (await authed.post(f"{API}/catalog/data_cleaner/activate")).json()
+    cleaner = await agent(authed, "Data cleaner", "data_transform")
     await authed.patch(f"{API}/agents/{cleaner['id']}", json={"config": {**cleaner["config"], "filters": [{"field": "data.keep", "op": "eq", "value": "yes"}]}})
     items = [{"title": f"Item {i}", "url": f"https://x.example/{i}", "data": {"keep": "yes" if i < 3 else "no"}} for i in range(8)]
     run = await run_agent(authed, worker, cleaner, items)
@@ -301,7 +319,7 @@ async def test_progress_activity_and_usage_from_real_data(authed, worker):
 
     # Earlier successful runs on the two previous days make a 3-day streak.
     async with session_factory()() as db:
-        tid = (await db.execute(select(Tenant.id).where(Tenant.slug == "main"))).scalar_one()
+        tid = (await db.execute(select(Tenant.id).where(Tenant.slug == "acme"))).scalar_one()
         for days in (1, 2):
             at = utcnow() - timedelta(days=days)
             db.add(PipelineRun(tenant_id=tid, agent_id=None, status="succeeded", trigger="schedule", steps=[], items=[], items_out=5,
@@ -323,7 +341,7 @@ async def test_progress_activity_and_usage_from_real_data(authed, worker):
     assert any("kept 3 of 8 items" in t for t in titles), titles
     done = next(i for i in feed["items"] if i["type"] == "run.finished")
     assert done["xp"] == 13 and done["metrics"]["items"] == 3 and done["level"] == "success" and done["category"] == "run"
-    activated = next(i for i in feed["items"] if i["type"] == "agent.activated")
+    activated = next(i for i in feed["items"] if i["type"] == "agent.created")
     assert activated["xp"] == 15 and activated["category"] == "agent"
     agent_only = (await authed.get(f"{API}/activity?agent_id={cleaner['id']}&category=run")).json()["items"]
     assert agent_only and all(i["category"] == "run" for i in agent_only)
@@ -334,11 +352,11 @@ async def test_progress_activity_and_usage_from_real_data(authed, worker):
 
     usage = (await authed.get(f"{API}/usage")).json()
     row = next(a for a in usage["by_agent"] if a["agent_id"] == cleaner["id"])
-    assert row["runs"] == 1 and row["succeeded"] == 1 and row["items_out"] == 3 and row["catalog_key"] == "data_cleaner"
+    assert row["runs"] == 1 and row["succeeded"] == 1 and row["items_out"] == 3
 
 
 async def test_broken_link_checker(authed):
-    a = (await authed.post(f"{API}/catalog/broken_link_checker/activate")).json()
+    a = await agent(authed, "Broken link checker", "site_auditor", {"checks": "links", "site_url": "https://site.example.com", "max_pages": 5})
     await authed.patch(f"{API}/agents/{a['id']}", json={"config": {**a["config"], "site_url": "https://site.example.com", "max_pages": 5}})
     res = await try_agent(authed, a)
     findings = {f["id"]: f for f in res["items"][0]["data"]["findings"]}

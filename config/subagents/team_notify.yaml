@@ -1,0 +1,24 @@
+key: team_notify
+name: Team Notifier
+team: leads
+kind: subagent
+group: deliver
+order: 54
+description: Tells the right people about new leads on Slack, Telegram, Discord, email or a webhook — one short message
+  per lead with its category, score, owner, reason and source.
+plain_language: Pings your team when a hot lead arrives, with who it is and why it matters.
+doing: Telling the team about hot leads
+avatar: {color: "#d946ef", accessory: antenna}
+base: notifier
+runner: aentazo.subagents.deliver.team_notify.run
+contract: packages/contracts/schemas/agents/team_notify.json
+model: none
+tools_allowlist: [notify.send]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 200, timeout_s: 300, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {notify: true}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: notify
+version: 1.0.0

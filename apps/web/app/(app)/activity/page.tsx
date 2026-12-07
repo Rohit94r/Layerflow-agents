@@ -159,8 +159,8 @@ export default function ActivityPage() {
   const p = progress.data;
 
   return (
-    <div className="mx-auto max-w-[880px]">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="w-full max-w-none">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[24px] font-semibold tracking-tight text-ink">Activity</h1>
           <p className="mt-1 text-[13.5px] text-ink-2">Everything your agents and your team did, as it happens.</p>
@@ -170,7 +170,7 @@ export default function ActivityPage() {
         </span>
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { icon: Sparkles, label: "Items this week", value: p ? num(p.week.items) : "—" },
           { icon: Clock, label: "Time saved (estimated)", value: p ? minutesLabel(p.time_saved_minutes_week) : "—" },
@@ -206,7 +206,7 @@ export default function ActivityPage() {
       {feed.isPending ? <Skeleton className="h-96 rounded-xl" /> : null}
       {feed.data && !items.length ? <p className="py-16 text-center text-[14px] text-muted">Nothing here yet. Run an agent and it shows up right away.</p> : null}
 
-      <div className="space-y-6">
+      <div className="space-y-4">
         {groups.map((g) => (
           <section key={g.day}>
             <h2 className="mb-2 px-1 text-[12px] font-semibold tracking-wide text-muted uppercase">{g.day}</h2>

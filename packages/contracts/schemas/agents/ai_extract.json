@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/ai_extract.json",
+  "title": "Field Extractor",
+  "input": {"description": "Items with text; the field names come from the extract_fields setting.", "type": "object"},
+  "output": {
+    "description": "Every input item; data.fields maps each configured field to its value or null (never guessed).",
+    "type": "object",
+    "properties": {
+      "fields": {"type": "object"}
+    }
+  }
+}

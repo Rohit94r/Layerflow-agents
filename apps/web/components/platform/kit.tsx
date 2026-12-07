@@ -89,8 +89,6 @@ import {
   ImagePlus,
   LifeBuoy,
   ListCollapse,
-  ChartNoAxesCombined,
-  Link2,
   MailPlus,
   MessageSquareQuote,
   ScanText,
@@ -189,8 +187,6 @@ const ICONS: Record<string, LucideIcon> = {
   ImagePlus,
   LifeBuoy,
   ListCollapse,
-  ChartNoAxesCombined,
-  Link2,
   MailPlus,
   MessageSquareQuote,
   ScanText,
@@ -229,15 +225,24 @@ export const KIND_ICON: Record<string, string> = {
   page_watcher: "Eye",
   keyword_researcher: "KeyRound",
   comparer: "Scale",
-  lead_finder: "Target",
-  outreach_writer: "MailPlus",
-  followup_picker: "ListChecks",
-  content_monitor: "Eye",
-  dataset_picker: "Table",
-  serp_analyst: "ChartNoAxesCombined",
-  internal_linker: "Link2",
-  rank_tracker: "TrendingUp",
   approval: "UserCheck",
+  // Harness primary agents (config/agents/*.yaml). Unknown kinds fall back to a generic glyph.
+  site_crawler: "ScanSearch",
+  keyword_locale: "KeyRound",
+  topic_finder: "Radar",
+  blog_writer: "Feather",
+  image_agent: "Image",
+  seo_applier: "Search",
+  schema_agent: "Layers",
+  internal_linking: "Link",
+  publisher_verifier: "Send",
+  growth_advisor: "FileBarChart",
+  quality_fact_gate: "ShieldCheck",
+  web_collector: "Globe",
+  lead_finder: "Globe",
+  lead_scorer: "Filter",
+  onboarding: "Sparkles",
+  review_assistant: "UserCheck",
 };
 
 export const KIND_CATEGORY: Record<string, AgentCategory | "approval"> = {
@@ -265,16 +270,26 @@ export const KIND_CATEGORY: Record<string, AgentCategory | "approval"> = {
   page_watcher: "data",
   keyword_researcher: "quality",
   comparer: "data",
-  lead_finder: "collect",
-  outreach_writer: "create",
-  followup_picker: "data",
-  content_monitor: "quality",
-  dataset_picker: "data",
-  serp_analyst: "quality",
-  internal_linker: "quality",
-  rank_tracker: "quality",
   approval: "approval",
+  site_crawler: "quality",
+  keyword_locale: "quality",
+  topic_finder: "collect",
+  blog_writer: "create",
+  image_agent: "collect",
+  seo_applier: "quality",
+  schema_agent: "quality",
+  internal_linking: "quality",
+  publisher_verifier: "deliver",
+  growth_advisor: "create",
+  quality_fact_gate: "quality",
+  web_collector: "collect",
+  lead_finder: "collect",
+  lead_scorer: "data",
+  onboarding: "assist",
+  review_assistant: "assist",
 };
+
+const FALLBACK_CATEGORY = { label: "Agent", color: "var(--muted)", hint: "" };
 
 export const CATEGORY_META: Record<AgentCategory | "approval", { label: string; color: string; hint: string }> = {
   collect: { label: "Collect", color: "var(--cat-collect)", hint: "Bring data in: scrape, monitor, research" },
@@ -288,7 +303,9 @@ export const CATEGORY_META: Record<AgentCategory | "approval", { label: string; 
 
 export function categoryOf(kind: string | null | undefined, types?: AgentType[]): AgentCategory | "approval" {
   if (!kind) return "create";
-  return types?.find((t) => t.kind === kind)?.category ?? KIND_CATEGORY[kind] ?? "create";
+  const fromTypes = types?.find((t) => t.kind === kind)?.category;
+  if (fromTypes && fromTypes in CATEGORY_META) return fromTypes;
+  return KIND_CATEGORY[kind] ?? "create";
 }
 
 /** Rounded square tile with the agent's icon, tinted by its category colour. */
@@ -309,7 +326,7 @@ export function AgentGlyph({ kind, icon, category, size = "md", className }: { k
 }
 
 export function CategoryTag({ category }: { category: AgentCategory | "approval" }) {
-  const m = CATEGORY_META[category];
+  const m = CATEGORY_META[category] ?? FALLBACK_CATEGORY;
   return (
     <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-2">
       <span className="size-1.5 rounded-full" style={{ background: m.color }} aria-hidden />
@@ -330,11 +347,6 @@ const STATUS: Record<string, { label: string; tone: StatusTone }> = {
   pending: { label: "Pending", tone: "neutral" },
   skipped: { label: "Skipped", tone: "neutral" },
   draft: { label: "Draft", tone: "warn" },
-  pending_review: { label: "To review", tone: "warn" },
-  scheduled: { label: "Scheduled", tone: "info" },
-  sending: { label: "Sending", tone: "live" },
-  sent: { label: "Sent", tone: "ok" },
-  replied: { label: "Replied", tone: "ok" },
   approved: { label: "Approved", tone: "info" },
   published: { label: "Published", tone: "ok" },
   rejected: { label: "Rejected", tone: "neutral" },

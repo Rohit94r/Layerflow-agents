@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/blog_writer.json",
+  "title": "SEO Blog Writer",
+  "input": {
+    "description": "Topic items (from the Topic Finder): keyword, city, course, sources with text, the local dataset record.",
+    "type": "object",
+    "properties": {
+      "keyword": {"type": "string"},
+      "city": {"type": ["string", "null"]},
+      "course": {"type": ["string", "null"]},
+      "sources": {"type": "array"},
+      "local_data": {"type": ["object", "null"]}
+    }
+  },
+  "output": {
+    "description": "One article per topic: item.formats.article (markdown), item.title = H1, item.data.blog summary.",
+    "type": "object",
+    "required": ["blog", "word_count"],
+    "properties": {
+      "blog": {
+        "type": "object",
+        "required": ["h1", "word_count", "keyword", "evidence_ids_used", "problems"],
+        "properties": {
+          "h1": {"type": "string", "minLength": 1},
+          "word_count": {"type": "integer", "minimum": 0},
+          "keyword": {"type": ["string", "null"]},
+          "evidence_ids_used": {"type": "array", "items": {"type": "string"}},
+          "problems": {"type": "array", "items": {"type": "string"}}
+        }
+      },
+      "word_count": {"type": "integer", "minimum": 0},
+      "claims": {"type": "object"},
+      "evidence": {"type": "array"}
+    }
+  }
+}

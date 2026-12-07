@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/growth_advisor.json",
+  "title": "SEO Growth Advisor",
+  "input": {
+    "description": "Anything (the advisor reads the workspace's datasets and content, not the run items).",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per recommendation; every recommendation cites at least one record.",
+    "type": "object",
+    "required": ["recommendation", "why", "priority", "impact", "effort", "evidence"],
+    "properties": {
+      "recommendation": {"type": "string", "minLength": 1},
+      "why": {"type": "string", "minLength": 1},
+      "priority": {"type": "integer", "minimum": 0, "maximum": 100},
+      "impact": {"enum": ["high", "medium", "low"]},
+      "effort": {"enum": ["high", "medium", "low"]},
+      "kind": {"type": "string"},
+      "evidence": {
+        "type": "array",
+        "minItems": 1,
+        "items": {"type": "object", "required": ["record", "field"], "properties": {"record": {"type": "string", "minLength": 1},
+                                                                                    "field": {"type": "string"}}}
+      }
+    }
+  }
+}

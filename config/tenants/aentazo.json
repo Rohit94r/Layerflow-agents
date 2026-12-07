@@ -1,0 +1,12 @@
+{
+  "slug": "aentazo",
+  "name": "Aentazo",
+  "timezone": "Asia/Kolkata",
+  "modules": ["pipelines", "datasets", "teams"],
+  "industry": "other",
+  "brand_color": "#0f766e",
+  "plan": "enterprise",
+  "settings": {
+    "brand": {"name": "Aentazo", "short_name": "Aentazo", "site_url": ""}
+  }
+}

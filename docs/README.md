@@ -1,32 +1,43 @@
-# LayerFlow documentation
+# Aentazo documentation
 
-**Start here:** [STRUCTURE.md](STRUCTURE.md) — what LayerFlow is, where every file is, how a request flows, which file
-to change.
+Every document lives in this folder. The root `README.md` and `AGENTS.md` only point here.
 
-## Rooms (the products)
+## Start here
 | Doc | What it covers |
 | --- | --- |
-| [rooms/seo-room.md](rooms/seo-room.md) | SEO Room: keyword backlog → daily reviewed articles → scheduled publishing → audits and daily checks |
-| [rooms/lead-room.md](rooms/lead-room.md) | Lead Room: lead discovery → scoring → reviewed emails → sending rules, follow-ups, unsubscribe |
-| [product/agents.md](product/agents.md) | Every catalogue agent in plain language (generated from `config/catalog/agents.json`) |
-| [product/PLATFORM.md](product/PLATFORM.md) | Platform concepts: workspaces, agents, workflows, runs, plans, architecture |
+| [product/overview.md](product/overview.md) | What Aentazo is, the rooms and agents, why it can be trusted, honest limits |
+| [setup/local-dev.md](setup/local-dev.md) | Run it on your PC (Windows first): `scripts/setup-local.ps1`, then `pnpm dev` |
+| [setup/neon.md](setup/neon.md) | The database: create the Neon project, connection strings, branches, backups, free-tier tips |
+| [setup/vps-kvm4.md](setup/vps-kvm4.md) | Production on a Hostinger KVM 4: install, tuning, verification, backups, updates, rollback |
+| [setup/models.md](setup/models.md) | Model roles (fast / writer / embed / vision), options, GPU or hosted models |
 
-## Setup
-| Doc | When |
+## How it works
+| Doc | What it covers |
 | --- | --- |
-| [setup/local-dev.md](setup/local-dev.md) | Run API + worker + dashboard on your laptop |
-| [setup/vps-hostinger-kvm8.md](setup/vps-hostinger-kvm8.md) | Production deploy on one VPS (8 vCPU / 32 GB) |
-| [setup/vps-kvm4-16gb.md](setup/vps-kvm4-16gb.md) | Smaller VPS (4 vCPU / 16 GB) |
-| [setup/models.md](setup/models.md) | Which local models to run, speed, capacity |
+| [platform/harness.md](platform/harness.md) | Manifests, the team runner, budgets, approvals, checkpoints, contracts, customisation, adding an agent |
+| [platform/agents.md](platform/agents.md) | Every room, primary agent and sub-agent in plain language |
+| [platform/brain.md](platform/brain.md) | Workspace memory, skills, the chat agent and the learning loop |
+| [platform/API.md](platform/API.md) | Dashboard API, public API, webhooks |
+| [../AGENTS.md](../AGENTS.md) | Code map: where everything lives and where new things go |
 
-## Client websites
-[integrations/README.md](integrations/README.md) · [Next.js](integrations/nextjs.md) · [WordPress](integrations/wordpress.md) · [Webhooks](integrations/webhook.md) · [Channels (Slack, Telegram, LinkedIn…)](integrations/channels.md) · [SDKs, public API & MCP](integrations/sdk.md) · [Embed widget](integrations/embed-widget.md)
-
-## Reference & operations
-| Doc | |
-| --- | --- |
-| [platform/API.md](platform/API.md) | Dashboard API, public API, webhook contract |
-| [ops/runbook.md](ops/runbook.md) | Deploy, update, backups, restore, alerts, troubleshooting |
+## Connecting client websites
+[integrations/README.md](integrations/README.md) · [Next.js](integrations/nextjs.md) · [WordPress](integrations/wordpress.md) ·
+[Embed widget](integrations/embed-widget.md) · [Webhooks](integrations/webhook.md) · [SDKs, external runs & MCP](integrations/sdk.md) ·
+[Channels](integrations/channels.md)
 
 ## Decisions (ADRs)
-[001 Postgres queue](decisions/ADR-001-postgres-queue.md) · [002 Ollama provider](decisions/ADR-002-ollama-provider.md) · [003 Deterministic orchestration](decisions/ADR-003-deterministic-orchestration.md) · [004 Human approval](decisions/ADR-004-human-approval-gate.md) · [005 Publishing adapters](decisions/ADR-005-publishing-adapters.md) · [006 Tenant-scoped data](decisions/ADR-006-tenant-scoped-data.md) · [007 Multi-client platform](decisions/ADR-007-multi-client-platform.md)
+[001 Agent registry + one harness](decisions/ADR-001-config-driven-agent-registry.md) ·
+[002 Rules first, model second](decisions/ADR-002-rules-first-model-second.md) ·
+[003 Human approval per effect](decisions/ADR-003-human-approval-per-effect.md) ·
+[004 Neon Postgres](decisions/ADR-004-neon-postgres.md) ·
+[005 Local models by role](decisions/ADR-005-local-models-by-role.md) ·
+[006 Workspace isolation](decisions/ADR-006-workspace-isolation.md) ·
+[007 Workspace brain](decisions/ADR-007-workspace-brain.md)
+
+## Other
+[brand.md](brand.md) (logo files and the Aentazo/Anetazo spelling note) · [history/agent-system-audit.md](history/agent-system-audit.md) (audit of the old repo + target design) ·
+[history/rebuild-brief.md](history/rebuild-brief.md) (the original
+rebuild brief, kept for reference)
+
+> Agent prompts live in [`/prompts/agents`](../prompts/agents/) and agent definitions in [`/config`](../config/). They are
+> runtime data read by the agents, not documentation.

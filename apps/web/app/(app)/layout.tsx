@@ -11,8 +11,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (me.isPending) {
     return (
       <div className="flex min-h-screen" aria-busy="true">
-        <div className="hidden w-[248px] border-r border-line bg-bg md:block" />
-        <div className="flex-1 space-y-6 px-10 py-10">
+        <div className="hidden w-56 border-r border-line bg-bg md:block" />
+        <div className="flex-1 space-y-4 px-5 py-5">
           <Skeleton className="h-8 w-64" />
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -30,12 +30,16 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       // No backend (e.g. running the dashboard alone on a laptop): the dev proxy answers 500/502.
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-          <h1 className="text-xl font-semibold text-ink">The LayerFlow backend isn&apos;t running</h1>
+          <h1 className="text-xl font-semibold text-ink">The Aentazo API isn&apos;t reachable</h1>
           <p className="max-w-md text-sm text-muted">
-            Start the API and worker (see docs/setup/local-dev.md), then retry.
+            Start the API and the worker (<code className="font-mono text-[12.5px]">pnpm dev</code> or{" "}
+            <code className="font-mono text-[12.5px]">scripts/dev.sh</code>), then retry. The dashboard only shows real data from
+            your backend.
           </p>
           <div className="flex gap-2">
-            <Button variant="primary" onClick={() => me.refetch()}>Retry</Button>
+            <Button variant="primary" onClick={() => me.refetch()}>
+              Retry
+            </Button>
           </div>
         </div>
       );

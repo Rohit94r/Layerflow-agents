@@ -1,17 +1,10 @@
-// Session and health types. Mirrors GET /api/v1/auth/me and GET /api/v1/health.
-// Platform types (agents, workflows, content, rooms…) live in platform-types.ts and platform-ops-types.ts.
+// Session + health types (GET /auth/me, GET /health). Workspace, agent, run and room types live in
+// platform-types.ts, platform-ops-types.ts and aentazo-types.ts.
 import type { MeExtras } from "./platform-ops-types";
 import type { Module, WorkspaceLite } from "./platform-types";
 
 export type Role = "owner" | "editor" | "reviewer";
 export type HealthStatus = "ok" | "degraded" | "down" | "stale" | "unknown";
-
-export interface Paginated<T> {
-  items: T[];
-  total: number;
-  page: number;
-  page_size: number;
-}
 
 export interface User {
   id: string;
@@ -64,10 +57,28 @@ export interface WorkerHealth {
   detail?: string;
 }
 
+/** GET /settings/models — instance model roles, this workspace's overrides and what is in effect. */
+export interface ModelsView {
+  provider: string;
+  base_url: string | null;
+  reachable: boolean;
+  available: string[]; // models the endpoint reports (e.g. `ollama list`)
+  defaults: { fast: string; writer: string; embed: string; vision: string; num_ctx: number; timeout_s: number; concurrency: number };
+  workspace: { fast: string | null; writer: string | null }; // this workspace's overrides (null = instance default)
+  effective: { fast: string; writer: string };
+  detail: string | null;
+}
+
+/** POST /settings/models body: set (string) or clear ("" / null) this workspace's override per role. */
+export interface ModelsUpdate {
+  fast?: string | null;
+  writer?: string | null;
+}
+
 export interface Health {
   status: HealthStatus;
   checks: {
-    database: { status: HealthStatus; latency_ms?: number; backend?: string; detail?: string };
+    database: { status: HealthStatus; latency_ms?: number; backend?: "sqlite" | "neon" | "postgresql" | string; detail?: string };
     model?: ModelHealth;
     worker?: WorkerHealth;
     disk?: { status: HealthStatus; total_gb: number; free_gb: number; used_pct: number };

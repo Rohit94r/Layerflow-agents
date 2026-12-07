@@ -9,16 +9,22 @@ import sys
 import tempfile
 from pathlib import Path
 
-_TMP = Path(tempfile.mkdtemp(prefix="layerflow-test-"))
+_TMP = Path(tempfile.mkdtemp(prefix="aentazo-test-"))
 os.environ.update(
     {
         "APP_ENV": "test",
+        # Tests always run offline on a throwaway SQLite file, never on Neon.
         "DATABASE_URL": f"sqlite+aiosqlite:///{(_TMP / 'boot.db').as_posix()}",
+        "DATABASE_URL_DIRECT": "",
         "MODEL_PROVIDER": "mock",
+        "TENANT_DEFAULT": "acme",
+        "SITE_ROOT": str(_TMP / "site"),
         "ARTIFACTS_DIR": str(_TMP / "artifacts"),
         "FETCH_CACHE_DIR": str(_TMP / "cache"),
         "APP_BASE_URL": "http://testserver",
         "DISABLE_AUTH": "false",
+        # Tests exercise sign-up explicitly by toggling settings; never inherit the local .env value.
+        "ALLOW_SIGNUP": "false",
         "RATE_LIMIT_MUTATIONS_PER_MIN": "1000",
         "RATE_LIMIT_READS_PER_MIN": "5000",
         "FETCH_MIN_INTERVAL_S": "0",
@@ -31,19 +37,19 @@ import httpx  # noqa: E402
 import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402
 
-from app.core.config import reset_settings_cache  # noqa: E402
+from aentazo.core.config import reset_settings_cache  # noqa: E402
 
 reset_settings_cache()
 
-from app.core import db as dbmod  # noqa: E402
-from app.core.ratelimit import limiter  # noqa: E402
-from app.core.security import CSRF_COOKIE, hash_password  # noqa: E402
-from app.models import Tenant, User  # noqa: E402
-from app.providers.mock import MockProvider  # noqa: E402
-from app.providers.registry import set_provider  # noqa: E402
-from app.services.fetcher import Fetcher  # noqa: E402
+from aentazo.core import db as dbmod  # noqa: E402
+from aentazo.core.ratelimit import limiter  # noqa: E402
+from aentazo.core.security import CSRF_COOKIE, hash_password  # noqa: E402
+from aentazo.models import Tenant, User  # noqa: E402
+from aentazo.providers.mock import MockProvider  # noqa: E402
+from aentazo.providers.registry import set_provider  # noqa: E402
+from aentazo.services.fetcher import Fetcher  # noqa: E402
 
-ADMIN_EMAIL = "owner@main.example"
+ADMIN_EMAIL = "owner@acme.example"
 ADMIN_PASSWORD = "correct-horse-battery"
 
 ARTICLE_1 = """
@@ -92,10 +98,10 @@ RSS = """<?xml version="1.0" encoding="UTF-8"?>
 
 GDELT = {"articles": [{"url": "https://wire.example.org/northwind-analysis", "title": "Why Northwind's warehouse bet matters", "seendate": "20261022T080000Z", "domain": "wire.example.org", "language": "English", "sourcecountry": "India"}]}
 SITEMAP_BROKEN = """<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>http://localhost/</loc></url><url><loc>http://localhost/about</loc></url></urlset>"""
-LIVE_HOME = """<html><head><title>TEN - The Executive Narrative</title></head><body>
+LIVE_HOME = """<html><head><title>Acme - Business News</title></head><body>
 <a href="/brief/Toyota-Targets-%246.4B-Annual-Factory-Automation-Spend">Toyota</a><a href="/thinking/the-quiet-cost-of-speed">Speed</a>
 <h4>Breaking Down the Elements of a Masterpiece Painting</h4><script src="/assets/js/vendors/jquery-3.7.1.min.js"></script></body></html>"""
-LIVE_ARTICLE = """<html><head><title>TEN - The Executive Narrative</title></head><body><h3>Toyota Targets $6.4B Annual Factory Automation Spend</h3>
+LIVE_ARTICLE = """<html><head><title>Acme - Business News</title></head><body><h3>Toyota Targets $6.4B Annual Factory Automation Spend</h3>
 <p>Toyota estimates factory automation could cost 6.4 billion dollars per year from 2028 as it modernises plants worldwide.</p></body></html>"""
 
 
@@ -119,7 +125,7 @@ CRM_INBOX: list[httpx.Request] = []
 def mock_web(request: httpx.Request) -> httpx.Response:
     from email.utils import format_datetime
 
-    from app.core.db import utcnow
+    from aentazo.core.db import utcnow
 
     url = str(request.url)
     host = request.url.host
@@ -144,7 +150,7 @@ def mock_web(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text=ARTICLE_2, headers={"content-type": "text/html; charset=utf-8"})
     if host == "paywall.example.com":
         return httpx.Response(200, text="<html><body><p>Subscribe to continue reading.</p></body></html>", headers={"content-type": "text/html"})
-    if host == "acme-site.example":
+    if host == "acme.example.com":
         if path == "/sitemap.xml":
             return httpx.Response(200, text=SITEMAP_BROKEN, headers={"content-type": "application/xml"})
         if path in ("/", ""):
@@ -199,13 +205,9 @@ def _reset_limits():
 
 @pytest_asyncio.fixture
 async def db_engine(tmp_path):
-    """SQLite per test by default. TEST_DATABASE_URL=postgresql+asyncpg://… runs the suite on Postgres (the production
-    database); its tables are dropped and recreated for every test, so point it at a throwaway database."""
-    url = os.environ.get("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
+    url = f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
     engine = dbmod.init_engine(url)
     async with engine.begin() as conn:
-        if not url.startswith("sqlite"):
-            await conn.run_sync(dbmod.Base.metadata.drop_all)
         await conn.run_sync(dbmod.Base.metadata.create_all)
     set_provider(MockProvider())
     yield engine
@@ -214,14 +216,15 @@ async def db_engine(tmp_path):
 
 @pytest_asyncio.fixture
 async def tenant(db_engine):
-    """The platform's home workspace ("main") with an owner and a reviewer."""
+    """A neutral test workspace (test fixture only): owner + reviewer accounts, enterprise plan so quotas never
+    interfere with feature tests."""
     async with dbmod.session_factory()() as db:
-        t = Tenant(slug="main", name="Acme Agency", domain="acme-site.example", timezone="Asia/Kolkata", settings={},
-                   plan="enterprise", modules=["pipelines", "datasets"])
+        t = Tenant(slug="acme", name="Acme", domain="acme.example.com", timezone="Asia/Kolkata",
+                   settings={"brand": {"name": "Acme", "short_name": "Acme", "site_url": "https://acme.example.com"}}, plan="enterprise")
         db.add(t)
         await db.flush()
         db.add(User(tenant_id=t.id, email=ADMIN_EMAIL, name="Owner", role="owner", password_hash=hash_password(ADMIN_PASSWORD)))
-        db.add(User(tenant_id=t.id, email="reviewer@main.example", name="Reviewer", role="reviewer", password_hash=hash_password(ADMIN_PASSWORD)))
+        db.add(User(tenant_id=t.id, email="reviewer@acme.example", name="Reviewer", role="reviewer", password_hash=hash_password(ADMIN_PASSWORD)))
         await db.commit()
         await db.refresh(t)
         return t
@@ -229,7 +232,7 @@ async def tenant(db_engine):
 
 @pytest_asyncio.fixture
 async def client(tenant):
-    from app.main import app
+    from aentazo.main import app
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as c:
@@ -250,8 +253,8 @@ async def authed(client):
 
 @pytest_asyncio.fixture
 async def worker(tenant):
-    from app.providers.registry import get_provider
-    from app.worker import Worker
+    from aentazo.providers.registry import get_provider
+    from aentazo.worker import Worker
 
     w = Worker(worker_id="test-worker", provider=get_provider(), fetcher=make_fetcher())
     yield w

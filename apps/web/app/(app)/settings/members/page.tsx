@@ -41,7 +41,7 @@ export default function MembersPage() {
   const myEmail = me.data?.user.email;
 
   return (
-    <div className="mx-auto max-w-[1040px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Members"
         subtitle="Who can open this workspace and what they can do."
@@ -188,7 +188,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
             </Banner>
           </div>
         ) : (
-          <p className="text-[13px] text-ink-2">They already have a LayerFlow account, so they can sign in with their existing password and switch to this workspace.</p>
+          <p className="text-[13px] text-ink-2">They already have an Aentazo account, so they can sign in with their existing password and switch to this workspace.</p>
         )}
       </Dialog>
     );

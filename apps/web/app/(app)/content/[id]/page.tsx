@@ -4,7 +4,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
-  CalendarClock,
   Check,
   Clapperboard,
   ExternalLink,
@@ -30,7 +29,7 @@ import {
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { Banner, Button, Card, Checkbox, cn, Dialog, Field, Input, PageHeader, QueryView, Skeleton, Tabs, Textarea } from "@/components/ui";
+import { Banner, Button, Card, Checkbox, cn, Dialog, Field, PageHeader, QueryView, Skeleton, Tabs, Textarea } from "@/components/ui";
 import { ImageGallery, LicenseBadge } from "@/components/platform/image-gallery";
 import { CopyButton, Empty, Markdown, StatusPill, usePermissions } from "@/components/platform/kit";
 import { del, get, patch, post } from "@/lib/api";
@@ -71,7 +70,7 @@ export default function ContentDetailPage() {
   const query = useQuery({ queryKey: ["content", "item", id], queryFn: () => get<ContentItem>(`/content/${id}`), enabled: !!id });
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <Link href="/content" className="mb-4 inline-flex items-center gap-1.5 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> Content
       </Link>
@@ -84,40 +83,6 @@ export default function ContentDetailPage() {
 
 /* ====================================================================== */
 
-/** "yyyy-MM-ddTHH:mm" (datetime-local, local time) to an ISO string with the local UTC offset. */
-function localToIso(v: string): string {
-  return new Date(v).toISOString();
-}
-
-function ScheduleDialog({ item, open, onClose }: { item: ContentItem; open: boolean; onClose: () => void }) {
-  const [at, setAt] = useState("");
-  const schedule = useAction((body: { at?: string }) => post<ContentItem>(`/content/${item.id}/schedule`, body), {
-    success: (r) => (r.scheduled_at ? `Scheduled for ${dateTime(r.scheduled_at)}` : "Scheduled"),
-    invalidate: [["content"]],
-    onSuccess: onClose,
-  });
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Schedule publishing"
-      description="Leave the time empty to use the next free publishing slot."
-      footer={
-        <Button variant="primary" icon={<CalendarClock className="size-3.5" />} loading={schedule.isPending} onClick={() => schedule.mutate(at ? { at: localToIso(at) } : {})}>
-          {at ? "Schedule at this time" : "Schedule (next slot)"}
-        </Button>
-      }
-    >
-      <div className="space-y-3">
-        <Field label="Publish at (optional)" hint="Your local time. Slots are set in Settings → Workspace.">
-          <Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
-        </Field>
-        {item.status === "draft" ? <p className="text-[12.5px] text-muted">Scheduling also approves this draft.</p> : null}
-      </div>
-    </Dialog>
-  );
-}
-
 function ContentDetail({ item }: { item: ContentItem }) {
   const router = useRouter();
   const qc = useQueryClient();
@@ -126,7 +91,6 @@ function ContentDetail({ item }: { item: ContentItem }) {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const formats = useMemo(() => {
     const seen = new Set<ContentFormat>();
@@ -138,7 +102,6 @@ function ContentDetail({ item }: { item: ContentItem }) {
   const active: TabKey | null = tab && tabKeys.includes(tab) ? tab : (tabKeys[0] ?? null);
 
   const approve = useAction(() => post<ContentItem>(`/content/${item.id}/approve`), { success: "Approved", invalidate: [["content"]] });
-  const unschedule = useAction(() => post<ContentItem>(`/content/${item.id}/unschedule`), { success: "Back to approved", invalidate: [["content"]] });
   const remove = useAction(() => del<void>(`/content/${item.id}`), {
     success: "Content deleted",
     onSuccess: () => {
@@ -156,23 +119,6 @@ function ContentDetail({ item }: { item: ContentItem }) {
       </Button>,
     );
   }
-  if (s === "scheduled") {
-    actions.push(
-      <Button key="reject" onClick={() => setRejectOpen(true)} disabledReason={denied}>
-        Reject
-      </Button>,
-      <Button key="unschedule" loading={unschedule.isPending} onClick={() => unschedule.mutate(undefined)} disabledReason={denied}>
-        Unschedule
-      </Button>,
-    );
-  }
-  if (s === "draft" || s === "approved" || s === "scheduled") {
-    actions.push(
-      <Button key="schedule" variant={s === "draft" ? "secondary" : "primary"} icon={<CalendarClock className="size-3.5" />} onClick={() => setScheduleOpen(true)} disabledReason={denied}>
-        {s === "scheduled" ? "Reschedule…" : "Schedule…"}
-      </Button>,
-    );
-  }
   if (s === "approved") {
     actions.push(
       <Button key="reject" onClick={() => setRejectOpen(true)} disabledReason={denied}>
@@ -187,7 +133,7 @@ function ContentDetail({ item }: { item: ContentItem }) {
       </Button>,
     );
   }
-  if (s === "approved" || s === "scheduled" || s === "published" || s === "failed") {
+  if (s === "approved" || s === "published" || s === "failed") {
     actions.push(
       <Button key="publish" variant={s === "published" ? "secondary" : "primary"} icon={<Send className="size-3.5" />} onClick={() => setPublishOpen(true)} disabledReason={denied}>
         {s === "published" ? "Publish again…" : "Publish to…"}
@@ -229,7 +175,7 @@ function ContentDetail({ item }: { item: ContentItem }) {
         title={<span className="block max-w-3xl">{item.title}</span>}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <StatusPill status={s} label={s === "draft" ? "Needs approval" : s === "scheduled" && item.scheduled_at ? `Scheduled · ${dateTime(item.scheduled_at, "d MMM, HH:mm")}` : undefined} />
+            <StatusPill status={s} label={s === "draft" ? "Needs approval" : undefined} />
             {meta.map((m, i) => (
               <span key={i} className="inline-flex items-center gap-2 text-muted">
                 <span aria-hidden>·</span>
@@ -249,19 +195,12 @@ function ContentDetail({ item }: { item: ContentItem }) {
       />
 
       {s === "draft" ? (
-        <Banner tone="warn" title="Waiting for your approval" className="mb-6">
+        <Banner tone="warn" title="Waiting for your approval" className="mb-4">
           {item.run_id ? "Approving resumes the workflow run, so its publisher step delivers this content." : "Approve it to make it ready for publishing."}
         </Banner>
       ) : null}
 
-      {s === "scheduled" && item.scheduled_at ? (
-        <Banner tone="info" title={`Publishing ${dateTime(item.scheduled_at)}`} className="mb-6">
-          It goes out automatically at that time (your local time). Unschedule to hold it back.
-        </Banner>
-      ) : null}
-      <ScheduleDialog item={item} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
-
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           {tabKeys.length && active ? (
             <>
@@ -366,12 +305,12 @@ function CoverImage({ item }: { item: ContentItem }) {
   const meta = imagesOf(item).find((i) => i.url === src);
   if (broken)
     return (
-      <div className="mb-8 flex aspect-[16/9] items-center justify-center gap-2 rounded-xl bg-surface-2 text-[12.5px] text-muted">
+      <div className="mb-4 flex aspect-[16/9] items-center justify-center gap-2 rounded-xl bg-surface-2 text-[12.5px] text-muted">
         <ImageOff className="size-4" aria-hidden /> The cover picture couldn&apos;t be loaded
       </div>
     );
   return (
-    <figure className="mb-8">
+    <figure className="mb-4">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={meta?.alt ?? ""} onError={() => setBroken(true)} className="aspect-[16/9] w-full rounded-xl object-cover" />
       {meta && (meta.credit || meta.license) ? (
@@ -486,7 +425,7 @@ function VariantPreview({ item, variant }: { item: ContentItem; variant: Content
       return <VideoScriptPreview body={variant.body} />;
     default:
       return (
-        <Card className="mx-auto max-w-[640px] p-5">
+        <Card className="mx-auto max-w-[640px] p-4">
           <p className="text-[14px] leading-relaxed whitespace-pre-wrap text-ink">{variant.body}</p>
           <div className="mt-4 flex justify-end">
             <Counter value={variant.body.length} limit={FORMAT_META[variant.format]?.limit} />
@@ -504,7 +443,7 @@ function LongFormPreview({ item, variant }: { item: ContentItem; variant: Conten
     <Card className="px-5 py-8 sm:px-10 sm:py-12">
       <article className="mx-auto max-w-[680px]">
         <CoverImage key={item.image_url ?? "none"} item={item} />
-        <h1 className="mb-6 font-serif text-[28px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">{title}</h1>
+        <h1 className="mb-4 font-serif text-[28px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">{title}</h1>
         <Markdown text={body} serif />
       </article>
     </Card>
@@ -562,7 +501,7 @@ function LinkedInPreview({ body }: { body: string }) {
 function XThreadPreview({ body }: { body: string }) {
   const ws = useWorkspace();
   const name = ws.name || "Your workspace";
-  const handle = `@${(ws.slug ?? "layerflow").replace(/[^a-z0-9_]/gi, "")}`;
+  const handle = `@${(ws.slug ?? "aentazo").replace(/[^a-z0-9_]/gi, "")}`;
   const posts = splitThread(body);
   return (
     <div className="mx-auto max-w-[560px]">
@@ -596,11 +535,11 @@ function XThreadPreview({ body }: { body: string }) {
 
 function InstagramPreview({ title, body }: { title: string; body: string }) {
   const ws = useWorkspace();
-  const handle = (ws.slug ?? "layerflow").replace(/[^a-z0-9_.]/gi, "");
+  const handle = (ws.slug ?? "aentazo").replace(/[^a-z0-9_.]/gi, "");
   return (
-    <div className="mx-auto grid max-w-[880px] gap-5 md:grid-cols-2">
+    <div className="mx-auto grid max-w-[880px] gap-4 md:grid-cols-2">
       <div
-        className="relative flex aspect-square items-end overflow-hidden rounded-xl p-6 shadow-sm"
+        className="relative flex aspect-square items-end overflow-hidden rounded-xl p-4 shadow-sm"
         style={{ background: "linear-gradient(140deg, var(--accent) 0%, color-mix(in oklab, var(--accent) 45%, #7c3aed) 55%, color-mix(in oklab, var(--accent) 30%, #f97316) 100%)" }}
       >
         <span className="absolute top-5 left-6 text-[11px] font-semibold tracking-[0.18em] text-white/80 uppercase">{ws.name || handle}</span>
@@ -766,12 +705,6 @@ function SidePanel({ item }: { item: ContentItem }) {
             <dd className="text-ink">{dateTime(item.created_at)}</dd>
             <dt className="text-muted">Updated</dt>
             <dd className="text-ink">{ago(item.updated_at)}</dd>
-            {item.scheduled_at ? (
-              <>
-                <dt className="text-muted">Scheduled</dt>
-                <dd className="text-ink">{dateTime(item.scheduled_at)}</dd>
-              </>
-            ) : null}
             {item.published_at ? (
               <>
                 <dt className="text-muted">Published</dt>
@@ -955,8 +888,8 @@ function DetailSkeleton() {
   return (
     <div>
       <Skeleton className="mb-2 h-8 w-2/3" />
-      <Skeleton className="mb-8 h-4 w-80" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <Skeleton className="mb-4 h-4 w-80" />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-3">
           <Skeleton className="h-9 w-full" />
           <Skeleton className="h-[420px] w-full rounded-xl" />

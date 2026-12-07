@@ -255,8 +255,8 @@ function AddStepDialog({ open, onClose, agents, types, onPick }: { open: boolean
         </div>
         <p className="border-t border-line pt-3 text-[12.5px] text-muted">
           Need another agent?{" "}
-          <Link href="/catalogue" className="font-medium text-accent hover:underline">
-            Activate one from the catalogue
+          <Link href="/teams" className="font-medium text-accent hover:underline">
+            Activate a room
           </Link>{" "}
           or{" "}
           <Link href="/agents/new" className="font-medium text-accent hover:underline">
@@ -345,7 +345,7 @@ export default function PipelineBuilderPage() {
   if (!isNew && pipeline.isError) return <ErrorState error={pipeline.error} onRetry={() => pipeline.refetch()} />;
   if ((!isNew && pipeline.isPending) || agents.isPending)
     return (
-      <div className="mx-auto max-w-[1100px] space-y-4">
+      <div className="w-full max-w-none space-y-4">
         <Skeleton className="h-14 rounded-xl" />
         <Skeleton className="h-96 rounded-xl" />
       </div>
@@ -366,11 +366,11 @@ export default function PipelineBuilderPage() {
   const webhookUrl = pipeline.data?.trigger.webhook_url;
 
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <Link href="/pipelines" className="mb-4 inline-flex items-center gap-1 text-[12.5px] text-muted hover:text-ink">
         <ArrowLeft className="size-3.5" /> Workflows
       </Link>
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <input
             value={name}
@@ -394,7 +394,7 @@ export default function PipelineBuilderPage() {
             {isNew ? "Create workflow" : "Save"}
           </Button>
           {!isNew ? (
-            <Button variant="primary" icon={<Play className="size-3.5" />} loading={run.isPending} onClick={() => run.mutate(undefined)} disabledReason={dirty ? "Save your changes first" : perms.reason("agents.run")}>
+            <Button variant="primary" icon={<Play className="size-3.5" />} loading={run.isPending} onClick={() => run.mutate(undefined)} disabledReason={dirty ? "Save your changes first" : !enabled ? "Workflow is turned off" : perms.reason("agents.run")}>
               Run now
             </Button>
           ) : null}
@@ -489,7 +489,7 @@ export default function PipelineBuilderPage() {
         </div>
 
         <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-          <Card className="space-y-4 p-5">
+          <Card className="space-y-4 p-4">
             <p className="text-[13px] font-semibold text-ink">Settings</p>
             <label className="flex items-start justify-between gap-3">
               <span>
@@ -507,7 +507,7 @@ export default function PipelineBuilderPage() {
             </label>
           </Card>
           {!isNew ? (
-            <Card className="p-5">
+            <Card className="p-4">
               <p className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
                 <History className="size-3.5 text-muted" /> Versions
               </p>

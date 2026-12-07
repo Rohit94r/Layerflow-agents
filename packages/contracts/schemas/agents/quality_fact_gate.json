@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/quality_fact_gate.json",
+  "title": "Quality & Fact Gate",
+  "input": {
+    "description": "Drafts (item.formats.article or item.text) with their evidence, images, SEO block and duplicate check.",
+    "type": "object",
+    "properties": {"evidence": {"type": "array"}, "images": {"type": "array"}, "seo": {"type": "object"}, "duplicate": {"type": "object"}}
+  },
+  "output": {
+    "description": "The verdict with every rule's result. Failed items are kept and flagged 'quality_failed'.",
+    "type": "object",
+    "required": ["quality"],
+    "properties": {
+      "quality": {
+        "type": "object",
+        "required": ["passed", "verdict", "score", "checks", "failed"],
+        "properties": {
+          "passed": {"type": "boolean"},
+          "verdict": {"enum": ["pass", "fail", "overridden"]},
+          "score": {"type": "integer", "minimum": 0, "maximum": 100},
+          "checks": {"type": "array", "items": {"type": "object", "required": ["key", "ok", "detail"],
+                                                 "properties": {"key": {"type": "string"}, "ok": {"type": "boolean"}, "detail": {"type": "string"}}}},
+          "rubric": {"type": ["object", "null"]},
+          "override": {"type": ["object", "null"]},
+          "failed": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+key: ai_extract
+name: Field Extractor
+team: content
+kind: subagent
+group: collect
+order: 15
+description: Fills the fields you name (fees, city, courses, …) from each page with the fast model; unknown values stay
+  empty, numbers are converted by rules, and the page is treated as untrusted data.
+plain_language: Picks out the exact facts you asked for, and leaves a blank when the page does not say.
+doing: Picking out the facts you asked for
+avatar: {color: "#6366f1", accessory: antenna}
+base: dataset_builder
+runner: aentazo.subagents.collect.ai_extract.run
+contract: packages/contracts/schemas/agents/ai_extract.json
+model: fast
+prompts: {system: prompts/agents/ai_extract.md}
+temperature: 0.0
+max_tokens: 900
+tools_allowlist: []
+budgets: {max_model_calls: 60, max_tokens: 200000, max_tool_calls: 1, timeout_s: 1800, max_items: 60}
+retry: {attempts: 2, backoff_s: 5, retryable: [model_unavailable, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { LineChart,
+import {
   ArrowLeft,
   Braces,
   CheckCircle2,
@@ -14,7 +14,6 @@ import { LineChart,
   Newspaper,
   Plug,
   Plus,
-  Search,
   Send,
   Settings2,
   Trash2,
@@ -49,8 +48,6 @@ const FRIENDLY_NAME: Record<ConnectionKind, string> = {
   slack: "Slack",
   discord: "Discord",
   email_smtp: "Email",
-  search_api: "Web search API",
-  search_console: "Google Search Console",
   rest_api: "Any API",
 };
 
@@ -81,7 +78,6 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   MessageCircle,
   Mail,
   Braces,
-  Search,
 };
 const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   nextjs: Triangle,
@@ -94,8 +90,6 @@ const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   slack: Hash,
   discord: MessageCircle,
   email_smtp: Mail,
-  search_api: Search,
-  search_console: LineChart,
   rest_api: Braces,
 };
 
@@ -146,7 +140,7 @@ export default function ConnectionsPage() {
   const items = connections.data?.items ?? [];
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Connections"
         subtitle="The places your agents can post to and send messages: your website, social accounts, chat apps and email."
@@ -158,7 +152,7 @@ export default function ConnectionsPage() {
       />
 
       {connections.isPending ? (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }).map((_, i) => (
             <Skeleton key={i} className="h-[200px] rounded-xl" />
           ))}
@@ -179,7 +173,7 @@ export default function ConnectionsPage() {
           }
         />
       ) : (
-        <div className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {items.map((c) => (
             <ConnectionCard
               key={c.id}
@@ -313,7 +307,7 @@ function ConnectionCard({
 
   return (
     <Card className="flex flex-col">
-      <div className="p-5">
+      <div className="p-4">
         <div className="flex items-start gap-3">
           <KindIcon kind={c.kind} icon={info?.icon} />
           <div className="min-w-0 flex-1">
@@ -782,14 +776,14 @@ type SiteTab = "nextjs" | "widget" | "wordpress" | "rest";
 
 function ConnectSite({ onSetup, manageReason }: { onSetup: (kind: ConnectionKind) => void; manageReason: string | null }) {
   const [tab, setTab] = useState<SiteTab>("nextjs");
-  const [origin, setOrigin] = useState("https://YOUR-LAYERFLOW-DOMAIN");
+  const [origin, setOrigin] = useState("https://YOUR-AENTAZO-DOMAIN");
   useEffect(() => setOrigin(window.location.origin), []);
 
   return (
     <Section
       className="mt-12"
       title="Connect your site"
-      subtitle="Copy-ready snippets for your stack. Use an API key from API keys & SDK; the API base is this LayerFlow server."
+      subtitle="Copy-ready snippets for your stack. Use an API key from API keys & SDK; the API base is this Aentazo server."
     >
       <Card>
         <Tabs<SiteTab>
@@ -803,7 +797,7 @@ function ConnectSite({ onSetup, manageReason }: { onSetup: (kind: ConnectionKind
             { value: "rest", label: "Any site / REST" },
           ]}
         />
-        <div className="space-y-4 p-4 sm:p-5">
+        <div className="space-y-4 p-4 sm:p-4">
           {tab === "nextjs" ? <NextjsSnippets origin={origin} onSetup={() => onSetup("nextjs")} manageReason={manageReason} /> : null}
           {tab === "widget" ? <WidgetSnippets origin={origin} /> : null}
           {tab === "wordpress" ? <WordpressSnippets origin={origin} onSetup={onSetup} manageReason={manageReason} /> : null}
@@ -828,20 +822,20 @@ function Step({ n, title, children }: { n: number; title: string; children?: Rea
 
 function NextjsSnippets({ origin, onSetup, manageReason }: { origin: string; onSetup: () => void; manageReason: string | null }) {
   const env = `# .env.local (and your hosting provider's environment settings)
-LAYERFLOW_API_URL=${origin}
-LAYERFLOW_API_KEY=lf_pk_xxxxxxxx           # scopes: content:read + datasets:read
-LAYERFLOW_WEBHOOK_SECRET=the-same-secret-as-the-connection`;
+AENTAZO_API_URL=${origin}
+AENTAZO_API_KEY=lf_pk_xxxxxxxx           # scopes: content:read + datasets:read
+AENTAZO_WEBHOOK_SECRET=the-same-secret-as-the-connection`;
 
-  const lib = `// lib/layerflow.ts — server-only (reads the API key)
-const API = (process.env.LAYERFLOW_API_URL || "").replace(/\\/$/, "");
-const KEY = process.env.LAYERFLOW_API_KEY || "";
+  const lib = `// lib/aentazo.ts — server-only (reads the API key)
+const API = (process.env.AENTAZO_API_URL || "").replace(/\\/$/, "");
+const KEY = process.env.AENTAZO_API_KEY || "";
 
-async function lf<T>(path: string): Promise<T> {
+async function az<T>(path: string): Promise<T> {
   const res = await fetch(\`\${API}/api/public/v1\${path}\`, {
     headers: { Authorization: \`Bearer \${KEY}\`, Accept: "application/json" },
-    next: { revalidate: 300, tags: ["layerflow"] },
+    next: { revalidate: 300, tags: ["aentazo"] },
   });
-  if (!res.ok) throw new Error(\`LayerFlow \${path} failed: \${res.status}\`);
+  if (!res.ok) throw new Error(\`Aentazo \${path} failed: \${res.status}\`);
   return res.json() as Promise<T>;
 }
 
@@ -849,27 +843,27 @@ async function lf<T>(path: string): Promise<T> {
 export function getPosts(opts: { limit?: number; tag?: string } = {}) {
   const q = new URLSearchParams({ limit: String(opts.limit ?? 20) });
   if (opts.tag) q.set("tag", opts.tag);
-  return lf<{ items: any[]; total: number }>(\`/content?\${q}\`);
+  return az<{ items: any[]; total: number }>(\`/content?\${q}\`);
 }
 
 /** One published post by slug, or null. */
 export async function getPost(slug: string) {
   try {
-    return await lf<any>(\`/content/\${encodeURIComponent(slug)}\`);
+    return await az<any>(\`/content/\${encodeURIComponent(slug)}\`);
   } catch {
     return null;
   }
 }
 
-/** Records from a public dataset, e.g. getRecords("colleges", { sort: "nirf_rank:asc" }). */
+/** Records from a public dataset, e.g. getRecords("<dataset-slug>", { sort: "<field>:asc" }). */
 export function getRecords(dataset: string, opts: { q?: string; limit?: number; sort?: string } = {}) {
   const q = new URLSearchParams({ limit: String(opts.limit ?? 50) });
   if (opts.q) q.set("q", opts.q);
   if (opts.sort) q.set("sort", opts.sort);
-  return lf<{ items: any[]; total: number }>(\`/datasets/\${encodeURIComponent(dataset)}/records?\${q}\`);
+  return az<{ items: any[]; total: number }>(\`/datasets/\${encodeURIComponent(dataset)}/records?\${q}\`);
 }`;
 
-  const route = `// app/api/layerflow/route.ts — LayerFlow calls this when content is published
+  const route = `// app/api/aentazo/route.ts — Aentazo calls this when content is published
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { revalidatePath } from "next/cache";
 
@@ -884,38 +878,39 @@ function validSignature(raw: string, header: string | null, secret: string) {
 }
 
 export async function POST(req: Request) {
-  const secret = process.env.LAYERFLOW_WEBHOOK_SECRET;
-  if (!secret) return Response.json({ error: "LAYERFLOW_WEBHOOK_SECRET not set" }, { status: 500 });
+  const secret = process.env.AENTAZO_WEBHOOK_SECRET;
+  if (!secret) return Response.json({ error: "AENTAZO_WEBHOOK_SECRET not set" }, { status: 500 });
 
   const raw = await req.text(); // verify the RAW body, before parsing
-  if (!validSignature(raw, req.headers.get("x-layerflow-signature"), secret)) {
+  // X-Aentazo-Signature: sha256=<hex HMAC of the raw body>
+  if (!validSignature(raw, req.headers.get("x-aentazo-signature"), secret)) {
     return Response.json({ error: "invalid signature" }, { status: 401 });
   }
 
   const event = JSON.parse(raw) as { event: string; content?: { slug: string } };
   revalidatePath("/", "layout");
-  if (event.content?.slug) revalidatePath(\`/blog/\${event.content.slug}\`);
+  if (event.content?.slug) revalidatePath(\`/blog/\${event.content.slug}\`); // adjust to your post route
   return Response.json({ ok: true, event: event.event });
 }`;
 
   return (
-    <div className="space-y-6">
-      <p className="text-[13px] text-ink-2">Content stays in LayerFlow. Your site fetches it with ISR caching, and LayerFlow pings the site the moment something is published. No rebuilds, no redeploys.</p>
+    <div className="space-y-4">
+      <p className="text-[13px] text-ink-2">Content stays in Aentazo. Your site fetches it with ISR caching, and Aentazo pings the site the moment something is published. No rebuilds, no redeploys.</p>
       <Step n={1} title="Add the environment variables">
         <CodeBlock code={env} title=".env.local" />
       </Step>
-      <Step n={2} title="Add the client: lib/layerflow.ts">
-        <CodeBlock code={lib} title="lib/layerflow.ts" />
+      <Step n={2} title="Add the client: lib/aentazo.ts">
+        <CodeBlock code={lib} title="lib/aentazo.ts" />
       </Step>
       <Step n={3} title="Add the webhook receiver">
-        <CodeBlock code={route} title="app/api/layerflow/route.ts" />
+        <CodeBlock code={route} title="app/api/aentazo/route.ts" />
       </Step>
       <Step n={4} title="Create a Next.js connection with the same secret">
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" icon={<Plus className="size-3.5" />} disabledReason={manageReason} onClick={onSetup}>
             Set up Next.js connection
           </Button>
-          <span className="text-[12.5px] text-muted">Webhook URL: https://your-site.com/api/layerflow</span>
+          <span className="text-[12.5px] text-muted">Webhook URL: https://your-site.com/api/aentazo</span>
         </div>
       </Step>
     </div>
@@ -925,8 +920,8 @@ export async function POST(req: Request) {
 function WidgetSnippets({ origin }: { origin: string }) {
   const script = `<script src="${origin}/widget.js"
         data-key="lf_pk_…"
-        data-dataset="colleges"
-        data-title="Compare colleges"
+        data-dataset="your-dataset-slug"
+        data-title="Ask us"
         data-color="#2563eb"
         defer></script>`;
   const attrs: [string, string][] = [
@@ -938,7 +933,7 @@ function WidgetSnippets({ origin }: { origin: string }) {
     ["data-position", "right (default) or left for the floating bubble"],
   ];
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       <p className="text-[13px] text-ink-2">One script tag adds a chat assistant that answers questions and compares records side by side. Works on plain HTML, WordPress, Webflow, Shopify and Next.js.</p>
       <CodeBlock code={script} title="HTML · before </body>" />
       <div className="overflow-hidden rounded-xl border border-line">
@@ -954,23 +949,23 @@ function WidgetSnippets({ origin }: { origin: string }) {
         </table>
       </div>
       <p className="text-[12.5px] text-muted">
-        Control it from the page: <code className="font-mono text-ink-2">window.LayerFlow.open()</code>, <code className="font-mono text-ink-2">.close()</code>,{" "}
-        <code className="font-mono text-ink-2">.ask(&quot;Compare IIT Bombay and BITS Pilani&quot;)</code>.
+        Control it from the page: <code className="font-mono text-ink-2">window.Aentazo.open()</code>, <code className="font-mono text-ink-2">.close()</code>,{" "}
+        <code className="font-mono text-ink-2">.ask(&quot;Compare the two cheapest options&quot;)</code>.
       </p>
     </div>
   );
 }
 
 function WordpressSnippets({ origin, onSetup, manageReason }: { origin: string; onSetup: (k: ConnectionKind) => void; manageReason: string | null }) {
-  const shortcodes = `[layerflow_assistant dataset="colleges"]
-[layerflow_posts limit="5"]`;
+  const shortcodes = `[aentazo_assistant dataset="your-dataset-slug"]
+[aentazo_posts limit="5"]`;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="rounded-xl border border-line p-4">
         <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Option A · fastest</p>
         <p className="mt-1 text-[14px] font-semibold text-ink">No plugin: application password</p>
         <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-[13px] text-ink-2">
-          <li>In WordPress: Users → Profile → Application Passwords → name it “LayerFlow” → Add. Copy the password.</li>
+          <li>In WordPress: Users → Profile → Application Passwords → name it “Aentazo” → Add. Copy the password.</li>
           <li>Create a WordPress connection with the site URL, username and that password.</li>
           <li>Test it, then add it to your workflow&apos;s Auto Publisher.</li>
         </ol>
@@ -980,16 +975,16 @@ function WordpressSnippets({ origin, onSetup, manageReason }: { origin: string; 
       </div>
       <div className="rounded-xl border border-line p-4">
         <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Option B · more features</p>
-        <p className="mt-1 text-[14px] font-semibold text-ink">LayerFlow Connector plugin</p>
+        <p className="mt-1 text-[14px] font-semibold text-ink">Connector plugin for WordPress</p>
         <ol className="mt-3 list-decimal space-y-1.5 pl-4 text-[13px] text-ink-2">
           <li>
-            Zip <span className="font-mono text-[12px]">integrations/wordpress/layerflow-connector</span> → Plugins → Add New → Upload → Activate.
+            Zip <span className="font-mono text-[12px]">integrations/wordpress/aentazo-connector</span> → Plugins → Add New → Upload → Activate.
           </li>
           <li>
-            Settings → LayerFlow: URL <span className="font-mono text-[12px] break-all">{origin}</span>, a server key (content:read + datasets:read) and an assistant key (assistant:chat only).
+            The plugin&apos;s settings page (Settings → Aentazo): URL <span className="font-mono text-[12px] break-all">{origin}</span>, a server key (content:read + datasets:read) and an assistant key (assistant:chat only).
           </li>
           <li>
-            Add a Webhook connection to <span className="font-mono text-[12px] break-all">https://your-blog.com/wp-json/layerflow/v1/publish</span> with the same secret.
+            Add a Webhook connection to <span className="font-mono text-[12px] break-all">https://your-blog.com/wp-json/aentazo/v1/publish</span> with the same secret.
           </li>
         </ol>
         <CodeBlock className="mt-3" code={shortcodes} title="Shortcodes" />
@@ -1005,12 +1000,12 @@ function RestSnippets({ origin }: { origin: string }) {
   const base = `${origin}/api/public/v1`;
   const content = `curl "${base}/content?limit=10" \\
   -H "Authorization: Bearer lf_pk_…"`;
-  const records = `curl "${base}/datasets/colleges/records?sort=nirf_rank:asc&limit=20" \\
+  const records = `curl "${base}/datasets/YOUR-DATASET/records?sort=FIELD:asc&limit=20" \\
   -H "Authorization: Bearer lf_pk_…"`;
   const chat = `curl -X POST "${base}/chat" \\
   -H "Authorization: Bearer lf_pk_…" \\
   -H "Content-Type: application/json" \\
-  -d '{"dataset":"colleges","message":"IIT Delhi vs NIT Trichy on fees"}'`;
+  -d '{"dataset":"YOUR-DATASET","message":"Compare the two cheapest options"}'`;
   const rss = `${base}/rss.xml?key=lf_pk_…`;
   return (
     <div className="space-y-4">

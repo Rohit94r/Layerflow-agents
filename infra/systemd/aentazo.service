@@ -1,0 +1,19 @@
+# Start the Aentazo compose stack at boot on the VPS (installed by scripts/vps/install.sh).
+#   sudo cp infra/systemd/aentazo.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now aentazo
+[Unit]
+Description=Aentazo agent platform (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/aentazo
+ExecStart=/usr/bin/docker compose -f docker-compose.yml up -d --remove-orphans
+ExecStop=/usr/bin/docker compose -f docker-compose.yml down
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

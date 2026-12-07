@@ -1,0 +1,83 @@
+key: lead_scorer
+name: Lead Scorer & Router
+team: leads
+kind: primary
+order: 20
+description: Scores every lead or enquiry with fixed, transparent rules (budget, timeline, city, course, business email,
+  high-intent source, duplicate open lead), so the same lead always gets the same score and category; routes it to
+  an owner by city; the model only writes the one-sentence reason. Pushes to the CRM and notifies the team after
+  approval, and records every delivery.
+plain_language: Gives every enquiry a fair score with clear rules, picks who should call it, and explains why.
+doing: Scoring and routing the leads
+avatar: {color: "#9333ea", accessory: headset}
+base: custom_llm
+runner: aentazo.agents.leads.lead_scorer.run
+contract: packages/contracts/schemas/agents/lead_scorer.json
+model: fast
+prompts: {system: prompts/agents/lead_scorer.md}
+temperature: 0.2
+max_tokens: 200
+tools_allowlist: [dataset.query, dataset.upsert]
+budgets: {max_model_calls: 100, max_tokens: 80000, max_tool_calls: 500, timeout_s: 900, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {crm_push: true, notify: true}
+on_error: stop
+requires_evidence: false
+client_overridable: [prompts, tools_allowlist, budgets, approval, rules, model, substeps, schedule]
+effect: none
+config:
+  - {key: service_cities, label: Cities you serve, type: string_list, default: [], placeholder: "pune", help: "+15 points."}
+  - {key: active_courses, label: Active programmes, type: string_list, default: [], placeholder: "mba", help: "+15 points."}
+  - key: budget_threshold
+    label: Budget threshold (₹)
+    type: number
+    default: 100000
+    min: 0
+    max: 1000000000
+    help: "A stated budget at or above this gets +25 points."
+  - key: high_intent_sources
+    label: High-intent sources
+    type: string_list
+    default: [apply_form, callback, admission_form]
+    help: "Lead sources worth +15 points (the `source` field of your form or webhook)."
+  - key: owners
+    label: Owner per city
+    type: string_list
+    default: []
+    placeholder: "pune: admissions-pune@example.com"
+    help: "One line per city: city: owner. Leads from other cities go to the default owner."
+  - {key: default_owner, label: Default owner, type: text, default: "", placeholder: "admissions@example.com"}
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: crm_connection, label: CRM connection, type: connections, default: [], help: "A REST API connection to your CRM."}
+  - {key: crm_path, label: CRM path, type: text, default: "/leads"}
+  - key: crm_min_category
+    label: Send to the CRM from
+    type: select
+    default: warm
+    options:
+      - {value: hot, label: Hot leads only}
+      - {value: warm, label: Warm and hot leads}
+      - {value: cold, label: Every lead}
+  - {key: notify_connections, label: Notify on, type: connections, default: [], help: "Slack, Telegram, Discord, email or webhook."}
+  - key: notify_categories
+    label: Notify about
+    type: multiselect
+    default: [hot]
+    options:
+      - {value: hot, label: Hot leads}
+      - {value: warm, label: Warm leads}
+      - {value: cold, label: Cold leads}
+sample_input:
+  items:
+    - title: Riya Sharma
+      text: "Interested in the MBA programme starting this year. Please call me back."
+      data:
+        name: Riya Sharma
+        email: riya.sharma@brightpath.example
+        phone: "+91 98765 43210"
+        city: pune
+        course: mba
+        budget: 250000
+        timeline_days: 14
+        source: apply_form
+version: 1.0.0

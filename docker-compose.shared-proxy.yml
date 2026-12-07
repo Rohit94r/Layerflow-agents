@@ -1,0 +1,17 @@
+# Overlay for a VPS where ANOTHER reverse proxy already owns ports 80/443 (a shared Caddy on the external
+# Docker network `proxy-net`). Use it instead of the bundled caddy service:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.shared-proxy.yml up -d --build api worker web
+#
+# Then point the shared proxy at  <project>-web-1:3000  (everything) and  <project>-api-1:8000  for /api/* and /site/*.
+# Create the network once:  docker network create proxy-net   (the shared proxy normally does this).
+
+services:
+  api:
+    networks: [default, proxy-net]
+  web:
+    networks: [default, proxy-net]
+
+networks:
+  proxy-net:
+    external: true

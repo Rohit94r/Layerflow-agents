@@ -1,12 +1,13 @@
-// LayerFlow Platform — shared API contract (dashboard ⇄ FastAPI).
-// Mirrors apps/api/app/platform/serializers.py. Change both in the same commit.
+// Aentazo platform — shared API contract (dashboard ⇄ FastAPI).
+// Mirrors the FastAPI serializers (apps/api/aentazo). Change both in the same commit.
 // Full endpoint list: docs/platform/API.md
+import type { HarnessRunStepExtras } from "./aentazo-types";
 
 /* ------------------------------------------------------------------ */
 /* Workspaces (= clients / tenants)                                    */
 /* ------------------------------------------------------------------ */
 
-export type Module = "pipelines" | "datasets" | "assistant";
+export type Module = "pipelines" | "datasets" | "assistant" | "teams";
 
 export interface WorkspaceStats {
   agents: number;
@@ -22,7 +23,7 @@ export interface Workspace {
   id: string;
   slug: string;
   name: string;
-  industry: string; // "news_media" | "education" | "executive_media" | "ecommerce" | "blog" | "other"
+  industry: string; // "education" | "ecommerce" | "blog" | "services" | "other"
   brand_color: string; // hex, e.g. "#2563eb"
   domain: string | null;
   timezone: string;
@@ -50,84 +51,7 @@ export interface WorkspaceCreate {
   brand_color?: string;
   domain?: string | null;
   timezone?: string;
-  rooms?: string[]; // install rooms on creation, e.g. ["seo", "leads"]
-}
-
-/* ------------------------------------------------------------------ */
-/* Rooms (SEO Room, Lead Room: installable agent teams)                */
-/* ------------------------------------------------------------------ */
-
-export interface Room {
-  key: string; // "seo" | "leads"
-  name: string;
-  tagline: string;
-  description: string;
-  icon: string; // lucide icon name: "Search" | "Users"
-  version: string;
-  inputs: ConfigField[];
-  setup: { title: string; detail: string; link: string }[];
-  agents: { name: string; kind: AgentKind; description: string }[];
-  pipelines: { name: string; description: string; steps: string[]; trigger: string; require_approval: boolean }[];
-  datasets: string[];
-  installed: { version: string; at: string; by: string | null; upgrade_available: boolean } | null;
-}
-
-export interface RoomInstallResult {
-  created: { datasets: number; agents: number; pipelines: number };
-  skipped: string[];
-  room: Room;
-}
-
-/* ------------------------------------------------------------------ */
-/* Outreach (Lead Room review queue)                                   */
-/* ------------------------------------------------------------------ */
-
-export type OutreachStatus = "pending_review" | "approved" | "scheduled" | "sending" | "sent" | "failed" | "rejected" | "skipped" | "replied";
-
-export interface OutreachMessage {
-  id: string;
-  campaign: string;
-  step: number;
-  status: OutreachStatus;
-  lead_email: string;
-  lead_name: string | null;
-  company: string | null;
-  website: string | null;
-  subject: string;
-  body: string;
-  lead: Record<string, unknown>; // score, reason, phone, ...
-  connection_id: string | null;
-  run_id: string | null;
-  scheduled_at: string | null;
-  sent_at: string | null;
-  replied_at: string | null;
-  error: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface OutreachStats {
-  by_status: Record<string, number>;
-  campaigns: { campaign: string; messages: number }[];
-  sent_today: number;
-  daily_cap: number;
-  reply_rate: number | null;
-  suppressed: number;
-}
-
-export interface Suppression {
-  id: string;
-  email: string;
-  reason: string;
-  note: string | null;
-  created_at: string;
-}
-
-export interface OutreachSettings {
-  daily_cap: number;
-  min_gap_s: number;
-  postal_address: string;
-  send_window: [number, number];
+  teams?: string[]; // rooms to activate on creation, e.g. ["seo", "leads"]
 }
 
 /* ------------------------------------------------------------------ */
@@ -141,7 +65,7 @@ export type AgentKind =
   | "multi_format" // create: one item -> blog, LinkedIn, X thread, Instagram, newsletter, video script…
   | "seo_optimizer" // quality: title/meta/slug/keywords/JSON-LD
   | "quality_gate" // quality: fact grounding, banned phrases, length, duplication -> pass/flag/drop
-  | "data_transform" // data: filter / dedupe / sort / limit / rename fields / AI-categorize items (e.g. sort hackathons by deadline)
+  | "data_transform" // data: filter / dedupe / sort / limit / rename fields / AI-categorize items (e.g. sort by deadline)
   | "auto_publisher" // deliver: push approved content to connections (Next.js, WordPress, webhook, LinkedIn, Telegram…)
   | "dataset_builder" // data: scrape structured records into a dataset (upsert by key)
   | "comparison_assistant" // assist: real-time Q&A + side-by-side comparison over a dataset
@@ -160,16 +84,7 @@ export type AgentKind =
   | "document_reader" // collect: read PDFs / documents from URLs -> text + extracted fields
   | "page_watcher" // collect: watch pages (or one element) and emit only what changed since last check
   | "keyword_researcher" // quality: keyword ideas from free autosuggest + competitor pages, grouped by intent
-  | "comparer" // data: match the same thing across sources (fuzzy) -> comparison table + best value per field
-  // ---- rooms ----
-  | "lead_finder" // collect: find companies via a search API, score them
-  | "outreach_writer" // create: personal cold emails that wait in Outreach review
-  | "followup_picker" // data: pick leads due a follow-up
-  | "content_monitor" // quality: daily check of published content
-  | "dataset_picker" // data: pick records from a dataset
-  | "serp_analyst" // quality: study what ranks and write the content brief
-  | "internal_linker" // quality: link articles to key pages and earlier articles
-  | "rank_tracker"; // quality: daily Search Console performance + opportunities
+  | "comparer"; // data: match the same thing across sources (fuzzy) -> comparison table + best value per field
 
 export type AgentCategory = "collect" | "create" | "quality" | "deliver" | "data" | "assist";
 
@@ -329,11 +244,13 @@ export interface RunLog {
   message: string;
 }
 
-export interface RunStep {
+/** A run step. Steps of harness primary agents (config/agents/*.yaml) carry their kind key (e.g. "keyword_locale")
+ * and the harness extras: nested sub-step rows, the shared budget snapshot and real usage counters. */
+export interface RunStep extends HarnessRunStepExtras {
   step_id: string;
   agent_id: string;
   agent_name: string;
-  kind: AgentKind | "approval";
+  kind: AgentKind | "approval" | (string & {});
   type?: "agent" | "approval";
   label?: string | null;
   attempts?: number;
@@ -382,7 +299,7 @@ export type ContentFormat =
   | "short_video_script"
   | "whatsapp_message";
 
-export type ContentStatus = "draft" | "approved" | "scheduled" | "published" | "rejected" | "failed";
+export type ContentStatus = "draft" | "approved" | "published" | "rejected" | "failed";
 
 export interface ContentVariant {
   format: ContentFormat;
@@ -425,8 +342,6 @@ export interface ContentItem {
   created_at: string;
   updated_at: string;
   published_at: string | null;
-  scheduled_at: string | null;
-  publish_to: string[];
 }
 
 export interface Paged<T> {
@@ -529,8 +444,6 @@ export type ConnectionKind =
   | "slack" // incoming webhook URL
   | "discord" // webhook URL
   | "email_smtp" // host, port, user, password, from
-  | "search_api" // web search API (Brave / Serper / Google)
-  | "search_console" // Google Search Console (service account, read-only)
   | "rest_api"; // generic API (CRM, Google Sheets via Apps Script, internal): base_url + auth header; host is allowlisted
 
 export interface ConnectionKindInfo {

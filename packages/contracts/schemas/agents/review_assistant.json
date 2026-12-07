@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/review_assistant.json",
+  "title": "Review & Approval Assistant",
+  "input": {"description": "Nothing: the queue is read from the workspace (paused runs and drafts).", "type": "object"},
+  "output": {
+    "description": "One review card per run waiting for approval or draft waiting in Content.",
+    "type": "object",
+    "required": ["card"],
+    "properties": {
+      "card": {
+        "type": "object",
+        "required": ["kind", "waiting_for", "approve_path", "reject_path"],
+        "properties": {
+          "kind": {"enum": ["run", "draft"]},
+          "run_id": {"type": "string"},
+          "content_id": {"type": "string"},
+          "waiting_for": {"type": "string", "minLength": 1},
+          "drafts": {"type": "array"},
+          "substeps": {"type": "array"},
+          "evidence": {"type": "array"},
+          "checklist": {"type": "array"},
+          "approve_path": {"type": "string", "pattern": "^/api/v1/"},
+          "reject_path": {"type": "string", "pattern": "^/api/v1/"}
+        }
+      }
+    }
+  }
+}

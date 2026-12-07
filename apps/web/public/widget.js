@@ -1,6 +1,6 @@
-/*! LayerFlow Assistant widget — drop-in AI comparison / Q&A chat for any website.
+/*! Aentazo Assistant widget — drop-in AI comparison / Q&A chat for any website.
  *
- *  <script src="https://YOUR-LAYERFLOW-DOMAIN/widget.js"
+ *  <script src="https://YOUR-AENTAZO-DOMAIN/widget.js"
  *          data-key="lf_pk_..."            (required, API key with the assistant:chat scope)
  *          data-dataset="colleges"         (dataset slug)  — or —  data-assistant="<agent id>"
  *          data-title="Compare colleges"   (optional)
@@ -34,7 +34,7 @@
     api: (ds.api || new URL(script.src, location.href).origin).replace(/\/$/, ""),
   };
   if (!cfg.key) {
-    console.warn("[LayerFlow] widget.js: data-key is required");
+    console.warn("[Aentazo] widget.js: data-key is required");
     return;
   }
 
@@ -87,7 +87,7 @@
 
   /* ---------------- DOM ---------------- */
   var host = document.createElement("div");
-  host.setAttribute("data-layerflow-widget", "");
+  host.setAttribute("data-aentazo-widget", "");
   var mount = cfg.inline ? document.querySelector(cfg.inline) : null;
   (mount || document.body).appendChild(host);
   var root = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
@@ -141,7 +141,7 @@
     '<div class="lf-body" aria-live="polite"></div>' +
     '<form class="lf-form"><input class="lf-in" type="text" maxlength="500" placeholder="Ask or compare…" aria-label="Message" />' +
     '<button class="lf-send" type="submit">Send</button></form>' +
-    '<div class="lf-foot">Powered by LayerFlow</div>' +
+    '<div class="lf-foot">Powered by Aentazo</div>' +
     "</section></div>";
 
   var panel = root.querySelector(".lf-panel");
@@ -246,10 +246,11 @@
 
   add("lf-bot", md(cfg.greeting));
 
-  // Public API for host pages: window.LayerFlow.open() / .close() / .ask("…")
-  window.LayerFlow = {
+  // Public API for host pages: window.Aentazo.open() / .close() / .ask("…")
+  var publicApi = {
     open: function () { toggle(true); },
     close: function () { toggle(false); },
     ask: function (q) { toggle(true); ask(q); },
   };
+  window.Aentazo = publicApi;
 })();

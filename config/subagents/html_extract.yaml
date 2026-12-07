@@ -1,0 +1,24 @@
+key: html_extract
+name: Text Extractor
+team: content
+kind: subagent
+group: collect
+order: 14
+description: Turns each page into clean text with its title, date, lead image, site name, H1 and word count; hidden
+  prompt-injection text is stripped and paywalled pages keep only their summary.
+plain_language: Copies the useful text out of each page and leaves the clutter behind.
+doing: Copying the text out of the pages
+avatar: {color: "#0e7490", accessory: none}
+base: web_scraper
+runner: aentazo.subagents.collect.html_extract.run
+contract: packages/contracts/schemas/agents/html_extract.json
+model: none
+tools_allowlist: [web.fetch, html.extract]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 250, timeout_s: 600, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

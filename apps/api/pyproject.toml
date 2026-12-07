@@ -1,7 +1,7 @@
 [project]
-name = "layerflow-api"
+name = "aentazo-api"
 version = "2.0.0"
-description = "LayerFlow: multi-client AI agent rooms (SEO Room, Lead Room) — API, agents and worker"
+description = "Aentazo: agent teams + harness (API, worker, agents, brain)"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
@@ -19,9 +19,12 @@ dependencies = [
   "readability-lxml>=0.8.1",
   "lxml-html-clean>=0.4",
   "cssselect>=1.2",
+  "pypdf>=5.0",
   "Pillow>=10.4",
   "charset-normalizer>=3.4",
   "argon2-cffi>=23.1",
+  "jsonschema>=4.23",
+  "pyyaml>=6.0.2",
   "python-dateutil>=2.9",
   "cryptography>=43",
   "tzdata>=2024.2",
@@ -40,13 +43,15 @@ requires = ["setuptools>=75"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["aentazo*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 filterwarnings = ["ignore::DeprecationWarning"]
+markers = ["integration: needs a real model endpoint (Ollama / OpenAI-compatible); excluded by default"]
+addopts = "-m 'not integration'"
 
 [tool.ruff]
 line-length = 110
@@ -57,4 +62,4 @@ select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501", "B008"]
 
 [tool.coverage.run]
-source = ["app"]
+source = ["aentazo"]

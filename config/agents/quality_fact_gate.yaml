@@ -1,0 +1,45 @@
+key: quality_fact_gate
+name: Quality & Fact Gate
+team: quality
+kind: primary
+order: 10
+description: >
+  Checks every draft before publishing with fixed rules - H1 and keyword placement, length, every number traced to
+  its evidence, images with alt text and licence, the SEO block, no template residue, no banned phrases, not a
+  duplicate - then an optional model rubric that can only add concerns. Same input, same verdict.
+plain_language: Checks every article before it goes live and stops anything invented, copied or unfinished.
+doing: Checking facts, structure and duplicates
+avatar: {color: "#b45309", accessory: visor}
+base: quality_gate
+runner: aentazo.agents.quality.quality_fact_gate.run
+contract: packages/contracts/schemas/agents/quality_fact_gate.json
+model: fast
+prompts: {system: prompts/agents/quality_fact_gate.md}
+temperature: 0.0
+max_tokens: 400
+tools_allowlist: [content.save]
+budgets: {max_model_calls: 60, max_tokens: 120000, max_tool_calls: 300, timeout_s: 1800, max_items: 50}
+retry: {attempts: 1, backoff_s: 2, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [prompts, tools_allowlist, budgets, approval, rules, model, substeps, schedule]
+config:
+  - {key: min_words, label: Minimum words, type: number, default: 800, min: 50, max: 5000}
+  - {key: max_words, label: Maximum words, type: number, default: 1600, min: 100, max: 8000}
+  - {key: banned_phrases, label: Banned phrases, type: string_list, default: []}
+  - {key: require_images, label: Require at least one image, type: boolean, default: true}
+  - {key: check_seo_block, label: "Check the SEO block (title, description, slug, canonical, Open Graph, JSON-LD)", type: boolean,
+     default: true}
+  - {key: use_rubric, label: Ask the model for a second opinion, type: boolean, default: true}
+  - {key: rubric_blocks, label: A low model score fails the draft, type: boolean, default: false,
+     help: "Off = the model's score is advisory and the verdict depends on the rules alone (same input, same verdict)."}
+  - {key: claim_repair, label: Remove sentences with untraced numbers, type: boolean, default: false,
+     help: "Off = the gate only reports untraced numbers; the writer's own check removes them."}
+  - {key: override_reason, label: Human override reason, type: text, default: "",
+     help: "When set, soft failures (length, images, SEO block) are waived and recorded with this reason. Invented numbers, template residue and duplicates are never waived."}
+  - {key: duplicate_threshold, label: Duplicate threshold, type: number, default: 0.6, min: 0.2, max: 0.95,
+     help: "Share of overlapping 5-word phrases with existing content above which a draft counts as a duplicate."}
+  - {key: duplicate_window, label: Compare with the last N items, type: number, default: 300, min: 10, max: 2000}
+effect: none
+version: 1.0.0

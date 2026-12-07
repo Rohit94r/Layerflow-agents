@@ -1,0 +1,26 @@
+key: meta_build
+name: Metadata Builder
+team: seo
+kind: subagent
+group: optimise
+order: 10
+description: >
+  Builds the SEO block by rules - title tag 30-60 characters and different from the H1, meta description 140-158
+  characters with a concrete detail, a 3-8 word slug matching the planned URL, canonical, Open Graph and keywords.
+  The first candidate that passes every validator wins, so the result is reproducible.
+plain_language: Writes the page title and description that search engines and social posts show.
+doing: Building title, description and link preview
+avatar: {color: "#14b8a6", accessory: headset}
+base: seo_optimizer
+runner: aentazo.subagents.optimise.meta_build.run
+contract: packages/contracts/schemas/agents/meta_build.json
+model: none
+tools_allowlist: [content.save]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 100, timeout_s: 300, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

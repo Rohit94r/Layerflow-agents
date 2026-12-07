@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/competitor_terms.json",
+  "title": "Competitor Terms",
+  "input": {
+    "description": "Keyword items (passed through unchanged).",
+    "type": "object",
+    "properties": {"keyword": {"type": "string"}}
+  },
+  "output": {
+    "description": "item.data of the input keywords plus one item per new competitor term (source = competitor).",
+    "type": "object",
+    "required": ["keyword"],
+    "properties": {
+      "keyword": {"type": "string", "minLength": 1},
+      "source": {"type": "string"},
+      "tfidf": {"type": "number"}
+    }
+  }
+}

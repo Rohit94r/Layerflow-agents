@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/publish_dispatch.json",
+  "title": "Publisher",
+  "input": {"description": "Items with a content_id (content saved by the writer / applier, approved by a human).", "type": "object"},
+  "output": {
+    "description": "Every input item; delivered items carry data.publication.",
+    "type": "object",
+    "properties": {
+      "publication": {
+        "type": "object",
+        "required": ["results", "live_url"],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "connection_id": {"type": ["string", "null"]},
+                "connection": {"type": ["string", "null"]},
+                "kind": {"type": ["string", "null"]},
+                "status": {"type": ["string", "null"]},
+                "url": {"type": ["string", "null"]},
+                "error": {"type": ["string", "null"]}
+              }
+            }
+          },
+          "live_url": {"type": ["string", "null"]},
+          "note": {"type": "string"}
+        }
+      }
+    }
+  }
+}

@@ -32,11 +32,7 @@ function suggestedPrompts(source: Source | null, ds: Dataset | undefined, record
     if (Array.isArray(q) && q.length) return q.map(String).slice(0, 4);
   }
   if (!ds) return [];
-  const slug = ds.slug.toLowerCase();
-  if (slug.includes("college")) return ["Compare IIT Bombay vs BITS Pilani on fees and placements", "Cheapest colleges with placement rate above 90%", "Best value private college"];
-  if (slug.includes("hackathon")) return ["Which online AI hackathons close this month? Compare prizes", "Hackathons in Bengaluru", "Biggest prize pools open to students"];
-  if (slug.includes("ipo")) return ["Which IPOs open this week?", "Compare subscription and GMP of the open IPOs", "Largest issues by size"];
-  if (slug.includes("price")) return ["Which retailer is cheapest for each product?", "Biggest discounts right now", "Compare prices across retailers"];
+  // Suggestions come from the dataset's own records and fields only, never from hard-coded examples.
   const cmp = ds.fields.filter((f) => f.compare);
   const names = records.slice(0, 2).map((r) => r.key);
   const out: string[] = [];
@@ -86,7 +82,7 @@ export default function AssistantPage() {
   const nothing = !loading && !assistants.length && !datasets.length;
 
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Assistant"
         subtitle="Ask questions about your data in plain language. Answers come with a side-by-side comparison."
@@ -136,7 +132,7 @@ export default function AssistantPage() {
         <Empty
           icon={<Database />}
           title="Nothing to ask yet"
-          body="The assistant answers from a dataset. Create one, or activate a comparison assistant from the catalogue."
+          body="The assistant answers from a dataset. Create one, or let a room's agents fill one (keyword map, leads, your own data)."
           action={
             <Link href="/datasets" className="text-[13px] font-medium text-accent hover:underline">
               Go to datasets →
@@ -245,7 +241,7 @@ function Chat({
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-[860px] space-y-6">
+          <div className="mx-auto max-w-[860px] space-y-4">
             {turns.map((t) =>
               t.role === "user" ? (
                 <UserBubble key={t.id} turn={t} />

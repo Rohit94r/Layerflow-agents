@@ -1,0 +1,25 @@
+key: duplicate_check
+name: Duplicate Checker
+team: seo
+kind: subagent
+group: optimise
+order: 30
+description: >-
+  Compares every item with the workspace's existing content and with the other items of the run (5-word shingle
+  containment and title fingerprints) and flags near copies. Same input, same verdict.
+plain_language: Makes sure we never publish something you already have.
+doing: Checking for copies of existing pages
+avatar: {color: "#9333ea", accessory: beanie}
+base: quality_gate
+runner: aentazo.subagents.optimise.duplicate_check.run
+contract: packages/contracts/schemas/agents/duplicate_check.json
+model: none
+tools_allowlist: [content.list]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 2, timeout_s: 120, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

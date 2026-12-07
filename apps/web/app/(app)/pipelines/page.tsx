@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Clock, Hand, Play, Plus, Store, Webhook, Workflow } from "lucide-react";
+import { ChevronRight, Clock, DoorOpen, Hand, Play, Plus, Webhook, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AgentGlyph, Empty, StatusPill, categoryOf, formatEvery, usePermissions } from "@/components/platform/kit";
@@ -21,14 +21,14 @@ export default function PipelinesPage() {
     onSuccess: (r) => router.push(`/runs/${r.id}`),
   });
   return (
-    <div className="mx-auto max-w-[1100px]">
+    <div className="w-full max-w-none">
       <PageHeader
         title="Workflows"
         subtitle="Agents chained step by step. Each step hands its items to the next."
         actions={
           <>
-            <Button icon={<Store className="size-3.5" />} onClick={() => router.push("/catalogue")}>
-              Agent catalogue
+            <Button icon={<DoorOpen className="size-3.5" />} onClick={() => router.push("/teams")}>
+              Rooms
             </Button>
             <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => router.push("/pipelines/new")} disabledReason={perms.reason("agents.manage")}>
               New workflow
@@ -48,10 +48,10 @@ export default function PipelinesPage() {
         <Empty
           icon={<Workflow />}
           title="No workflows yet"
-          body="Chain agents into a workflow: collect → clean → write → publish. Activate the agents you need from the catalogue first."
+          body="Activating a room installs its workflows (e.g. SEO Content Team, Lead Desk). You can also chain your own agents step by step."
           action={
             <div className="flex gap-2">
-              <Button onClick={() => router.push("/catalogue")}>Browse agents</Button>
+              <Button onClick={() => router.push("/teams")}>Open the rooms</Button>
               <Button variant="primary" onClick={() => router.push("/pipelines/new")}>
                 New workflow
               </Button>
@@ -63,13 +63,13 @@ export default function PipelinesPage() {
         {q.data?.items.map((p) => {
           const agentSteps = p.steps.filter((s) => s.type !== "approval");
           return (
-            <div key={p.id} className="group relative rounded-xl border border-line bg-surface p-5 shadow-sm transition-all hover:border-line-strong hover:shadow-md">
+            <div key={p.id} className="group relative rounded-xl border border-line bg-surface p-4 shadow-sm transition-all hover:border-line-strong hover:shadow-md">
               <Link href={`/pipelines/${p.id}`} className="absolute inset-0 rounded-xl" aria-label={`Open ${p.name}`} />
               <div className="flex flex-wrap items-start gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-[15px] font-semibold text-ink">{p.name}</p>
-                    {!p.enabled ? <StatusPill status="paused" label="Schedule off" /> : null}
+                    {!p.enabled ? <StatusPill status="paused" label="Off" /> : null}
                   </div>
                   {p.description ? <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-2">{p.description}</p> : null}
                   <div className="mt-3 flex flex-wrap items-center gap-1">
@@ -107,7 +107,7 @@ export default function PipelinesPage() {
                     className="relative z-[1]"
                     icon={<Play className="size-3" />}
                     loading={run.isPending && run.variables?.id === p.id}
-                    disabledReason={perms.reason("agents.run")}
+                    disabledReason={!p.enabled ? "Workflow is turned off" : perms.reason("agents.run")}
                     onClick={() => run.mutate(p)}
                   >
                     Run now

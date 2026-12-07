@@ -1,8 +1,8 @@
-// LayerFlow Platform — wave 2 contract: teams & roles, agent catalogue & plans, agent lifecycle + live activity,
-// tool registry, workflow steps v2, rooms, external execution API, usage/quotas, audit, notifications, platform admin.
+// Aentazo platform — teams & roles, plans, agent lifecycle + live activity,
+// tool registry, workflow steps, external execution API, usage/quotas, audit, notifications, platform admin.
 // Mirrors the FastAPI serializers. Endpoint list: docs/platform/API.md §5–§7.
 
-import type { Agent, AgentCategory, AgentKind, ConnectionKind, FlowItem, Module, RunStatus } from "./platform-types";
+import type { Agent, ConnectionKind, FlowItem, Module, RunStatus } from "./platform-types";
 
 /* ------------------------------------------------------------------ */
 /* Teams, roles, sign-up                                                */
@@ -52,6 +52,8 @@ export interface RegisterRequest {
   password: string;
   industry?: string;
   website?: string;
+  /** Rooms to activate in the new workspace, e.g. ["seo", "leads"] (empty datasets, nothing pre-filled). */
+  teams?: string[];
 }
 
 /** Extra fields on /auth/me (all optional for older servers). */
@@ -75,7 +77,7 @@ export interface PlanLimits {
   records: number;
   api_calls_per_day: number;
   members: number;
-  premium_agents: boolean; // may activate catalogue agents priced above "free"
+  premium_agents: boolean; // plan includes premium agents
 }
 
 export interface Plan {
@@ -107,54 +109,11 @@ export interface WorkspaceUsage {
 }
 
 /* ------------------------------------------------------------------ */
-/* Agent catalogue (platform-owned agents built on agent kinds)         */
-/* ------------------------------------------------------------------ */
-
-export type CatalogCategory =
-  | "collect"
-  | "images"
-  | "research"
-  | "content"
-  | "seo"
-  | "data"
-  | "publishing"
-  | "sales"
-  | "support"
-  | "operations"
-  | "assist";
-
-export interface CatalogAgent {
-  key: string; // "seo_auditor", "research_analyst", "news_discovery", "content_writer", "fact_checker", …
-  name: string;
-  tagline: string;
-  description: string;
-  /** One plain-language line: what a normal person uses it for. */
-  everyday_use: string;
-  category: CatalogCategory;
-  kind: AgentKind; // the runtime engine it is built on
-  kind_category: AgentCategory;
-  icon: string; // lucide name
-  capabilities: string[];
-  tools: string[]; // ToolInfo keys it uses
-  integrations: ConnectionKind[]; // optional/required connections
-  room: "seo" | "leads" | null;
-  required_config: string[]; // config keys the user must fill
-  example_workflows: string[];
-  pricing: { tier: "free" | "pro" | "enterprise"; price_inr_month: number | null; note: string | null };
-  availability: "available" | "beta";
-  version: string; // semver of the catalogue definition
-  docs: string;
-  /** Per workspace */
-  entitled: boolean; // plan allows it
-  activated_agent_ids: string[]; // agents in this workspace created from this entry
-}
-
-/* ------------------------------------------------------------------ */
 /* Agent lifecycle, versions, executions, live events                   */
 /* ------------------------------------------------------------------ */
 
 export type AgentStatus = "active" | "paused" | "disabled";
-export type AgentSource = "platform" | "package" | "custom"; // catalogue entry / installed by package / built from scratch
+export type AgentSource = "platform" | "package" | "custom"; // platform / installed with a room (package_key "team:<room>") / built from scratch
 
 /** Extra fields on Agent (wave 2). The API returns Agent & AgentLifecycle. */
 export interface AgentLifecycle {
@@ -372,7 +331,6 @@ export interface WorkspaceAdminFields {
   status: "active" | "suspended";
   plan: PlanKey;
   website: string | null;
-  publishing_slots: string[]; // SEO Room publishing slots, local "HH:MM"
 }
 
 export type { Module };
@@ -460,7 +418,7 @@ export interface ActivityItem {
   category: "run" | "agent" | "content" | "publish" | "data" | "connection" | "team" | "system";
   type: string; // e.g. "run.finished", "content.published", "agent.activated", "records.saved", "member.invited"
   level: "info" | "success" | "warn" | "error";
-  title: string; // short human sentence: "Hackathon Sorter kept 19 of 44 items"
+  title: string; // short human sentence: "Lead Scorer scored 12 leads"
   detail: string | null;
   actor: string | null; // person or agent name
   agent_id: string | null;

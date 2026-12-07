@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/html_extract.json",
+  "title": "Text Extractor",
+  "input": {"description": "Items with a URL (HTML from page_fetch's scratch space, or fetched here).", "type": "object"},
+  "output": {
+    "description": "Every input item; read pages get clean text in item.text and these fields in item.data.",
+    "type": "object",
+    "properties": {
+      "word_count": {"type": "integer", "minimum": 0},
+      "h1": {"type": ["string", "null"]},
+      "lang": {"type": ["string", "null"]},
+      "canonical": {"type": ["string", "null"]},
+      "paywalled": {"type": "boolean"},
+      "fetched": {"type": "boolean"},
+      "fetch_error": {"type": "string"}
+    }
+  }
+}

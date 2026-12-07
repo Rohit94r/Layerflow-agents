@@ -1,25 +1,26 @@
-# LayerFlow — production stack for ONE VPS (defaults: Hostinger KVM 8, 8 vCPU · 32 GB RAM · 400 GB NVMe, no GPU).
+# Aentazo — production stack for ONE VPS (tuned for Hostinger KVM 4: 4 vCPU · 16 GB RAM · 200 GB NVMe, no GPU).
+# The database is Neon (serverless Postgres): put its connection string in DATABASE_URL in .env.
 #
 #   cp .env.example .env      # or let scripts/vps/install.sh generate it
 #   docker compose up -d --build
 #   ./scripts/vps/pull-models.sh
 #
-# Smaller boxes (e.g. 4 vCPU / 16 GB): run `bash scripts/vps/tune-16gb.sh` after install.
-# It lowers the memory caps through the env vars below; the defaults here stay unchanged.
-#
 # Only caddy publishes ports (80/443). The api container runs migrations + bootstrap on start.
-# Model on another machine (GPU box / Tailscale)? Remove `local-model` from COMPOSE_PROFILES and set OLLAMA_BASE_URL.
+# Profiles (COMPOSE_PROFILES in .env):
+#   local-model  Ollama inside compose (default). Model on another machine? remove it and set OLLAMA_BASE_URL.
+#   local-db     a local Postgres instead of Neon (then DATABASE_URL=postgresql://aentazo:<POSTGRES_PASSWORD>@postgres:5432/aentazo)
 #
-# RAM budget on 32 GB (approx. peak):
-#   ollama   ≤ 20 GB  (3B fast model + 7B writer + embeddings kept warm ≈ 8–9 GB; a 14B writer adds ≈ 5 GB)
-#   postgres ≤ 2 GB · api ≤ 1 GB · worker ≤ 2 GB · web ≤ 512 MB · caddy ≤ 128 MB
-#   ≈ 6 GB left for the OS, page cache and spikes.
+# RAM budget on 16 GB (approx. peak, Neon hosts the database):
+#   ollama ≤ 10 GB (3B fast model + embedder warm ≈ 2.5 GB; the 7B writer ≈ 4.7 GB loads on demand, unloads after 30 min)
+#   api ≤ 768 MB · worker ≤ 1.5 GB · web ≤ 512 MB · caddy ≤ 128 MB · OS + page cache + 8 GB swap as a safety net.
 
-name: layerflow
+name: aentazo
 
 x-app-env: &app-env
-  DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-layerflow}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-layerflow}
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (your Neon connection string) in .env}
+  DATABASE_URL_DIRECT: ${DATABASE_URL_DIRECT:-}
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+  SITE_ROOT: /data/site
   ARTIFACTS_DIR: /data/artifacts
   FETCH_CACHE_DIR: /data/cache
   BACKUP_DIR: /data/backups
@@ -29,48 +30,37 @@ x-logging: &logging
   options: { max-size: "50m", max-file: "5" }
 
 services:
+  # Only with COMPOSE_PROFILES=…,local-db (Neon is the default database).
   postgres:
     image: postgres:16-alpine
+    profiles: ["local-db"]
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-layerflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:-layerflow}
-    # Sized for 32 GB host / many small tenants; override on a 16 GB host via .env.
-    command:
-      - postgres
-      - -c
-      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-512MB}
-      - -c
-      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-2GB}
-      - -c
-      - work_mem=${POSTGRES_WORK_MEM:-16MB}
-      - -c
-      - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-128MB}
-      - -c
-      - max_connections=${POSTGRES_MAX_CONNECTIONS:-100}
+      POSTGRES_USER: ${POSTGRES_USER:-aentazo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${POSTGRES_DB:-aentazo}
+    command: ["postgres", "-c", "shared_buffers=256MB", "-c", "effective_cache_size=1GB", "-c", "max_connections=60"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-layerflow} -d ${POSTGRES_DB:-layerflow}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aentazo} -d ${POSTGRES_DB:-aentazo}"]
       interval: 5s
       timeout: 5s
       retries: 20
-    shm_size: 256m
-    mem_limit: ${POSTGRES_MEM_LIMIT:-2g}
+    mem_limit: 1536m
     logging: *logging
 
   ollama:
-    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}   # pin a tested tag once you have tested it
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}   # pin a tested tag once benchmarked (scripts/bench_model.py)
     profiles: ["local-model"]
     restart: unless-stopped
     environment:
-      # Keep the chat model, the writer and the embedder all loaded: no cold starts for the real-time assistant.
-      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-4}
-      # 2 parallel requests per model: a visitor's chat is not stuck behind a long article generation.
-      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
-      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-24h}
+      # KVM 4: keep the fast model + embedder warm; the 7B writer loads on demand and is freed after OLLAMA_KEEP_ALIVE.
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-2}
+      # One request at a time per model on 4 vCPU (the worker runs one model job at a time anyway).
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}
       OLLAMA_FLASH_ATTENTION: "1"
       OLLAMA_KV_CACHE_TYPE: q8_0
     volumes:
@@ -80,14 +70,14 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-    mem_limit: ${OLLAMA_MEM_LIMIT:-20g}
+    mem_limit: ${OLLAMA_MEM_LIMIT:-10g}
     logging: *logging
 
   api:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    image: layerflow-api:latest
+    image: aentazo-api:latest
     restart: unless-stopped
     command: ["api"]
     env_file: .env
@@ -95,21 +85,23 @@ services:
     volumes:
       - artifacts:/data/artifacts
       - cache:/data/cache
+      - site:/data/site
       - backups:/data/backups
     depends_on:
       postgres:
         condition: service_healthy
+        required: false
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=5).status == 200 else 1)"]
       interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 40s
-    mem_limit: ${API_MEM_LIMIT:-1g}
+      start_period: 60s
+    mem_limit: 768m
     logging: *logging
 
   worker:
-    image: layerflow-api:latest
+    image: aentazo-api:latest
     restart: unless-stopped
     command: ["worker"]
     env_file: .env
@@ -117,11 +109,12 @@ services:
     volumes:
       - artifacts:/data/artifacts
       - cache:/data/cache
+      - site:/data/site
     depends_on:
       api:
         condition: service_healthy
     stop_grace_period: 30s
-    mem_limit: ${WORKER_MEM_LIMIT:-2g}
+    mem_limit: 1536m
     logging: *logging
 
   web:
@@ -129,7 +122,7 @@ services:
       context: apps/web
       args:
         API_INTERNAL_URL: http://api:8000
-    image: layerflow-web:latest
+    image: aentazo-web:latest
     restart: unless-stopped
     environment:
       NEXT_TELEMETRY_DISABLED: "1"
@@ -142,15 +135,12 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
-    # Dedicated server: defaults (0.0.0.0:80/443, automatic HTTPS).
-    # Shared server (another project already owns 80/443): install.sh sets CADDY_BIND=127.0.0.1,
-    # CADDY_HTTP_PORT=8088 and SITE_ADDRESS=:80, and your existing proxy forwards the domain to 127.0.0.1:8088.
     ports:
-      - "${CADDY_BIND:-0.0.0.0}:${CADDY_HTTP_PORT:-80}:80"
-      - "${CADDY_BIND:-0.0.0.0}:${CADDY_HTTPS_PORT:-443}:443"
-      - "${CADDY_BIND:-0.0.0.0}:${CADDY_HTTPS_PORT:-443}:443/udp"
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
     environment:
-      SITE_ADDRESS: ${SITE_ADDRESS:-${DOMAIN:-localhost}}
+      DOMAIN: ${DOMAIN:-localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -166,6 +156,7 @@ volumes:
   ollama_models:
   artifacts:
   cache:
+  site:
   backups:
   caddy_data:
   caddy_config:

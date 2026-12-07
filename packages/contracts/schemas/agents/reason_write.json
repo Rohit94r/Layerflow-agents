@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/reason_write.json",
+  "title": "Reason Writer",
+  "input": {"description": "Scored leads (score, category, score_breakdown from the Lead Scorer).", "type": "object"},
+  "output": {
+    "description": "Every input item; scored leads get a one-sentence reason. Score and category are never changed.",
+    "type": "object",
+    "properties": {
+      "reason": {"type": "string", "minLength": 10},
+      "reason_source": {"enum": ["model", "rules"]},
+      "category": {"enum": ["hot", "warm", "cold"]},
+      "score": {"type": "integer", "minimum": 0, "maximum": 100}
+    }
+  }
+}

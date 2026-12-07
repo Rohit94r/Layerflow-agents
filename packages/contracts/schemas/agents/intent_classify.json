@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/intent_classify.json",
+  "title": "Intent Classifier",
+  "input": {
+    "description": "item.data of each input item: a keyword (or the item title is used).",
+    "type": "object",
+    "properties": {"keyword": {"type": "string"}}
+  },
+  "output": {
+    "description": "item.data of each output item.",
+    "type": "object",
+    "required": ["keyword", "intent", "intent_reason"],
+    "properties": {
+      "keyword": {"type": "string", "minLength": 1},
+      "intent": {"enum": ["informational", "commercial", "transactional", "navigational"]},
+      "intent_reason": {"type": "string", "minLength": 1}
+    }
+  }
+}

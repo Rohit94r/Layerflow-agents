@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/evidence_build.json",
+  "title": "Evidence Builder",
+  "input": {
+    "description": "Topic items: data.sources [{url, title, text}] (or item.text) and optional data.local_data / data.local_records.",
+    "type": "object"
+  },
+  "output": {
+    "description": "item.data with the evidence list later steps must stay within.",
+    "type": "object",
+    "required": ["evidence"],
+    "properties": {
+      "evidence": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["id", "text", "kind", "numbers"],
+          "properties": {
+            "id": {"type": "string", "pattern": "^e[0-9]+$"},
+            "text": {"type": "string", "minLength": 1},
+            "source_url": {"type": ["string", "null"]},
+            "source_title": {"type": ["string", "null"]},
+            "kind": {"enum": ["source", "dataset"]},
+            "numbers": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      }
+    }
+  }
+}

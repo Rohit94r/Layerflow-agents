@@ -12,9 +12,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select, update
 
-from app.core.db import session_factory
-from app.models import ContentItem, Job, PipelineRun, User
-from app.platform.net import set_fetcher_factory
+from aentazo.core.db import session_factory
+from aentazo.models import ContentItem, DatasetRecord, Job, PipelineRun, User
+from aentazo.platform.net import set_fetcher_factory
 from tests.conftest import ADMIN_EMAIL, WEBHOOK_INBOX, login, make_fetcher
 
 API = "/api/v1"
@@ -53,15 +53,15 @@ async def create_pipeline(c, name: str, agents: list[dict], *, approval: bool, t
 
 async def webhook_connection(c) -> dict:
     r = await c.post(f"{API}/connections", json={
-        "name": "Client site", "kind": "webhook", "config": {"url": "https://client.example.com/api/layerflow", "secret": SECRET}})
+        "name": "Client site", "kind": "webhook", "config": {"url": "https://client.example.com/api/aentazo", "secret": SECRET}})
     assert r.status_code == 200, r.text
     return r.json()
 
 
 def check_signature(req) -> dict:
     expected = "sha256=" + hmac.new(SECRET.encode(), req.content, hashlib.sha256).hexdigest()
-    assert req.headers["x-layerflow-signature"] == expected
-    assert req.headers["x-layerflow-event"] == "content.published"
+    assert req.headers["x-aentazo-signature"] == expected
+    assert req.headers["x-aentazo-event"] == "content.published"
     return json.loads(req.content)
 
 
@@ -77,7 +77,7 @@ async def test_workspace_switching_and_forbidden(client):
     await login(client)
     me = (await client.get(f"{API}/auth/me")).json()
     assert me["user"]["is_platform_admin"] is True and {"modules", "industry", "brand_color"} <= set(me["tenant"])
-    assert [w["slug"] for w in me["workspaces"]] == ["main"]
+    assert [w["slug"] for w in me["workspaces"]] == ["acme"]
 
     r = await client.post(f"{API}/workspaces", json={"name": "Acme Media", "industry": "news_media", "brand_color": "#112233"})
     assert r.status_code == 200, r.text
@@ -85,7 +85,7 @@ async def test_workspace_switching_and_forbidden(client):
     assert ws["slug"] == "acme-media" and ws["stats"]["agents"] == 0 and "pipelines" in ws["modules"]
 
     # The header switches every tenant-scoped router to that workspace.
-    await create_agent(client, "Ten agent", "seo_optimizer")
+    await create_agent(client, "Home agent", "seo_optimizer")
     client.headers["X-Workspace"] = "acme-media"
     assert (await client.get(f"{API}/auth/me")).json()["tenant"]["slug"] == "acme-media"
     assert (await client.get(f"{API}/agents")).json()["items"] == []
@@ -94,20 +94,20 @@ async def test_workspace_switching_and_forbidden(client):
     client.headers["X-Workspace"] = "nope"
     assert (await client.get(f"{API}/agents")).status_code == 404
     del client.headers["X-Workspace"]
-    assert [a["name"] for a in (await client.get(f"{API}/agents")).json()["items"]] == ["Ten agent"]
-    assert {w["slug"] for w in (await client.get(f"{API}/auth/me")).json()["workspaces"]} == {"main", "acme-media"}
+    assert [a["name"] for a in (await client.get(f"{API}/agents")).json()["items"]] == ["Home agent"]
+    assert {w["slug"] for w in (await client.get(f"{API}/auth/me")).json()["workspaces"]} == {"acme", "acme-media"}
     ov = (await client.get(f"{API}/platform/overview")).json()
     assert ov["totals"]["workspaces"] == 2 and ov["totals"]["agents"] == 2 and len(ov["runs_by_day"]) == 14
 
     bad = await client.request("DELETE", f"{API}/workspaces/acme-media", json={"confirm": "wrong"})
     assert bad.status_code == 400
-    home = await client.request("DELETE", f"{API}/workspaces/main", json={"confirm": "main"})
+    home = await client.request("DELETE", f"{API}/workspaces/acme", json={"confirm": "acme"})
     assert home.status_code == 409 and home.json()["error"]["code"] == "home_workspace"
     assert (await client.request("DELETE", f"{API}/workspaces/acme-media", json={"confirm": "acme-media"})).status_code == 204
 
     # A user who is not a platform admin cannot switch or create workspaces.
-    await login(client, "reviewer@main.example")
-    client.headers["X-Workspace"] = "main"
+    await login(client, "reviewer@acme.example")
+    client.headers["X-Workspace"] = "acme"
     assert (await client.get(f"{API}/agents")).status_code == 200  # own workspace is fine
     client.headers["X-Workspace"] = "other"
     r = await client.get(f"{API}/agents")
@@ -121,7 +121,7 @@ async def test_workspace_switching_and_forbidden(client):
 async def test_agent_types_crud_and_validation(authed):
     types = (await authed.get(f"{API}/agent-types")).json()["items"]
     kinds = {t["kind"] for t in types}
-    assert len(types) == 29 and {"web_scraper", "data_transform", "comparison_assistant", "researcher", "http_action"} <= kinds
+    assert len(types) == 23 and {"web_scraper", "data_transform", "comparison_assistant", "http_action"} <= kinds and "researcher" not in kinds
     assert all(f["label"] and f["type"] for t in types for f in t["config_schema"])
 
     r = await authed.post(f"{API}/agents", json={"name": "Bad", "kind": "multi_format", "config": {"formats": ["tiktok"], "zzz": 1}})
@@ -155,7 +155,7 @@ async def test_pipeline_end_to_end_publishes_signed_webhook(authed, worker):
     conn = await webhook_connection(authed)
     assert conn["status"] == "connected" and conn["secrets_set"] == ["secret"] and "secret" not in conn["config"]
     test = (await authed.post(f"{API}/connections/{conn['id']}/test")).json()
-    assert test["ok"] is True and WEBHOOK_INBOX[-1].headers["x-layerflow-event"] == "ping"
+    assert test["ok"] is True and WEBHOOK_INBOX[-1].headers["x-aentazo-event"] == "ping"
     WEBHOOK_INBOX.clear()
 
     agents = [
@@ -191,7 +191,7 @@ async def test_pipeline_end_to_end_publishes_signed_webhook(authed, worker):
 
     assert len(WEBHOOK_INBOX) == 2
     payloads = [check_signature(r) for r in WEBHOOK_INBOX]
-    assert {p["workspace"] for p in payloads} == {"main"}
+    assert {p["workspace"] for p in payloads} == {"acme"}
     body = payloads[0]["content"]
     assert body["body_html"].startswith("<p>") and body["format"] == "article" and "linkedin_post" in body["variants"]
 
@@ -412,8 +412,8 @@ async def test_data_transform_dedupe_filter_sort_limit(authed):
 
 
 async def test_webhook_trigger_to_dataset_pipeline_items(authed, worker):
-    r = await authed.post(f"{API}/datasets", json={"name": "Hackathons", "key_field": "name", "fields": [
-        {"key": "name", "label": "Hackathon"}, {"key": "registration_deadline", "label": "Deadline", "type": "date"},
+    r = await authed.post(f"{API}/datasets", json={"name": "Events", "key_field": "name", "fields": [
+        {"key": "name", "label": "Event"}, {"key": "registration_deadline", "label": "Deadline", "type": "date"},
         {"key": "prize_pool", "label": "Prize"}, {"key": "url", "label": "Link", "type": "url"}, {"key": "summary", "label": "Summary"}]})
     ds = r.json()
     sorter = await create_agent(authed, "Sorter", "data_transform", SORTER)
@@ -458,13 +458,13 @@ async def test_dataset_builder_scrapes_listing_with_ai_extraction(authed, worker
 
 # ---------------------------------------------------------------- scheduler
 async def test_scheduler_starts_due_pipelines(authed):
-    from app.platform.scheduler import tick_pipelines
+    from aentazo.platform.scheduler import tick_pipelines
 
     a = await create_agent(authed, "SEO", "seo_optimizer")
     pipe = await create_pipeline(authed, "Hourly", [a], approval=False, trigger={"type": "schedule", "every_minutes": 60})
     assert pipe["next_run_at"]
     async with session_factory()() as db:
-        from app.models import Pipeline
+        from aentazo.models import Pipeline
 
         await db.execute(update(Pipeline).values(next_run_at=datetime.now(UTC) - timedelta(minutes=1)))
         await db.commit()
@@ -477,7 +477,7 @@ async def test_scheduler_starts_due_pipelines(authed):
 # ---------------------------------------------------------------- connections, manual publish, helpers
 async def test_connection_kinds_secrets_and_manual_publish(authed, worker):
     kinds = {k["kind"]: k for k in (await authed.get(f"{API}/connection-kinds")).json()["items"]}
-    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api", "search_api", "search_console"}
+    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api"}
     assert kinds["x"]["auto_publish"] is False and any(f.get("secret") for f in kinds["wordpress"]["fields"])
 
     wp = (await authed.post(f"{API}/connections", json={"name": "Blog", "kind": "wordpress", "config": {"site_url": "https://blog.example.com"}})).json()
@@ -511,8 +511,8 @@ async def test_connection_kinds_secrets_and_manual_publish(authed, worker):
 
 
 def test_markdown_is_safe_and_ghost_token_shape():
-    from app.platform.connections import ghost_token
-    from app.platform.markdown import to_html
+    from aentazo.platform.connections import ghost_token
+    from aentazo.platform.markdown import to_html
 
     html = to_html("## Title\n\nHello **world** <script>alert(1)</script> [x](javascript:alert(1)) [ok](https://a.example)\n\n- one\n- two")
     assert "<h2>Title</h2>" in html and "<strong>world</strong>" in html and "<script>" not in html

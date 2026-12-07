@@ -1,0 +1,24 @@
+key: crm_push
+name: CRM Sender
+team: leads
+kind: subagent
+group: deliver
+order: 53
+description: Sends qualifying leads to the client's CRM through an allowlisted REST API connection, after approval.
+  Only lead fields are sent; every attempt is recorded on the lead and in the connection's delivery log.
+plain_language: Hands the good leads over to your CRM once you approve it.
+doing: Sending leads to the CRM
+avatar: {color: "#7c3aed", accessory: headset}
+base: http_action
+runner: aentazo.subagents.deliver.crm_push.run
+contract: packages/contracts/schemas/agents/crm_push.json
+model: none
+tools_allowlist: [http.request, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 220, timeout_s: 600, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {crm_push: true}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: crm_push
+version: 1.0.0

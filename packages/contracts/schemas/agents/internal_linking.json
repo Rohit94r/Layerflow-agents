@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/internal_linking.json",
+  "title": "Internal Linking",
+  "input": {
+    "description": "New pages of the run (articles / planned pages) and the live site pages the team fetched.",
+    "type": "object"
+  },
+  "output": {
+    "description": "New pages with their anchor plan, or (site audits) live pages with inbound counts and orphan status.",
+    "type": "object",
+    "required": ["internal_links", "orphan"],
+    "properties": {
+      "internal_links": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["href", "anchor", "reason"],
+          "properties": {
+            "href": {"type": "string", "minLength": 1},
+            "anchor": {"type": "string", "minLength": 3, "not": {"enum": ["click here", "read more", "here", "learn more"]}},
+            "reason": {"type": "string"}
+          }
+        }
+      },
+      "orphan": {"type": "boolean"},
+      "inbound_links": {"type": "integer", "minimum": 0},
+      "link_issues": {"type": "array", "items": {"type": "object"}}
+    }
+  }
+}

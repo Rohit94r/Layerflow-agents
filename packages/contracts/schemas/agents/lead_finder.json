@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_finder.json",
+  "title": "Lead Finder & Enricher",
+  "input": {"description": "Contacts found on public pages (from the Contact Extractor), optionally with AI-extracted fields.", "type": "object"},
+  "output": {
+    "description": "One item per unique lead (duplicates merged across pages and sources).",
+    "type": "object",
+    "required": ["lead_id", "source_url", "captured_at", "status"],
+    "properties": {
+      "lead_id": {"type": "string", "pattern": "^ld_[0-9a-f]{12}$"},
+      "name": {"type": ["string", "null"]},
+      "company": {"type": ["string", "null"]},
+      "email": {"type": ["string", "null"]},
+      "phone": {"type": ["string", "null"]},
+      "city": {"type": ["string", "null"]},
+      "website": {"type": ["string", "null"]},
+      "source": {"type": ["string", "null"]},
+      "source_url": {"type": "string", "minLength": 1},
+      "captured_at": {"type": "string", "minLength": 10},
+      "status": {"const": "new"},
+      "sources": {"type": "array", "items": {"type": "string"}},
+      "dedupe_keys": {"type": "array", "items": {"type": "string"}}
+    },
+    "anyOf": [
+      {"required": ["email"], "properties": {"email": {"type": "string"}}},
+      {"required": ["phone"], "properties": {"phone": {"type": "string"}}}
+    ]
+  }
+}

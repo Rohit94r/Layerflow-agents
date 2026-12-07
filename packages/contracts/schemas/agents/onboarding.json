@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/onboarding.json",
+  "title": "Client Onboarding",
+  "input": {"description": "One item with the website URL (or the site_url setting).", "type": "object"},
+  "output": {
+    "description": "ONE item whose data.proposal matches OnboardingProposal in apps/web/lib/aentazo-types.ts.",
+    "type": "object",
+    "required": ["proposal"],
+    "properties": {
+      "proposal": {
+        "type": "object",
+        "required": ["website", "domain", "brand_name", "brand_voice", "cities", "courses", "seed_templates", "feeds", "sitemaps",
+                     "platform", "suggested_connections", "dataset_fields", "schedule", "pages_read", "evidence"],
+        "properties": {
+          "website": {"type": "string"},
+          "domain": {"type": ["string", "null"]},
+          "brand_name": {"type": ["string", "null"]},
+          "brand_voice": {"type": ["string", "null"]},
+          "cities": {"type": "array", "items": {"type": "string"}},
+          "courses": {"type": "array", "items": {"type": "string"}},
+          "seed_templates": {"type": "array", "items": {"type": "string"}},
+          "feeds": {"type": "array", "items": {"type": "string"}},
+          "sitemaps": {"type": "array", "items": {"type": "string"}},
+          "platform": {"enum": ["wordpress", "nextjs", "unknown"]},
+          "suggested_connections": {"type": "array", "items": {"type": "string"}},
+          "dataset_fields": {"type": "array", "items": {"type": "string"}},
+          "schedule": {"type": ["string", "null"]},
+          "pages_read": {"type": "integer", "minimum": 0},
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["field", "found_on", "value"],
+              "properties": {"field": {"type": "string"}, "found_on": {"type": "string"}, "value": {"type": "string"}}
+            }
+          }
+        }
+      }
+    }
+  }
+}

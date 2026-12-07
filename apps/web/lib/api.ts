@@ -1,9 +1,9 @@
 // Same-origin JSON client for /api/v1. Session = HTTP-only cookie; CSRF = double-submit (lf_csrf cookie → header).
-// Active workspace = localStorage["lf-workspace"], sent as X-Workspace.
-
-export const WORKSPACE_KEY = "lf-workspace";
+// Active workspace = localStorage["lf-workspace"], sent as X-Workspace. Every call reaches the real backend.
 
 export const API_BASE = "/api/v1";
+/** localStorage key of the active workspace slug (name kept for compatibility with existing browsers). */
+export const WORKSPACE_KEY = "lf-workspace";
 
 export class ApiError extends Error {
   status: number;
@@ -132,9 +132,9 @@ const FRIENDLY: Record<string, (e: ApiError) => string> = {
     return `Plan limit reached${d.limit !== undefined ? ` (${d.used ?? d.limit}/${d.limit})` : ""}. Upgrade the plan or wait for the quota to reset.`;
   },
   upgrade_required: (e) => `${e.message.replace(/\.$/, "")}. Upgrade the plan to use this agent.`,
-  workspace_suspended: () => "This workspace is suspended, so nothing can run. Contact your LayerFlow admin.",
+  workspace_suspended: () => "This workspace is suspended, so nothing can run. Contact your Aentazo admin.",
   workspace_forbidden: () => "You don't have access to this workspace.",
-  network_error: () => "Cannot reach the LayerFlow API. Check that the backend is running.",
+  network_error: () => "Cannot reach the Aentazo API. Start the API and worker (see docs/setup/local-dev.md), then retry.",
 };
 
 export function errorMessage(e: unknown): string {

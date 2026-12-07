@@ -1,13 +1,14 @@
 {
-  "name": "layerflow-web",
+  "name": "aentazo-web",
   "version": "1.0.0",
   "private": true,
-  "description": "LayerFlow — AI agent rooms platform (SEO Room, Lead Room) dashboard",
+  "description": "Aentazo dashboard: agent rooms (SEO, leads), harness runs, approvals and integrations",
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "5.104.5",
@@ -20,6 +21,7 @@
     "recharts": "3.10.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "22.20.5",
     "@types/react": "19.3.0",

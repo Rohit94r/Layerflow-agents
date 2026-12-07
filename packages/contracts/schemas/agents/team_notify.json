@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/team_notify.json",
+  "title": "Team Notifier",
+  "input": {"description": "Scored leads.", "type": "object"},
+  "output": {
+    "description": "Every input item; announced leads list each notification attempt.",
+    "type": "object",
+    "properties": {
+      "notified": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["connection_id", "ok"],
+          "properties": {"connection_id": {"type": "string"}, "ok": {"type": "boolean"}, "error": {"type": ["string", "null"]}}
+        }
+      }
+    }
+  }
+}

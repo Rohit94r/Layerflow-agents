@@ -24,10 +24,10 @@ type Tab = "keys" | "sdk";
 export default function DevelopersPage() {
   const [tab, setTab] = useState<Tab>("keys");
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader title="API keys & SDK" subtitle="Let your website, app or backend read content and data, chat with the assistant, and start workflows." />
       <Tabs<Tab>
-        className="mb-6"
+        className="mb-4"
         value={tab}
         onChange={setTab}
         tabs={[
@@ -253,8 +253,13 @@ function CreateKeyDialog({ onClose }: { onClose: () => void }) {
 
 type Lang = "ts" | "python" | "curl" | "mcp";
 
+/** Names the SDKs in packages/ are published under today (packages/sdk-typescript/package.json and
+ * packages/sdk-python/aentazo_sdk). The snippets must
+ * match what actually installs, so change these together with the packages. */
+const SDK = { tsPackage: "@aentazo/sdk", tsClass: "Aentazo", pyModule: "aentazo_sdk", pyClass: "Aentazo" } as const;
+
 function SdkTab() {
-  const [origin, setOrigin] = useState("https://YOUR-LAYERFLOW-DOMAIN");
+  const [origin, setOrigin] = useState("https://YOUR-AENTAZO-DOMAIN");
   useEffect(() => setOrigin(window.location.origin), []);
   const pipelines = useQuery({ queryKey: ["pipelines"], queryFn: () => get<{ items: Pipeline[] }>("/pipelines") });
   const [picked, setPicked] = useState<string>("");
@@ -263,23 +268,24 @@ function SdkTab() {
   const items = pipelines.data?.items ?? [];
   const pipelineId = picked || items[0]?.id || "PIPELINE_ID";
 
-  const ts = `import { LayerFlow } from "@layerflow/sdk";
+  const ts = `import { ${SDK.tsClass} } from "${SDK.tsPackage}";
 
-const lf = new LayerFlow({ baseUrl: "${origin}", apiKey: process.env.LAYERFLOW_API_KEY! });
+const az = new ${SDK.tsClass}({ baseUrl: "${origin}", apiKey: process.env.AENTAZO_KEY! });
 
 // Start the workflow and wait for the result
-const run = await lf.workflows.run("${pipelineId}", { input: { url: "https://example.org/event" } }, { wait: true });
+const run = await az.workflows.run("${pipelineId}", { input: { url: "https://example.org/event" } }, { wait: true });
 if (run.status === "succeeded") console.log(run.output?.items);
 
 // Read content and data
-const { items: posts } = await lf.content.list({ limit: 10 });
-const { items: records } = await lf.datasets.records("colleges", { sort: "nirf_rank:asc" });`;
+const { items: posts } = await az.content.list({ limit: 10 });
+const { items: records } = await az.datasets.records("your-dataset", { sort: "field:asc" });`;
 
-  const py = `from layerflow import LayerFlow
+  const py = `import os
+from ${SDK.pyModule} import ${SDK.pyClass}
 
-lf = LayerFlow("${origin}", api_key="lf_pk_...")
+az = ${SDK.pyClass}("${origin}", api_key=os.environ["AENTAZO_KEY"])
 
-run = lf.workflows.run("${pipelineId}", input={"url": "https://example.org"}, wait=True, idempotency_key="lead-123")
+run = az.workflows.run("${pipelineId}", input={"url": "https://example.org"}, wait=True, idempotency_key="lead-123")
 print(run["status"], run["output"])`;
 
   const curl = `# 1. Start a run (the same Idempotency-Key within 24h returns the original run)
@@ -295,20 +301,20 @@ curl "${origin}/api/public/v1/runs/RUN_ID" \\
 
   const mcp = `{
   "mcpServers": {
-    "layerflow": {
+    "aentazo": {
       "command": "python",
-      "args": ["/path/to/integrations/mcp/layerflow_mcp.py"],
+      "args": ["/path/to/integrations/mcp/aentazo_mcp.py"],
       "env": {
-        "LAYERFLOW_URL": "${origin}",
-        "LAYERFLOW_API_KEY": "lf_pk_..."
+        "AENTAZO_URL": "${origin}",
+        "AENTAZO_API_KEY": "lf_pk_..."
       }
     }
   }
 }`;
 
   const snippets: Record<Lang, { code: string; title: string; note: string }> = {
-    ts: { code: ts, title: "TypeScript · @layerflow/sdk", note: "Zero dependencies. Node 18+, Next.js (server), Bun, Deno and edge runtimes. Install from packages/sdk-typescript." },
-    python: { code: py, title: "Python · layerflow", note: "Standard library only (Python 3.9+). Install with pip install ./packages/sdk-python." },
+    ts: { code: ts, title: `TypeScript · ${SDK.tsPackage}`, note: "Zero dependencies. Node 18+, Next.js (server), Bun, Deno and edge runtimes. Install from packages/sdk-typescript." },
+    python: { code: py, title: `Python · ${SDK.pyModule}`, note: "Standard library only (Python 3.9+). Install with pip install ./packages/sdk-python." },
     curl: { code: curl, title: "curl · run + poll", note: "Needs a key with runs:write to start and runs:read to poll." },
     mcp: {
       code: mcp,
@@ -319,7 +325,7 @@ curl "${origin}/api/public/v1/runs/RUN_ID" \\
   const s = snippets[lang];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Card className="flex flex-wrap items-end gap-4 p-4">
         <Field label="Workflow" className="min-w-[220px] flex-1" hint={items.length ? "Its id is filled into the snippets below." : undefined}>
           {pipelines.isPending ? (

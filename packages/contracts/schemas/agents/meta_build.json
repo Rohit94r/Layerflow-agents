@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/meta_build.json",
+  "title": "Metadata Builder",
+  "input": {
+    "description": "item.formats.article (markdown with an H1) or item.text, item.data.keyword, item.data.target_url / canonical.",
+    "type": "object",
+    "properties": {"keyword": {"type": "string"}, "target_url": {"type": ["string", "null"]}, "canonical": {"type": ["string", "null"]}}
+  },
+  "output": {
+    "description": "item.data.seo: the SEO block every later step (JSON-LD, code patch, publisher, verifier) reads.",
+    "type": "object",
+    "required": ["seo"],
+    "properties": {
+      "seo": {
+        "type": "object",
+        "required": ["title_tag", "meta_description", "slug", "canonical_url", "og", "keywords", "json_ld", "issues"],
+        "properties": {
+          "title_tag": {"type": "string", "minLength": 1},
+          "meta_description": {"type": "string", "minLength": 1},
+          "slug": {"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"},
+          "canonical_url": {"type": ["string", "null"]},
+          "og": {"type": "object", "required": ["title", "description", "url", "type"]},
+          "keywords": {"type": "array", "items": {"type": "string"}},
+          "json_ld": {"type": ["array", "object"]},
+          "issues": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

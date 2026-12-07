@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/section_write.json",
+  "title": "Section Writer",
+  "input": {
+    "description": "item.data with the outline (from outline_build) and the evidence it may use.",
+    "type": "object",
+    "required": ["outline"],
+    "properties": {"outline": {"type": "object"}, "evidence": {"type": "array"}, "keyword": {"type": "string"}}
+  },
+  "output": {
+    "description": "item.data of each output item. The article itself is item.formats.article (markdown), the H1 is item.title.",
+    "type": "object",
+    "required": ["outline"],
+    "properties": {
+      "word_count": {"type": "integer", "minimum": 0},
+      "evidence_ids_used": {"type": "array", "items": {"type": "string"}},
+      "writing_notes": {"type": "array", "items": {"type": "string"}},
+      "keyword": {"type": "string"}
+    }
+  }
+}

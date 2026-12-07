@@ -1,0 +1,36 @@
+key: onboarding
+name: Client Onboarding
+team: platform
+kind: primary
+order: 10
+description: Reads a provider's website (sitemap, pages, text) and proposes a starting configuration for the SEO and Lead
+  rooms — brand name and voice, cities, courses, seed keyword templates, feeds, sitemaps, platform, suggested
+  connections, dataset fields and a schedule. Every value comes with the page it was found on; nothing is invented.
+plain_language: Reads your website and suggests how to set up your agents, showing where each suggestion came from.
+doing: Reading your website to suggest a setup
+avatar: {color: "#475569", accessory: glasses}
+base: site_auditor
+runner: aentazo.agents.platform.onboarding.run
+contract: packages/contracts/schemas/agents/onboarding.json
+model: fast
+prompts: {system: prompts/agents/onboarding.md}
+temperature: 0.2
+max_tokens: 300
+tools_allowlist: []
+budgets: {max_model_calls: 4, max_tokens: 20000, max_tool_calls: 120, timeout_s: 600, max_items: 100}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [prompts, budgets, rules, model, substeps]
+effect: none
+config:
+  - {key: site_url, label: Website, type: text, default: "", placeholder: "https://www.example.com"}
+  - {key: max_pages, label: Max pages to read, type: number, default: 12, min: 1, max: 50}
+  - key: start_from_input
+    label: Read the URL given to the run
+    type: boolean
+    default: true
+    help: "When a run is started with a URL, read that site instead of the workspace domain."
+sample_input: {url: "https://www.example.com/"}
+version: 1.0.0

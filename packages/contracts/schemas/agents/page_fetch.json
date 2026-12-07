@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/page_fetch.json",
+  "title": "Page Fetcher",
+  "input": {"description": "Items with a URL (pages to fetch). Passthrough items and items without a URL are left alone.", "type": "object"},
+  "output": {
+    "description": "Every input item; fetched pages carry the fetch result (the HTML stays in the team's scratch space, not here).",
+    "type": "object",
+    "properties": {
+      "http_status": {"type": ["integer", "null"]},
+      "final_url": {"type": ["string", "null"]},
+      "content_type": {"type": ["string", "null"]},
+      "fetched": {"type": "boolean"},
+      "fetch_error": {"type": "string"},
+      "blocked_by_robots": {"type": "boolean"},
+      "bytes": {"type": "integer", "minimum": 0}
+    }
+  }
+}

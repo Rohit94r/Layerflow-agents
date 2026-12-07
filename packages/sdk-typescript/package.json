@@ -1,7 +1,7 @@
 {
-  "name": "@layerflow/sdk",
+  "name": "@aentazo/sdk",
   "version": "1.0.0",
-  "description": "TypeScript client for the LayerFlow public API: content, datasets, assistant, workflow/agent runs, webhook verification.",
+  "description": "TypeScript client for the Aentazo public API: content, datasets, assistant, workflow/agent runs, webhook verification.",
   "license": "UNLICENSED",
   "type": "module",
   "main": "dist/index.js",

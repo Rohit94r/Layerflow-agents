@@ -1,0 +1,25 @@
+key: image_insert
+name: Image Inserter
+team: seo
+kind: subagent
+group: create
+order: 40
+description: >
+  Stores each chosen image in the workspace media folder, inserts it after its declared heading with alt text,
+  credit and licence, and records every image (or the reason a slot stayed empty) on the content.
+plain_language: Places each picture in the right spot with its credit and licence.
+doing: Placing pictures with their credits
+avatar: {color: "#be185d", accessory: beanie}
+base: image_finder
+runner: aentazo.subagents.create.image_insert.run
+contract: packages/contracts/schemas/agents/image_insert.json
+model: none
+tools_allowlist: [image.upload, content.save]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 300, timeout_s: 1200, max_items: 50}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

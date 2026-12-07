@@ -7,25 +7,20 @@ import json
 import pytest
 from pydantic import BaseModel
 
-from app.platform.context import (
-    AgentContext,
-    AgentOutputError,
-    TenantSnapshot,
-    inline_refs,
-    parse_json,
-    structured,
-)
-from app.providers.base import ModelResult
+from aentazo.core.agent import AgentContext, AgentOutputError, TenantSnapshot, inline_refs, parse_json, structured
+from aentazo.providers.base import ModelResult
 
 
-class SectionOut(BaseModel):
+class OutlineSection(BaseModel):
     key: str
     heading: str
 
 
 class OutlineOut(BaseModel):
+    """A nested schema with a property literally named "title" (the flattener must keep it)."""
+
     title: str
-    sections: list[SectionOut]
+    sections: list[OutlineSection]
 
 
 def test_parse_json_tolerates_fences_and_chatter():

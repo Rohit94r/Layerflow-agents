@@ -1,0 +1,42 @@
+"""Image Finder & Inserter ("image_agent") as its whole team: search → alt text → insert → render check. Every slot is
+filled or listed under no_image with a reason; every image has a licence/credit and non-empty alt text."""
+
+from __future__ import annotations
+
+from aentazo.harness.contracts import check_output
+from aentazo.harness.registry import get_registry
+from aentazo.platform.flow import FlowItem
+from aentazo.platform.media import is_open
+from tests.agents.seo_create_helpers import ARTICLE, run_team, team
+
+CONFIG = {"image_providers": ["openverse", "wikimedia"], "min_width": 600, "require_open_license": True}
+SLOTS = [{"slot": "hero", "after_heading": "", "query": "college campus pune", "purpose": "Lead image"},
+         {"slot": "s2", "after_heading": "Key facts at a glance", "query": "students in a lab", "purpose": "Supporting image"},
+         {"slot": "s3", "after_heading": "How to compare the options", "query": "engineering students", "purpose": "Closing image"}]
+
+
+def draft() -> FlowItem:
+    md = "\n".join(ln for ln in ARTICLE.splitlines() if not ln.startswith("!["))
+    return FlowItem(title="Best BTech Colleges in Pune: What the Figures Show", formats={"article": md},
+                    data={"keyword": "best btech colleges in pune", "image_slots": [dict(s) for s in SLOTS]})
+
+
+async def test_every_slot_filled_or_explained_with_licence_and_alt(tenant):
+    step: dict = {}
+    async with team(tenant, "image_agent", config=CONFIG, step=step) as (rctx, cfg):
+        out = await run_team(rctx, cfg, [draft()])
+    data = out[0].data
+    placed = {i["slot"]: i for i in data["images"]}
+    empty = {n["slot"]: n for n in data["no_image"]}
+    for s in SLOTS:
+        assert (s["slot"] in placed) != (s["slot"] in empty), f"slot {s['slot']} is either filled or explained, never both or neither"
+    assert all(n.get("reason") for n in empty.values())
+    for img in placed.values():
+        assert img["alt"].strip() and len(img["alt"]) <= 125
+        assert img["license"] and is_open(img["license"]) and img["credit"]
+    assert "hero" in placed and out[0].image_url == placed["hero"]["url"]
+    md = out[0].formats["article"]
+    assert all(f"]({img['url']}" in md for img in placed.values()), "every recorded image is in the article"
+    assert data["image_check"]["ok"] is True and data["image_check"]["images"] == len(placed)
+    assert [r["key"] for r in step["substeps"]] == ["image_search", "alt_text_write", "image_insert", "image_agent"]
+    assert check_output(get_registry().get("image_agent"), out) == []

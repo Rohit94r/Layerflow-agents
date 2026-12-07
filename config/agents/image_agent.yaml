@@ -1,0 +1,39 @@
+key: image_agent
+name: Image Finder & Inserter
+team: seo
+kind: primary
+order: 50
+description: >
+  Finds openly licensed images for every image slot of an article, writes alt text, stores each image in the
+  workspace media folder, inserts it with credit and licence, and checks every inserted image actually loads. An
+  empty slot is always recorded with the reason.
+plain_language: Adds free-to-use pictures to each article, with credits, and checks they load.
+doing: Choosing and placing pictures
+avatar: {color: "#db2777", accessory: beanie}
+base: image_finder
+runner: aentazo.agents.seo.image_agent.run
+contract: packages/contracts/schemas/agents/image_agent.json
+model: fast
+prompts: {system: prompts/agents/image_agent.md}
+temperature: 0.1
+max_tokens: 120
+tools_allowlist: [image.hash]
+budgets: {max_model_calls: 60, max_tokens: 60000, max_tool_calls: 600, timeout_s: 2400, max_items: 20}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [prompts, tools_allowlist, budgets, approval, rules, model, substeps, schedule]
+config:
+  - key: image_providers
+    label: Image sources
+    type: multiselect
+    default: [openverse, wikimedia]
+    options:
+      - {value: openverse, label: Openverse}
+      - {value: wikimedia, label: Wikimedia Commons}
+  - {key: min_width, label: Minimum image width (px), type: number, default: 600, min: 0, max: 4000}
+  - {key: require_open_license, label: Only openly licensed images (CC0 / public domain / CC BY / CC BY-SA), type: boolean,
+     default: true}
+effect: none
+version: 1.0.0

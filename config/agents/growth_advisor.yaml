@@ -1,0 +1,38 @@
+key: growth_advisor
+name: SEO Growth Advisor
+team: seo
+kind: primary
+order: 100
+description: >-
+  Prioritised recommendations computed from your real records only (site audit, keyword map, page plan, live
+  checks, content and an optional Search Console export). Every recommendation cites its records; nothing is
+  invented and nothing promises rankings.
+plain_language: Tells you the next most useful things to do, and shows the proof for each one.
+doing: Working out what to do next
+avatar: {color: "#334155", accessory: headset}
+base: report_builder
+runner: aentazo.agents.seo.growth_advisor.run
+contract: packages/contracts/schemas/agents/growth_advisor.json
+model: none
+tools_allowlist: [dataset.query, content.list, gsc.import]
+budgets: {max_model_calls: 3, max_tokens: 12000, max_tool_calls: 20, timeout_s: 600, max_items: 100}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: audit_dataset, label: Audit dataset, type: dataset, default: ""}
+  - {key: keyword_map_dataset, label: Keyword map dataset, type: dataset, default: ""}
+  - {key: page_plan_dataset, label: Page plan dataset, type: dataset, default: ""}
+  - {key: live_checks_dataset, label: Live checks dataset, type: dataset, default: ""}
+  - key: gsc_csv
+    label: Search Console export (CSV)
+    type: textarea
+    default: ""
+    help: "Optional: paste Performance, Export, CSV (queries or pages). Numbers are read, never estimated."
+  - {key: max_recommendations, label: Max recommendations, type: number, default: 20, min: 1, max: 100}
+  - {key: report_title, label: Report title, type: text, default: "", help: "Empty = the agent name + report."}
+  - {key: report_narrative, label: Add a short written summary, type: boolean, default: true}
+version: 1.0.0

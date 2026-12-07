@@ -1,0 +1,25 @@
+key: live_verify
+name: Live Checker
+team: seo
+kind: subagent
+group: deliver
+order: 51
+description: Opens every published URL and checks that it answers 200 and that its title, meta description, canonical,
+  Open Graph tags and JSON-LD match what was stored, and that the lead image loads. Mismatches are flagged and saved,
+  never hidden.
+plain_language: Visits each new page after it goes live and checks that everything arrived exactly as approved.
+doing: Checking the live pages
+avatar: {color: "#10b981", accessory: glasses}
+base: auto_publisher
+runner: aentazo.subagents.deliver.live_verify.run
+contract: packages/contracts/schemas/agents/live_verify.json
+model: none
+tools_allowlist: [content.list, web.fetch, image.hash, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 160, timeout_s: 600, max_items: 50}
+retry: {attempts: 2, backoff_s: 5, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: []
+effect: none
+version: 1.0.0

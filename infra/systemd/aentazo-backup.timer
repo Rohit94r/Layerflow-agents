@@ -1,0 +1,10 @@
+# sudo cp infra/systemd/aentazo-backup.* /etc/systemd/system/ && sudo systemctl enable --now aentazo-backup.timer
+[Unit]
+Description=Daily Aentazo backup at 02:00
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

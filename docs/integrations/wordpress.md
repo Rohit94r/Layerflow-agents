@@ -2,45 +2,48 @@
 
 ## Option A: no plugin (fastest)
 
-LayerFlow publishes straight into WordPress through its built-in REST API.
+Aentazo publishes straight into WordPress through its built-in REST API.
 
-1. In WordPress: **Users → Profile → Application Passwords** → name it `LayerFlow` → **Add**. Copy the password.
-2. In LayerFlow: **Connections → WordPress → Set up**:
-   - Site URL `https://clientblog.com`, username, application password
-   - Post status: *Publish* or *Save as draft* (draft lets the client review in WP too)
-   - **Test**: checks the credentials against `/wp-json/wp/v2/users/me`.
-3. Add the connection to the pipeline's **Auto Publisher**.
+1. In WordPress: **Users → Profile → Application Passwords** → name it `Aentazo` → **Add**. Copy the password.
+2. In Aentazo: **Connections → WordPress → Set up**:
+   - Site URL `https://clientblog.com`, username and the application password
+   - Post status: *Publish* or *Save as draft* (draft lets the client review in WordPress too)
+   - **Test** checks the credentials against `/wp-json/wp/v2/users/me`.
+3. In the SEO Room, pick this connection in **Publisher & Verifier → Customise**, or leave that setting empty to use
+   every publishing connection.
 
 Posts arrive with title, content, excerpt, tags and slug.
 
-## Option B: the LayerFlow Connector plugin (more features)
+## Option B: the Aentazo Connector plugin (more features)
 
-[`integrations/wordpress/layerflow-connector/`](../../integrations/wordpress/layerflow-connector/layerflow-connector.php) is one PHP file.
+[`integrations/wordpress/aentazo-connector/`](../../integrations/wordpress/aentazo-connector/aentazo-connector.php)
+is a single PHP file.
 
-**Install:** zip the `layerflow-connector` folder → WP Admin → Plugins → Add New → Upload → Activate.
+**Install:** zip the `aentazo-connector` folder, then in WP Admin go to Plugins → Add New → Upload → Activate.
 
-**Configure:** Settings → LayerFlow:
+**Configure:** Settings → Aentazo:
 
 | Field | Value |
 | --- | --- |
-| LayerFlow URL | `https://agents.yourcompany.com` |
+| Aentazo URL | `https://agents.yourcompany.com` |
 | Server API key | key with `content:read` + `datasets:read` (stays on the server) |
-| Assistant key (public) | key with **only** `assistant:chat` (visible in the page source) |
-| Webhook secret | the same secret as the LayerFlow **Webhook** connection |
+| Assistant key (public) | key with **only** `assistant:chat` (it is visible in the page source) |
+| Webhook secret | the same secret as the Aentazo **Webhook** connection |
 | New posts | Publish / Draft / Pending review |
 
-Then in LayerFlow add a **Webhook** connection with URL `https://clientblog.com/wp-json/layerflow/v1/publish` and that value as the signing secret.
+Then, in Aentazo, add a **Webhook** connection with the URL `https://clientblog.com/wp-json/aentazo/v1/publish` and
+that same value as the signing secret.
 
 What the plugin adds:
 
-- **Idempotent publishing**: re-publishing updates the same post (matched by LayerFlow id).
-- **SEO meta** written for Yoast, Rank Math and AIOSEO (title tag + meta description from the SEO agent).
+- **Idempotent publishing:** re-publishing updates the same post (matched by its Aentazo id).
+- **SEO fields** written for Yoast, Rank Math and AIOSEO (title tag and meta description from the SEO agents).
 - **Shortcodes** for any page or post:
 
 ```text
-[layerflow_assistant dataset="colleges" title="Compare colleges"]
-[layerflow_table dataset="colleges" fields="name,city,fees_total,avg_package,placement_rate" sort="nirf_rank:asc"]
-[layerflow_posts limit="5" tag="admissions"]
+[aentazo_assistant dataset="products" title="Compare products"]
+[aentazo_table dataset="products" fields="name,price,rating" sort="price:asc"]
+[aentazo_posts limit="5" tag="admissions"]
 ```
 
-`layerflow_table` and `layerflow_posts` render server-side (good for SEO) and are cached for 5–10 minutes.
+`aentazo_table` and `aentazo_posts` render on the server (good for SEO) and are cached for 5–10 minutes.

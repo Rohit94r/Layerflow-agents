@@ -19,10 +19,10 @@ export default function PlatformPage() {
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const o = q.data;
   return (
-    <div className="mx-auto max-w-[1200px]">
+    <div className="w-full max-w-none">
       <PageHeader title="Platform" subtitle="Every client workspace at a glance." />
       {!o ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-[92px] rounded-xl" />
@@ -31,19 +31,19 @@ export default function PlatformPage() {
           <Skeleton className="h-72 rounded-xl" />
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Kpi label="Clients" value={num(o.totals.workspaces)} hint={`${o.totals.agents} agents · ${o.totals.pipelines} workflows`} />
             <Kpi label="Runs · 24h" value={num(o.totals.runs_24h)} hint={o.totals.failed_24h ? `${o.totals.failed_24h} failed` : "No failures"} tone={o.totals.failed_24h ? undefined : "ok"} />
             <Kpi label="Content · 7d" value={num(o.totals.content_7d)} hint={`${o.totals.published_7d} published`} />
             <Kpi label="Queue" value={`${o.queue.running} / ${o.queue.queued}`} hint="running / queued" />
           </div>
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 [&>*]:min-w-0">
-            <Card className="p-5 lg:col-span-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+            <Card className="p-4 lg:col-span-2">
               <p className="mb-3 text-[13.5px] font-semibold text-ink">Runs across all clients · 14 days</p>
               <RunsChart data={o.runs_by_day} height={220} />
             </Card>
-            <Card className="p-5">
+            <Card className="p-4">
               <div className="mb-3 flex items-center justify-between">
                 <p className="text-[13.5px] font-semibold text-ink">Models</p>
                 <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-ink-2">{o.provider}</span>
@@ -73,7 +73,7 @@ export default function PlatformPage() {
               </Link>
             </Card>
           </div>
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 [&>*]:min-w-0">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 [&>*]:min-w-0">
             <Card className="lg:col-span-2">
               <div className="flex items-center justify-between px-5 pt-4 pb-2">
                 <p className="text-[13.5px] font-semibold text-ink">Clients</p>
@@ -106,7 +106,7 @@ export default function PlatformPage() {
                 ))}
               </ul>
             </Card>
-            <Card className="p-5">
+            <Card className="p-4">
               <p className="mb-3 text-[13.5px] font-semibold text-ink">Across clients</p>
               <ul className="space-y-3">
                 {o.activity.slice(0, 8).map((a) => (

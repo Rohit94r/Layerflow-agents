@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/sitemap_read.json",
+  "title": "Sitemap Reader",
+  "input": {"description": "Optional items with a start URL (used when no site URL is configured).", "type": "object"},
+  "output": {
+    "description": "One item per discovered page (data {url, discovered_via}), then the input items with passthrough = true.",
+    "type": "object",
+    "properties": {
+      "url": {"type": "string", "minLength": 1},
+      "discovered_via": {"enum": ["sitemap", "links", "input"]},
+      "passthrough": {"type": "boolean"}
+    }
+  }
+}

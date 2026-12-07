@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/crm_push.json",
+  "title": "CRM Sender",
+  "input": {"description": "Scored leads (category from the Lead Scorer).", "type": "object"},
+  "output": {
+    "description": "Every input item; qualifying leads carry the CRM delivery record.",
+    "type": "object",
+    "properties": {
+      "crm_status": {"enum": ["sent", "failed", "not_configured"]},
+      "crm": {
+        "type": "object",
+        "required": ["status", "at"],
+        "properties": {
+          "status": {"enum": ["sent", "failed"]},
+          "http_status": {"type": ["integer", "null"]},
+          "response_id": {"type": ["string", "null"]},
+          "at": {"type": "string"},
+          "error": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}
