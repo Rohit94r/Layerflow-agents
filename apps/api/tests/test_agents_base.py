@@ -7,9 +7,25 @@ import json
 import pytest
 from pydantic import BaseModel
 
-from app.agents.base import AgentContext, AgentOutputError, TenantSnapshot, inline_refs, parse_json, structured
-from app.agents.writer import OutlineOut
+from app.platform.context import (
+    AgentContext,
+    AgentOutputError,
+    TenantSnapshot,
+    inline_refs,
+    parse_json,
+    structured,
+)
 from app.providers.base import ModelResult
+
+
+class SectionOut(BaseModel):
+    key: str
+    heading: str
+
+
+class OutlineOut(BaseModel):
+    title: str
+    sections: list[SectionOut]
 
 
 def test_parse_json_tolerates_fences_and_chatter():

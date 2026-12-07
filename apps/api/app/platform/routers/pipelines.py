@@ -19,6 +19,7 @@ from app.core.security import encrypt_secret
 from app.models import Agent, ContentItem, Job, Pipeline, PipelineRun, PipelineVersion, User
 from app.platform.catalog import ConfigError, validate_config
 from app.platform.routers.agents import events_query
+from app.platform.routers.common import owned
 from app.platform.runtime import event_row, resume_run, start_run, tenant_agents
 from app.platform.schemas import (
     PipelinePatch,
@@ -29,7 +30,6 @@ from app.platform.schemas import (
     TriggerWrite,
 )
 from app.platform.serializers import iso, pipeline_out, run_out
-from app.routers.common import owned
 
 router = APIRouter(tags=["pipelines"])
 

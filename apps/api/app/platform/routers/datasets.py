@@ -25,9 +25,9 @@ from app.platform.datasets import (
     validate_fields,
 )
 from app.platform.plans import check_records
+from app.platform.routers.common import owned
 from app.platform.schemas import ChatRequest, DatasetPatch, DatasetWrite, ImportIn, RecordPatch, RecordWrite
 from app.platform.serializers import dataset_out, record_out
-from app.routers.common import owned
 from app.services.slug import slugify
 
 router = APIRouter(tags=["datasets"])

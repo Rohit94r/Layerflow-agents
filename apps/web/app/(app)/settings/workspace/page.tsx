@@ -1,8 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Newspaper } from "lucide-react";
-import Link from "next/link";
+import { Check, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Banner, Button, Card, CardHeader, Dialog, Field, Input, PageHeader, QueryView, Select, Skeleton, Toggle, cn } from "@/components/ui";
 import { usePermissions } from "@/components/platform/kit";
@@ -20,7 +19,6 @@ const MODULES: { value: Module; label: string; description: string }[] = [
   { value: "pipelines", label: "Workflows", description: "Agents, workflows, runs and content." },
   { value: "datasets", label: "Datasets", description: "Structured records your agents collect and your site reads." },
   { value: "assistant", label: "Assistant", description: "Real-time Q&A and comparisons over a dataset, with the embed widget." },
-  { value: "newsroom", label: "Newsroom", description: "The editorial newsroom: feed, studio, review, SEO, calendar and social." },
 ];
 
 const FALLBACK_ZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "Australia/Sydney", "UTC"];
@@ -257,21 +255,66 @@ function WorkspaceForm({ ws }: { ws: WorkspaceFull }) {
         </div>
       </form>
 
-      {ws.modules.includes("newsroom") ? (
-        <Link href="/settings" className="group flex items-center gap-4 rounded-xl border border-line bg-surface p-4 shadow-sm transition-colors hover:border-line-strong">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
-            <Newspaper className="size-4" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13.5px] font-medium text-ink">Newsroom settings</span>
-            <span className="block text-xs text-ink-2">Persona, sources, publishing schedule and SEO defaults.</span>
-          </span>
-          <ArrowRight className="size-4 text-muted transition-transform group-hover:translate-x-0.5" />
-        </Link>
-      ) : null}
+      <PublishingSlots ws={ws} />
 
       <DangerZone ws={ws} />
     </div>
+  );
+}
+
+const SLOT = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function PublishingSlots({ ws }: { ws: WorkspaceFull }) {
+  const perms = usePermissions();
+  const reason = perms.reason("workspace.manage");
+  const qc = useQueryClient();
+  const initial = useMemo(() => [...(ws.publishing_slots ?? [])].sort(), [ws]);
+  const [slots, setSlots] = useState<string[]>(initial);
+  const [draft, setDraft] = useState("");
+  const dirty = JSON.stringify([...slots].sort()) !== JSON.stringify(initial);
+  const add = () => {
+    if (!SLOT.test(draft) || slots.includes(draft)) return;
+    setSlots([...slots, draft].sort());
+    setDraft("");
+  };
+  const save = useAction(
+    () =>
+      patch<WorkspaceFull>(`/workspaces/${ws.slug}`, { publishing_slots: slots }),
+    {
+      success: "Publishing slots saved",
+      invalidate: [["me"]],
+      onSuccess: (w) => qc.setQueryData(["workspace", ws.slug], w),
+    },
+  );
+  return (
+    <Card>
+      <CardHeader title="Publishing slots" subtitle={`One post per slot, in the workspace timezone (${ws.timezone}). Approved content is scheduled into the next free slot.`} />
+      <div className="space-y-4 p-4 sm:p-5">
+        {slots.length ? (
+          <div className="flex flex-wrap gap-2">
+            {slots.map((t) => (
+              <span key={t} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface-2 py-1 pr-1.5 pl-2.5 text-[13px] font-medium text-ink tabular">
+                {t}
+                <button type="button" disabled={Boolean(reason)} onClick={() => setSlots(slots.filter((x) => x !== t))} className="rounded p-0.5 text-muted hover:bg-surface-3 hover:text-ink disabled:opacity-40" aria-label={`Remove ${t}`}>
+                  <X className="size-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[12.5px] text-muted">No slots yet, so the backend default applies. Add times like 10:00 and 16:00.</p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Input type="time" value={draft} onChange={(e) => setDraft(e.target.value)} className="w-32" aria-label="New slot time" disabled={Boolean(reason)} />
+          <Button onClick={add} disabledReason={reason ?? (SLOT.test(draft) ? (slots.includes(draft) ? "Already added" : null) : "Pick a time")}>
+            Add slot
+          </Button>
+          <Button variant="primary" className="ml-auto" loading={save.isPending} disabledReason={reason ?? (dirty ? null : "No changes to save")} onClick={() => save.mutate(undefined)}>
+            Save slots
+          </Button>
+        </div>
+      </div>
+    </Card>
   );
 }
 

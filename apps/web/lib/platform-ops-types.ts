@@ -1,8 +1,8 @@
 // LayerFlow Platform — wave 2 contract: teams & roles, agent catalogue & plans, agent lifecycle + live activity,
-// tool registry, workflow steps v2, packages, external execution API, usage/quotas, audit, notifications, platform admin.
+// tool registry, workflow steps v2, rooms, external execution API, usage/quotas, audit, notifications, platform admin.
 // Mirrors the FastAPI serializers. Endpoint list: docs/platform/API.md §5–§7.
 
-import type { Agent, AgentCategory, AgentKind, Blueprint, ConnectionKind, FlowItem, Module, RunStatus } from "./platform-types";
+import type { Agent, AgentCategory, AgentKind, ConnectionKind, FlowItem, Module, RunStatus } from "./platform-types";
 
 /* ------------------------------------------------------------------ */
 /* Teams, roles, sign-up                                                */
@@ -137,6 +137,7 @@ export interface CatalogAgent {
   capabilities: string[];
   tools: string[]; // ToolInfo keys it uses
   integrations: ConnectionKind[]; // optional/required connections
+  room: "seo" | "leads" | null;
   required_config: string[]; // config keys the user must fill
   example_workflows: string[];
   pricing: { tier: "free" | "pro" | "enterprise"; price_inr_month: number | null; note: string | null };
@@ -301,23 +302,6 @@ export interface PipelineVersion {
 }
 
 /* ------------------------------------------------------------------ */
-/* Packages (versioned blueprints)                                      */
-/* ------------------------------------------------------------------ */
-
-export interface WorkflowPackage extends Blueprint {
-  version: string;
-  required_integrations: ConnectionKind[];
-  catalog_agents: string[]; // CatalogAgent keys it installs
-  installed: { version: string; at: string; upgrade_available: boolean } | null;
-}
-
-export interface PackageInstallResult {
-  created: { agents: number; pipelines: number; datasets: number };
-  skipped: string[]; // names that already existed (never overwritten)
-  package: { key: string; version: string };
-}
-
-/* ------------------------------------------------------------------ */
 /* External execution (public API for client websites/apps)             */
 /* ------------------------------------------------------------------ */
 
@@ -388,6 +372,7 @@ export interface WorkspaceAdminFields {
   status: "active" | "suspended";
   plan: PlanKey;
   website: string | null;
+  publishing_slots: string[]; // SEO Room publishing slots, local "HH:MM"
 }
 
 export type { Module };

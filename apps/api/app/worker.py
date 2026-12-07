@@ -1,8 +1,8 @@
 """Worker process: `python -m app.worker`.
 
-Two lanes so a 20-minute CPU generation never blocks a publish: the model lane runs MODEL_CONCURRENCY jobs
-(default 1), the io lane runs fetch/publish jobs in parallel. Housekeeping: heartbeat, visibility-timeout
-recovery, scheduler tick, discovery cadence, model/disk health alerts, daily retention."""
+Two lanes so a long CPU generation never blocks a publish or an email send: the model lane runs MODEL_CONCURRENCY
+jobs (default 1), the io lane runs network jobs in parallel. Housekeeping: heartbeat, visibility-timeout recovery,
+scheduler tick (scheduled workflows, scheduled posts), model/disk health alerts, daily retention."""
 
 from __future__ import annotations
 
@@ -15,91 +15,41 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import update
 
-from app.agents import orchestrator
-from app.agents.base import AgentContext, InsufficientEvidence, TenantSnapshot
-from app.agents.state import STAGE_ORDER, IllegalTransition
 from app.core.audit import audit
 from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.core.logging import configure_logging, job_id_var
-from app.models import Article, Job, KVState, Tenant, WorkerHeartbeat
+from app.models import Job, Tenant, WorkerHeartbeat
+from app.platform.context import AgentContext, TenantSnapshot
 from app.providers.registry import GuardedProvider, get_provider
 from app.queue import jobs as q
 from app.services import alerts
 from app.services.fetcher import Fetcher
-from app.services.tenant_settings import effective
 
 log = logging.getLogger("app.worker")
 
 
 async def _handle(ctx: AgentContext, job: Job) -> dict[str, Any]:
+    """Route a claimed job to its handler. Add a new job type here and in app/queue/jobs.py (lane + priority)."""
     p = job.payload or {}
     t = job.type
-    if t == "discover":
-        from app.agents.discovery import run_discovery
-
-        return await run_discovery(ctx, source_id=p.get("source_id"))
-    if t == "research":
-        from app.agents.research import run_research
-
-        return await run_research(ctx, job.article_id)
-    if t == "write":
-        from app.agents.writer import run_writer
-
-        return await run_writer(ctx, job.article_id, instruction=p.get("instruction"), revision=int(p.get("revision", 0)))
-    if t == "edit":
-        from app.agents.editor import run_editor
-
-        return await run_editor(ctx, job.article_id, instruction=p.get("instruction"))
-    if t == "seo":
-        from app.agents.seo import run_seo
-
-        return await run_seo(ctx, job.article_id, instruction=p.get("instruction"))
-    if t == "qa":
-        from app.agents.critic import run_critic
-
-        return await run_critic(ctx, job.article_id)
-    if t == "publish":
-        from app.agents.publisher import run_publish
-
-        return await run_publish(ctx, uuid.UUID(p["publication_id"]))
-    if t == "social":
-        from app.agents.distribution import run_social_generate
-
-        return await run_social_generate(ctx, uuid.UUID(p["article_id"]))
-    if t == "distribute":
-        from app.agents.distribution import run_distribute
-
-        return await run_distribute(ctx, uuid.UUID(p["social_post_id"]))
-    if t == "crawl_inventory":
-        from app.agents.crawl import crawl_inventory
-
-        return await crawl_inventory(ctx, max_pages=int(p.get("max_pages", 250)))
-    if t == "crawl_competitors":
-        from app.agents.crawl import crawl_competitors
-
-        return await crawl_competitors(ctx)
-    if t == "eval":
-        from app.agents.evals import run_eval
-
-        return await run_eval(ctx, suite=p.get("suite", "critic"), case_ids=p.get("case_ids"))
-    if t == "maintenance":
-        from app.agents.maintenance import run_maintenance
-
-        return await run_maintenance(p, ctx.tenant.id)
-    if t == "pipeline_run":
+    if t == "pipeline_run":  # run a room's workflow (agents in order)
         from app.platform.runtime import execute_run
 
         return await execute_run(ctx, uuid.UUID(p["run_id"]))
-    if t == "content_publish":
+    if t == "content_publish":  # deliver approved content to the client's website / channels
         from app.platform.publishing import run_content_publish
 
         return await run_content_publish(
             ctx, uuid.UUID(p["content_id"]), p.get("connection_ids"), job_attempts=job.attempts, max_attempts=job.max_attempts,
             retry_offset=int(p.get("retry_offset", 0)),
         )
+    if t == "email_send":  # send one approved Lead Room outreach email (cap, suppression and pacing re-checked)
+        from app.platform.outreach import run_email_send
+
+        return await run_email_send(ctx, uuid.UUID(p["message_id"]))
     raise q.PermanentError(f"No handler for job type {t}")
 
 
@@ -121,7 +71,7 @@ class Worker:
             tenant = await db.get(Tenant, job.tenant_id)
             snapshot = TenantSnapshot.of(tenant)
         ctx = AgentContext(
-            tenant=snapshot, provider=self.provider, fetcher=self.fetcher, job_id=job.id, article_id=job.article_id, worker_id=self.worker_id
+            tenant=snapshot, provider=self.provider, fetcher=self.fetcher, job_id=job.id, worker_id=self.worker_id
         )
         self.running[job.id] = job.type
         log.info("job start", extra={"job_type": job.type, "tenant": snapshot.slug})
@@ -129,10 +79,6 @@ class Worker:
         beat_task = asyncio.create_task(self._job_heartbeat(job.id))
         try:
             result = await _handle(ctx, job)
-        except InsufficientEvidence as exc:
-            await self._blocked(job, str(exc))
-            await ctx.log(str(exc), level="warn")
-            return "blocked"
         except q.JobError as exc:
             return await self._failed(ctx, job, str(exc), retryable=exc.retryable, retry_after=exc.retry_after_s)
         except asyncio.CancelledError:
@@ -159,47 +105,20 @@ class Worker:
     async def _succeeded(self, job: Job, result: dict[str, Any]) -> None:
         async with session_factory()() as db:
             row = await db.get(Job, job.id)
-            if row.type in STAGE_ORDER and row.article_id:
-                article = await db.get(Article, row.article_id)
-                if article is not None:
-                    try:
-                        nxt = await orchestrator.on_stage_success(db, article, row.type, row, result)
-                    except IllegalTransition as exc:
-                        # The article moved on while the job ran (e.g. archived by a user): keep its state.
-                        log.warning("skip routing after %s: %s", row.type, exc)
-                        nxt = None
-                    if nxt is not None:
-                        result = {**result, "next_job": str(nxt.id)}
             audit(db, tenant_id=row.tenant_id, actor_type="agent", actor_id=row.type, action="job.done", entity="job", entity_id=row.id,
-                  detail={"type": row.type, "article_id": str(row.article_id) if row.article_id else None})
+                  detail={"type": row.type})
             await q.complete(db, row, result)
-
-    async def _blocked(self, job: Job, reason: str) -> None:
-        async with session_factory()() as db:
-            row = await db.get(Job, job.id)
-            if row.article_id:
-                article = await db.get(Article, row.article_id)
-                if article is not None:
-                    await orchestrator.on_stage_blocked(db, article, reason)
-            await q.complete(db, row, {"outcome": "needs_sources", "reason": reason})
 
     async def _failed(self, ctx: AgentContext, job: Job, error: str, *, retryable: bool, retry_after: float | None) -> str:
         async with session_factory()() as db:
             row = await db.get(Job, job.id)
             status = await q.fail(db, row, error, retryable=retryable, retry_after_s=retry_after)
             if status in ("failed", "dead"):
-                if row.type in STAGE_ORDER and row.article_id:
-                    article = await db.get(Article, row.article_id)
-                    if article is not None:
-                        await orchestrator.on_stage_failed(db, article, row.type, error)
                 audit(db, tenant_id=row.tenant_id, actor_type="agent", actor_id=row.type, action="job.failed", entity="job",
                       entity_id=row.id, detail={"error": error[:500], "status": status})
                 await db.commit()
-        if status in ("failed", "dead") and job.type == "publish":
-            from app.agents.publisher import on_publish_failed
-
-            await on_publish_failed(uuid.UUID(job.payload["publication_id"]), error)
-            await alerts.send("publish_failed", f"Publish failed for publication {job.payload['publication_id']}: {error[:200]}")
+        if status in ("failed", "dead") and job.type == "content_publish":
+            await alerts.send("publish_failed", f"Publish failed for content {job.payload.get('content_id')}: {error[:200]}")
         level = "warn" if status == "queued" else "error"
         await ctx.log(
             f"{job.type} failed: {error[:300]}" + (" — will retry" if status == "queued" else f" — {status}"), level=level
@@ -258,15 +177,14 @@ class Worker:
                         if stale:
                             log.warning("re-queued %d stale job(s)", len(stale))
                 if due("scheduler", timedelta(seconds=self.s.scheduler_tick_s)):
-                    from app.agents.scheduler import tick
+                    from app.platform.publishing import tick_scheduled_content
                     from app.platform.scheduler import tick_pipelines
 
                     async with session_factory()() as db:
-                        await tick(db)
-                    async with session_factory()() as db:
                         await tick_pipelines(db)
-                if due("discovery", timedelta(minutes=5)):
-                    await self._discovery_cadence()
+                    async with session_factory()() as db:
+                        if await tick_scheduled_content(db):
+                            await db.commit()
                 if due("model", timedelta(minutes=5)):
                     await self._check_model()
                 if due("disk", timedelta(hours=1)):
@@ -274,7 +192,7 @@ class Worker:
                     if du["used_pct"] >= self.s.disk_alert_pct:
                         await alerts.send("disk", f"Disk {du['used_pct']}% used ({du['free_gb']} GB free)")
                 if due("retention", timedelta(hours=24)) and utcnow() - started > timedelta(minutes=10):
-                    from app.agents.maintenance import apply_retention
+                    from app.platform.maintenance import apply_retention
 
                     log.info("retention: %s", await apply_retention())
             except Exception:
@@ -293,21 +211,6 @@ class Worker:
             else:
                 row.last_seen = utcnow()
                 row.info = info
-            await db.commit()
-
-    async def _discovery_cadence(self) -> None:
-        async with session_factory()() as db:
-            for tenant in (await db.execute(select(Tenant))).scalars():
-                dcfg = effective(tenant.settings).get("discovery", {})
-                interval = int(dcfg.get("interval_minutes", 30))
-                if interval <= 0:
-                    continue
-                state = (
-                    await db.execute(select(KVState).where(KVState.tenant_id == tenant.id, KVState.key == "discovery.last_run"))
-                ).scalar_one_or_none()
-                last_at = datetime.fromisoformat(state.value["at"]) if state and state.value.get("at") else None
-                if last_at is None or utcnow() - last_at >= timedelta(minutes=interval):
-                    await q.enqueue(db, tenant_id=tenant.id, type="discover", payload={"scheduled": True}, dedupe_key="discover:all")
             await db.commit()
 
     async def _check_model(self) -> None:

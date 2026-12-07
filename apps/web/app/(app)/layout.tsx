@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/shell";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { enterDemo } from "@/lib/demo/mode";
 import { useMe } from "@/lib/hooks";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -33,14 +32,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
           <h1 className="text-xl font-semibold text-ink">The LayerFlow backend isn&apos;t running</h1>
           <p className="max-w-md text-sm text-muted">
-            Start the API and worker to see real data, or explore the full product on sample data. Demo mode runs entirely in
-            your browser, so nothing is saved or sent anywhere.
+            Start the API and worker (see docs/setup/local-dev.md), then retry.
           </p>
           <div className="flex gap-2">
-            <Button variant="primary" onClick={() => enterDemo("/")}>
-              Explore the live demo
-            </Button>
-            <Button onClick={() => me.refetch()}>Retry</Button>
+            <Button variant="primary" onClick={() => me.refetch()}>Retry</Button>
           </div>
         </div>
       );

@@ -23,4 +23,4 @@ for m in "${MODEL_FAST:-qwen2.5:3b-instruct}" "${MODEL_WRITER:-qwen2.5:7b-instru
 done
 
 $COMPOSE exec -T ollama ollama ps
-echo "Models ready. Measure real speed with: docker compose exec api python /srv/layerflow/scripts/bench_model.py"
+echo "Models ready. Measure real speed with: docker compose -f docker-compose.yml exec api python /srv/layerflow/scripts/bench_model.py"

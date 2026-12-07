@@ -4,7 +4,7 @@ Set these up in **Integrations → Connections → Add**. Secret fields are encr
 
 ## LinkedIn
 Posts through LinkedIn's official API when an access token exists. Without one, posts are marked **manual** (copy-ready in Content).
-- **Author URN**: `urn:li:organization:<id>` (company page) or a member URN. Leave empty to use the newsroom's LinkedIn integration.
+- **Author URN**: `urn:li:organization:<id>` (company page) or a member URN. Without it (or without a token) posts are marked manual.
 - **Access token**: from a LinkedIn developer app with `w_organization_social` (company) or `w_member_social` (member). Company posting needs LinkedIn's app review.
 
 ## Telegram

@@ -2,6 +2,8 @@
 
 Target: **Hostinger KVM 8** (8 vCPU · 32 GB RAM · 400 GB NVMe), **Ubuntu 24.04** template. Time: about 30 minutes, most of it the first build and model downloads.
 
+On a smaller budget, buy **KVM 4 (4 vCPU / 16 GB)** and follow [the 16 GB guide](vps-kvm4-16gb.md) instead — it uses the same installer plus `scripts/vps/tune-16gb.sh`.
+
 ## 0. Before you start
 
 1. **Buy the VPS** and pick the **Ubuntu 24.04 (plain OS)** template. Set a root password or SSH key.
@@ -26,10 +28,29 @@ The script asks for the domain and admin login once, then:
 | `.env` | Created from `.env.example` with generated secrets (`APP_SECRET_KEY`, `POSTGRES_PASSWORD`, `TOKEN_ENCRYPTION_KEY`), mode 600 |
 | Stack | Builds and starts postgres, api, worker, web, ollama, caddy |
 | Models | Pulls and warms `qwen2.5:3b-instruct`, `qwen2.5:7b-instruct`, `nomic-embed-text` (~7 GB download) |
-| Demo | Optionally creates the MarketPulse and CollegeCompass demo workspaces |
+| First client | Optionally creates a client workspace with the SEO Room and Lead Room |
 | Boot | systemd: starts on boot; daily database backup at 02:00 |
 
 Open `https://agents.yourcompany.com` and sign in with the admin account. That account is the **platform admin** and can open every client workspace.
+
+### Server that already hosts another project
+
+`install.sh` detects this (something already listens on 80/443, or other containers run) and then:
+
+- leaves the firewall, swap and ports 80/443 alone;
+- starts LayerFlow's own Caddy on `127.0.0.1:8088` over plain HTTP (override with `LAYERFLOW_PORT=...`);
+- applies the 16 GB profile automatically when the server has under 24 GB RAM (skip with `LAYERFLOW_SKIP_TUNE=1`).
+
+Then add one block to the proxy that already owns 80/443, for example in its Caddyfile:
+
+```
+agents.yourcompany.com {
+	reverse_proxy 127.0.0.1:8088 { flush_interval -1 }
+}
+```
+
+Force or disable the mode with `LAYERFLOW_SHARED=1` / `LAYERFLOW_SHARED=0`. Non-interactive install:
+`DOMAIN=agents.example.com ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='...' sudo -E bash scripts/vps/install.sh`.
 
 ## 2. Verify
 

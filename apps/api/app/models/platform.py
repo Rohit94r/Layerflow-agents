@@ -156,6 +156,10 @@ class ContentItem(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow)
     published_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Set when a reviewer schedules the post; the worker publishes it at this time (status "scheduled") to
+    # `publish_to` (connection ids; empty = the workflow's publisher connections, else the website connections).
+    scheduled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    publish_to: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
 
 
 class Connection(Base):

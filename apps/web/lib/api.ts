@@ -1,7 +1,7 @@
 // Same-origin JSON client for /api/v1. Session = HTTP-only cookie; CSRF = double-submit (lf_csrf cookie → header).
-// Active workspace = localStorage["lf-workspace"], sent as X-Workspace. In demo mode no request leaves the browser:
-// everything is answered by the in-memory mock backend in lib/demo/.
-import { isDemoMode, WORKSPACE_KEY } from "./demo/mode";
+// Active workspace = localStorage["lf-workspace"], sent as X-Workspace.
+
+export const WORKSPACE_KEY = "lf-workspace";
 
 export const API_BASE = "/api/v1";
 
@@ -72,20 +72,7 @@ export function setActiveWorkspace(slug: string | null) {
   }
 }
 
-async function demoApi<T>(path: string, opts: Options): Promise<T> {
-  const { demoFetch, isDemoError } = await import("./demo");
-  const query: Record<string, string> = {};
-  for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== "") query[k] = String(v);
-  try {
-    return await demoFetch<T>(opts.method ?? "GET", path, query, opts.body, Boolean(opts.text), opts.workspace);
-  } catch (e) {
-    if (isDemoError(e)) throw new ApiError(e.status, e.code, e.message);
-    throw e;
-  }
-}
-
 export async function api<T>(path: string, opts: Options = {}): Promise<T> {
-  if (isDemoMode()) return demoApi<T>(path, opts);
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Accept: opts.text ? "text/html" : "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
@@ -147,7 +134,7 @@ const FRIENDLY: Record<string, (e: ApiError) => string> = {
   upgrade_required: (e) => `${e.message.replace(/\.$/, "")}. Upgrade the plan to use this agent.`,
   workspace_suspended: () => "This workspace is suspended, so nothing can run. Contact your LayerFlow admin.",
   workspace_forbidden: () => "You don't have access to this workspace.",
-  network_error: () => "Cannot reach the LayerFlow API. Start the backend, or explore the live demo instead.",
+  network_error: () => "Cannot reach the LayerFlow API. Check that the backend is running.",
 };
 
 export function errorMessage(e: unknown): string {

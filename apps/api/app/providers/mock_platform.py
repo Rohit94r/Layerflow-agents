@@ -124,7 +124,7 @@ def custom_llm(c: dict[str, Any]) -> dict[str, Any]:
     for f in c.get("fields") or []:
         t = f.get("type", "text")
         out[f["key"]] = (truncate_words(" ".join(_sents(text)[:2]) or text, 300) if t in ("text", "url", "date")
-                         else [] if t == "list" else None)
+                         else [] if t == "list" else 7 if t in ("number", "rating") else None)
     return out
 
 
@@ -194,7 +194,41 @@ def alt_text(c: dict[str, Any]) -> dict[str, Any]:
     return {"alt": _pad(base[:170], 3)}
 
 
+def outreach_email(c: dict[str, Any]) -> dict[str, Any]:
+    """A plain, rule-following draft built only from the lead and offer it was given."""
+    lead = c.get("lead") or {}
+    company = lead.get("company") or c.get("title") or "your team"
+    detail = truncate_words((c.get("summary") or "").split(".")[0], 120) or f"the work {company} does"
+    sender = ", ".join(x for x in (c.get("sender_name"), c.get("sender_company")) if x) or "The team"
+    cta = c.get("call_to_action") or "Would a short call next week be useful?"
+    if int(c.get("step") or 1) > 1:
+        subject = "Re: " + (lead.get("previous_subject") or f"An idea for {company}")
+        body = f"Hi {company} team,\n\nJust following up on my note from last week. {cta}\n\nBest,\n{sender}"
+    else:
+        subject = f"An idea for {company}"[:90]
+        body = (f"Hi {company} team,\n\nI came across {company} and noticed: {detail}. "
+                f"{truncate_words(str(c.get('offer') or ''), 200)}\n\n{cta}\n\nBest,\n{sender}")
+    return {"subject": subject, "body": body}
+
+
+def seo_brief(c: dict[str, Any]) -> dict[str, Any]:
+    """A brief built only from the evidence it was given (competitor headings, questions)."""
+    kw = c.get("keyword") or "the topic"
+    shared = list(c.get("common_headings") or [])
+    heads = [f"What is {kw}?"] + shared[:4] + ["Costs and what affects them", "How to choose", "Common mistakes"]
+    seen: set[str] = set()
+    outline = []
+    for h in heads:
+        if h.lower() not in seen:
+            seen.add(h.lower())
+            outline.append({"heading": h, "points": [f"Explain {h.lower()} for someone searching '{kw}'", "Give one concrete example"]})
+    return {"angle": f"A clearer, more practical answer to '{kw}' than the pages that rank today.", "outline": outline[:8],
+            "faq": list(c.get("questions") or [])[:5], "must_cover": shared[:3]}
+
+
 PLATFORM_TASKS = {
+    "seo_brief": seo_brief,
+    "outreach_email": outreach_email,
     "extract_list": extract_list,
     "alt_text": alt_text,
     "fact_check": fact_check,

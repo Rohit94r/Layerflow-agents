@@ -53,6 +53,20 @@ TOOLS: dict[str, ToolInfo] = {
                  "web", ["network:public"], _obj(url=S, robots=B), _obj(status=N, url=S, bytes=N), timeout_s=45, retries=1),
         ToolInfo("web.search", "Search the web", "News search via Google News RSS; DuckDuckGo Lite HTML only where robots.txt allows.",
                  "web", ["network:public"], _obj(query=S, engine=S, limit=N), _obj(results=ARR), timeout_s=45, retries=1),
+        ToolInfo("web.search_api", "Search the web (API)", "Web search through the workspace's search API connection "
+                 "(Brave, Serper.dev or Google Programmable Search).", "web", ["network:public"], _obj(connection_id=S, query=S, limit=N),
+                 _obj(results=ARR), requires_connection=["search_api"], timeout_s=45, retries=1),
+        ToolInfo("seo.gsc", "Search Console data", "Read-only Search Analytics (queries, pages, clicks, impressions, position) from the "
+                 "workspace's Google Search Console connection.", "web", ["network:public"],
+                 _obj(connection_id=S, start=S, end=S, dimensions=ARR, row_limit=N), _obj(rows=ARR),
+                 requires_connection=["search_console"], timeout_s=60, retries=1),
+        ToolInfo("web.serp", "Search results + questions", "Search results with People Also Ask questions and related searches, through "
+                 "the workspace's search API connection (for SEO content briefs).", "web", ["network:public"],
+                 _obj(connection_id=S, query=S, limit=N), _obj(results=ARR, questions=ARR, related=ARR),
+                 requires_connection=["search_api"], timeout_s=45, retries=1),
+        ToolInfo("outreach.draft", "Draft an outreach email", "Save a personalised email as a draft in the Outreach review queue "
+                 "(never sends; suppressed and already-contacted addresses are skipped).", "data", ["outreach:write"],
+                 _obj(email=S, subject=S, body=S, campaign=S, step=N), _obj(status=S, message_id=S), timeout_s=30),
         ToolInfo("rss.read", "Read a feed", "Fetch and parse an RSS/Atom feed.", "web", ["network:public"], _obj(url=S), _obj(items=ARR),
                  timeout_s=45, retries=1),
         ToolInfo("sitemap.read", "Read a sitemap", "Fetch a sitemap (or sitemap index) and list page URLs.", "web", ["network:public"],
@@ -83,8 +97,6 @@ TOOLS: dict[str, ToolInfo] = {
                  ["network:public"], _obj(url=S), _obj(url=S, width=N, height=N, credit=S), timeout_s=45),
         ToolInfo("links.collect", "Collect links", "Links on a page, made absolute and canonical (tracking stripped), with include/exclude patterns.",
                  "web", [], _obj(url=S, same_site=B, include=ARR, exclude=ARR), _obj(links=ARR), timeout_s=30),
-        ToolInfo("doc.read", "Read a document", "Download a PDF (within the size cap) and extract its text page by page.", "web",
-                 ["network:public"], _obj(url=S, max_pages=N), _obj(text=S, pages=N, title=S), timeout_s=120, retries=1),
         ToolInfo("image.search", "Search open-license images", "Openverse and Wikimedia Commons search with licence and credit.", "web",
                  ["network:public"], _obj(provider=S, query=S, limit=N), _obj(images=ARR), timeout_s=45, retries=1),
         ToolInfo("image.hash", "Fingerprint an image", "Download a thumbnail (size-capped) and compute a perceptual dHash.", "web",
@@ -112,15 +124,20 @@ KIND_TOOLS: dict[str, list[str]] = {
     "fact_checker": ["model.generate"],
     "site_auditor": ["web.fetch", "sitemap.read", "seo.analyze", "links.collect"],
     "image_finder": ["web.fetch", "image.discover", "image.search", "image.hash", "model.generate"],
-    "change_detector": ["dataset.read", "dataset.upsert"],
     "http_action": ["http.request"],
     "notifier": ["notify.send"],
     "report_builder": ["model.generate", "content.save"],
     "link_collector": ["web.fetch", "sitemap.read", "links.collect"],
-    "document_reader": ["web.fetch", "doc.read", "ai.extract"],
     "page_watcher": ["web.fetch", "html.extract"],
     "keyword_researcher": ["suggest.keywords", "web.fetch"],
-    "comparer": ["dataset.read", "content.save"],
+    "lead_finder": ["web.search_api", "web.fetch"],
+    "internal_linker": ["content.save"],
+    "rank_tracker": ["seo.gsc", "dataset.upsert"],
+    "serp_analyst": ["web.serp", "web.fetch", "html.extract", "model.generate"],
+    "outreach_writer": ["model.generate", "outreach.draft"],
+    "followup_picker": [],
+    "content_monitor": ["web.fetch", "seo.analyze"],
+    "dataset_picker": [],
 }
 
 Impl = Callable[..., Awaitable[Any]]

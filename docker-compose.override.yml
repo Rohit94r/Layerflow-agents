@@ -17,16 +17,12 @@ services:
       APP_BASE_URL: http://localhost:3000
     volumes:
       - ./apps/api/app:/app/app
-      - ./prompts:/srv/layerflow/prompts
       - ./config:/srv/layerflow/config
-      - ./templates:/srv/layerflow/templates
 
   worker:
     volumes:
       - ./apps/api/app:/app/app
-      - ./prompts:/srv/layerflow/prompts
       - ./config:/srv/layerflow/config
-      - ./templates:/srv/layerflow/templates
 
   web:
     ports: ["127.0.0.1:3000:3000"]

@@ -28,7 +28,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[str]] = {
 # Read-only access for platform admins in workspaces they are not a member of (audited as support_access).
 SUPPORT_PERMISSIONS = frozenset({"view", INSIGHT})
 
-# The newsroom's original user roles map onto workspace roles: an editor wrote and approved, a reviewer approved.
+# Legacy user roles map onto workspace roles: an editor wrote and approved, a reviewer approved.
 LEGACY_ROLE = {"owner": "owner", "editor": "operator", "reviewer": "operator"}
 
 

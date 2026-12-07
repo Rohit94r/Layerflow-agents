@@ -16,6 +16,10 @@ import type { Workspace } from "@/lib/platform-types";
 import { INDUSTRIES, industryLabel, useSwitchWorkspace, useWorkspace } from "@/lib/workspace";
 
 type W = Workspace & Partial<WorkspaceAdminFields>;
+const ROOM_OPTIONS = [
+  { key: "seo", name: "SEO Room", blurb: "Keyword research, daily researched articles for review, scheduled publishing and site audits." },
+  { key: "leads", name: "Lead Room", blurb: "Finds and scores companies, drafts personal cold emails for your approval, sends follow-ups." },
+];
 const SWATCHES = ["#0f766e", "#2563eb", "#c2410c", "#be123c", "#4d7c0f", "#7c3aed", "#0e7490", "#334155"];
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -40,6 +44,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
   const [name, setName] = useState("");
   const [industry, setIndustry] = useState("news_media");
   const [picked, setPicked] = useState<string[]>([]);
+  const [rooms, setRooms] = useState<string[]>([]);
   const [color, setColor] = useState(SWATCHES[1]);
   const [domain, setDomain] = useState("");
   const [created, setCreated] = useState<{ ws: Workspace; activated: number; failed: string[] } | null>(null);
@@ -53,6 +58,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
       setIndustry("news_media");
       setColor(SWATCHES[1]);
       setDomain("");
+      setRooms([]);
       setCreated(null);
       setBusy(null);
     }
@@ -64,7 +70,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
   const create = async () => {
     setBusy("Creating the workspace…");
     try {
-      const ws = await post<Workspace>("/workspaces", { name: name.trim(), industry, brand_color: color, domain: domain || null });
+      const ws = await post<Workspace>("/workspaces", { name: name.trim(), industry, brand_color: color, domain: domain || null, ...(rooms.length ? { rooms } : {}) });
       let activated = 0;
       const failed: string[] = [];
       for (const key of picked) {
@@ -83,7 +89,8 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
       setBusy(null);
     }
   };
-  const steps = ["Name", "Industry", "Starter agents", "Brand"];
+  const toggleRoom = (k: string) => setRooms((r) => (r.includes(k) ? r.filter((x) => x !== k) : [...r, k]));
+  const steps = ["Name", "Industry", "Rooms", "Starter agents", "Brand"];
   const canNext = step === 0 ? name.trim().length > 1 : true;
   const free = items.filter((a) => a.pricing.tier === "free");
   const shownStarters = [...popular(free), ...free.filter((a) => !POPULAR_KEYS.includes(a.key))];
@@ -153,6 +160,26 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
             </div>
           ) : null}
           {step === 2 ? (
+            <div>
+              <p className="mb-3 text-[13px] text-ink-2">Rooms are ready-made teams. Pick the ones this client needs; they can be installed or topped up later from Rooms.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {ROOM_OPTIONS.map((r) => {
+                  const on = rooms.includes(r.key);
+                  return (
+                    <button key={r.key} type="button" onClick={() => toggleRoom(r.key)} aria-pressed={on} className={cn("flex items-start gap-3 rounded-xl border p-4 text-left", on ? "border-accent bg-accent-soft" : "border-line hover:border-line-strong")}>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13.5px] font-semibold text-ink">{r.name}</span>
+                        <span className="block text-[12px] text-ink-2">{r.blurb}</span>
+                      </span>
+                      <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border", on ? "border-accent bg-accent-solid text-white" : "border-line-strong")}>{on ? <Check className="size-3" /> : null}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-3 text-[12px] text-muted">{rooms.length ? `${rooms.length} room${rooms.length === 1 ? "" : "s"} selected` : "No rooms: start with an empty workspace."}</p>
+            </div>
+          ) : null}
+          {step === 3 ? (
             catalog.isPending ? (
               <Skeleton className="h-48" />
             ) : (
@@ -185,7 +212,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
               </div>
             )
           ) : null}
-          {step === 3 ? (
+          {step === 4 ? (
             <div className="space-y-5">
               <Field label="Brand colour" hint="Used as the accent colour in this client's workspace.">
                 <ColorPicker value={color} onChange={setColor} />
@@ -200,7 +227,7 @@ function NewClientWizard({ open, onClose }: { open: boolean; onClose: () => void
                 <span>
                   <span className="block text-[13.5px] font-semibold text-ink">{name || "New client"}</span>
                   <span className="block text-[12px] text-muted">
-                    {industryLabel(industry)} · {picked.length} starter agent{picked.length === 1 ? "" : "s"}
+                    {industryLabel(industry)} · {rooms.length} room{rooms.length === 1 ? "" : "s"} · {picked.length} starter agent{picked.length === 1 ? "" : "s"}
                   </span>
                 </span>
               </div>

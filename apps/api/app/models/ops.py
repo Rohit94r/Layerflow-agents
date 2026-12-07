@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid, text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, Uuid, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, BigIntPK, JSONType, UTCDateTime, new_id, utcnow
@@ -21,13 +21,12 @@ class Job(Base):
             postgresql_where=text("status = 'queued'"),
             sqlite_where=text("status = 'queued'"),
         ),
-        Index("jobs_article_idx", "article_id", "created_at"),
+        Index("jobs_tenant_created_idx", "tenant_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
     type: Mapped[str] = mapped_column(String(32), nullable=False)
-    article_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")  # queued|running|done|failed|dead
     priority: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
@@ -45,66 +44,20 @@ class Job(Base):
 
 
 class JobEvent(Base):
-    """Human-readable progress log lines streamed to the Studio over SSE."""
+    """Human-readable progress log lines for a job."""
 
     __tablename__ = "job_events"
-    __table_args__ = (Index("job_events_article_idx", "article_id", "id"),)
+    __table_args__ = (Index("job_events_job_idx", "job_id", "id"),)
 
     id: Mapped[int] = mapped_column(BigIntPK, primary_key=True, autoincrement=True)
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
-    article_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     level: Mapped[str] = mapped_column(String(16), nullable=False, default="info")
     message: Mapped[str] = mapped_column(Text, nullable=False)
     data: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
-class Publication(Base):
-    __tablename__ = "publications"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    article_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), nullable=False)
-    version_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
-    target: Mapped[str] = mapped_column(String(32), nullable=False)  # ten_static | wordpress | webhook | export
-    # scheduled | publishing | published | failed | cancelled | rolled_back
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="scheduled")
-    scheduled_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
-    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
-    remote_id: Mapped[str | None] = mapped_column(Text)
-    live_url: Mapped[str | None] = mapped_column(Text)
-    idempotency_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
-    content_hash: Mapped[str | None] = mapped_column(String(64))
-    last_error: Mapped[str | None] = mapped_column(Text)
-    artifact_path: Mapped[str | None] = mapped_column(Text)
-    warnings: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
-    late: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    created_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
-
-
-class SocialPost(Base):
-    __tablename__ = "social_posts"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    article_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), nullable=False)
-    platform: Mapped[str] = mapped_column(String(32), nullable=False, default="linkedin")
-    text: Mapped[str] = mapped_column(Text, nullable=False)
-    hook: Mapped[str | None] = mapped_column(Text)
-    cta: Mapped[str | None] = mapped_column(Text)
-    link: Mapped[str | None] = mapped_column(Text)
-    hashtags: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
-    image_url: Mapped[str | None] = mapped_column(Text)
-    image_spec: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
-    # draft | draft_ready | approved | publishing | published | failed
-    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
-    remote_urn: Mapped[str | None] = mapped_column(Text)
-    published_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
-    last_error: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
 
 class ModelRun(Base):
@@ -115,7 +68,6 @@ class ModelRun(Base):
     tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     agent: Mapped[str] = mapped_column(String(64), nullable=False)
     job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
-    article_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     prompt_version: Mapped[str | None] = mapped_column(Text)
     model: Mapped[str] = mapped_column(Text, nullable=False)
     provider: Mapped[str | None] = mapped_column(String(32))
@@ -146,56 +98,6 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
-class EvalCase(Base):
-    __tablename__ = "eval_cases"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    case_key: Mapped[str | None] = mapped_column(String(64))
-    category: Mapped[str] = mapped_column(String(32), nullable=False)
-    input: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False)
-    expected: Mapped[dict[str, Any] | None] = mapped_column(JSONType)
-    label: Mapped[str | None] = mapped_column(String(16))  # good | bad | edge | adversarial
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
-
-
-class EvalRun(Base):
-    __tablename__ = "eval_runs"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
-    agent: Mapped[str] = mapped_column(String(64), nullable=False)
-    model: Mapped[str] = mapped_column(Text, nullable=False)
-    scores: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False)
-    details: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, nullable=False, default=list)
-    passed: Mapped[int] = mapped_column(Integer, nullable=False)
-    total: Mapped[int] = mapped_column(Integer, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
-
-
-class SitePage(Base):
-    """Own-site inventory (site='own') and competitor pages (site=<competitor key>)."""
-
-    __tablename__ = "site_pages"
-    __table_args__ = (UniqueConstraint("tenant_id", "site", "url"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    site: Mapped[str] = mapped_column(String(64), nullable=False, default="own")
-    url: Mapped[str] = mapped_column(Text, nullable=False)
-    status_code: Mapped[int | None] = mapped_column(Integer)
-    title: Mapped[str | None] = mapped_column(Text)
-    h1: Mapped[str | None] = mapped_column(Text)
-    headline: Mapped[str | None] = mapped_column(Text)
-    meta_description: Mapped[str | None] = mapped_column(Text)
-    canonical: Mapped[str | None] = mapped_column(Text)
-    og: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
-    has_jsonld: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    word_count: Mapped[int | None] = mapped_column(Integer)
-    headings: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
-    first_paragraph: Mapped[str | None] = mapped_column(Text)
-    signals: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
-    fetched_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
 
 
 class WorkerHeartbeat(Base):

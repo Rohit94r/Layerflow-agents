@@ -6,7 +6,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     CONTENT_ROOT=/srv/layerflow \
-    SITE_ROOT=/data/site \
     ARTIFACTS_DIR=/data/artifacts \
     FETCH_CACHE_DIR=/data/cache \
     BACKUP_DIR=/data/backups
@@ -23,15 +22,12 @@ RUN mkdir -p app && touch app/__init__.py && pip install . && rm -rf app build *
 COPY apps/api/ ./
 RUN pip install --no-deps . && chmod +x /app/docker-entrypoint.sh
 
-# Versioned editorial content the agents read at runtime.
-COPY prompts/ /srv/layerflow/prompts/
+# Platform config read at runtime (agent catalogue).
 COPY config/ /srv/layerflow/config/
-COPY templates/ /srv/layerflow/templates/
-COPY evals/ /srv/layerflow/evals/
 COPY scripts/ /srv/layerflow/scripts/
 
-RUN mkdir -p /data/site /data/artifacts /data/cache /data/backups \
-    && chown -R layerflow:layerflow /data /srv/layerflow/evals
+RUN mkdir -p /data/artifacts /data/cache /data/backups \
+    && chown -R layerflow:layerflow /data
 USER layerflow
 
 EXPOSE 8000

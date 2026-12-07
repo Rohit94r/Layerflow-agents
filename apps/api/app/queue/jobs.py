@@ -13,30 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import session_factory, utcnow
 from app.models import Job, JobEvent
 
-# pipeline_run executes a platform pipeline (model-bound); content_publish delivers platform content to
-# website connections (network-bound, so it never waits behind a long generation).
-MODEL_LANE = frozenset({"research", "write", "edit", "seo", "qa", "social", "eval", "pipeline_run"})
-IO_LANE = frozenset(
-    {"discover", "publish", "distribute", "crawl_inventory", "crawl_competitors", "maintenance", "content_publish"}
-)
+# pipeline_run executes a room workflow (model-bound); content_publish delivers approved content to a client's website
+# and email_send sends one approved outreach email (network-bound, so they never wait behind a long generation).
+MODEL_LANE = frozenset({"pipeline_run"})
+IO_LANE = frozenset({"content_publish", "email_send"})
 JOB_TYPES = MODEL_LANE | IO_LANE
 
 DEFAULT_PRIORITY = {
-    "publish": 10,
     "content_publish": 15,
-    "distribute": 20,
-    "research": 50,
-    "write": 50,
-    "edit": 50,
-    "seo": 50,
-    "qa": 50,
-    "social": 60,
+    "email_send": 20,
     "pipeline_run": 70,
-    "discover": 100,
-    "crawl_inventory": 150,
-    "crawl_competitors": 160,
-    "eval": 200,
-    "maintenance": 250,
 }
 BACKOFF_S = (30, 120, 600)
 ACTIVE_STATUSES = ("queued", "running")
@@ -66,14 +52,13 @@ async def enqueue(
     tenant_id: uuid.UUID,
     type: str,
     payload: dict[str, Any] | None = None,
-    article_id: uuid.UUID | None = None,
     priority: int | None = None,
     max_attempts: int = 3,
     available_at: datetime | None = None,
     created_by: uuid.UUID | None = None,
     dedupe_key: str | None = None,
 ) -> Job:
-    """Add a job. If an identical active job exists (same type + article/dedupe key) it is returned instead,
+    """Add a job. If an identical active job exists (same type + dedupe key) it is returned instead,
     so double clicks never create duplicate work."""
     if type not in JOB_TYPES:
         raise ValueError(f"Unknown job type {type}")
@@ -81,19 +66,13 @@ async def enqueue(
     if dedupe_key:
         payload["dedupe_key"] = dedupe_key
     existing_q = select(Job).where(Job.tenant_id == tenant_id, Job.type == type, Job.status.in_(ACTIVE_STATUSES))
-    if article_id is not None:
-        existing_q = existing_q.where(Job.article_id == article_id)
-        existing = (await db.execute(existing_q.limit(1))).scalar_one_or_none()
-        if existing is not None:
-            return existing
-    elif dedupe_key:
+    if dedupe_key:
         for job in (await db.execute(existing_q)).scalars():
             if (job.payload or {}).get("dedupe_key") == dedupe_key:
                 return job
     job = Job(
         tenant_id=tenant_id,
         type=type,
-        article_id=article_id,
         payload=payload,
         priority=priority if priority is not None else DEFAULT_PRIORITY.get(type, 100),
         max_attempts=max_attempts,
@@ -213,13 +192,12 @@ async def log_event(
     message: str,
     *,
     job_id: uuid.UUID | None = None,
-    article_id: uuid.UUID | None = None,
     level: str = "info",
     data: dict[str, Any] | None = None,
 ) -> None:
-    """Write a progress line in its own short transaction so the Studio sees it immediately."""
+    """Write a progress line in its own short transaction so the dashboard sees it immediately."""
     async with session_factory()() as db:
-        db.add(JobEvent(tenant_id=tenant_id, job_id=job_id, article_id=article_id, level=level, message=message, data=data))
+        db.add(JobEvent(tenant_id=tenant_id, job_id=job_id, level=level, message=message, data=data))
         await db.commit()
 
 

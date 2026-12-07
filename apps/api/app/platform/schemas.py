@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from datetime import datetime
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.platform.catalog import AGENT_KINDS
 
-Module = Literal["newsroom", "pipelines", "datasets", "assistant"]
-ConnectionKind = Literal["nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api"]
+Module = Literal["pipelines", "datasets", "assistant"]
+ConnectionKind = Literal["nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api", "search_api", "search_console"]
 ApiScope = Literal["content:read", "datasets:read", "assistant:chat", "runs:write", "runs:read"]
 Role = Literal["owner", "admin", "developer", "operator", "analyst", "viewer"]
 PlanKey = Literal["free", "starter", "pro", "business", "enterprise"]
@@ -21,6 +22,32 @@ class Body(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+# ---- auth ----
+class LoginIn(Body):
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=512)
+
+
+class RegisterIn(Body):
+    """Self-service sign-up (only when ALLOW_SIGNUP=true)."""
+
+    company: str = Field(min_length=2, max_length=120)
+    name: str = Field(min_length=2, max_length=200)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=512)
+    industry: str | None = Field(default=None, max_length=32)
+    website: str | None = Field(default=None, max_length=300)
+
+
+class SetupIn(Body):
+    """First-run owner account. Only accepted while the instance has no users."""
+
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=512)
+    name: str | None = Field(default=None, min_length=2, max_length=200)
+
+
+# ---- workspaces ----
 class WorkspaceCreate(Body):
     name: str = Field(min_length=2, max_length=120)
     slug: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{1,40}$")
@@ -28,7 +55,7 @@ class WorkspaceCreate(Body):
     brand_color: str | None = Field(default=None, pattern=HEX)
     domain: str | None = Field(default=None, max_length=200)
     timezone: str | None = Field(default=None, max_length=64)
-    blueprint: str | None = None
+    rooms: list[str] | None = Field(default=None, max_length=5)
 
 
 class WorkspacePatch(Body):
@@ -42,6 +69,8 @@ class WorkspacePatch(Body):
     status: Literal["active", "suspended"] | None = None  # platform admin only
     models: dict[Literal["fast", "writer", "embed"], str] | None = None  # per-workspace model profile overrides
     plan: PlanKey | None = None  # platform admin only
+    # SEO Room publishing slots: local times "HH:MM"; approved articles take the next free slot (one post per slot).
+    publishing_slots: list[Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]] | None = Field(default=None, max_length=24)
 
 
 class WorkspaceDelete(Body):
@@ -195,8 +224,19 @@ class ContentPatch(Body):
     variants: list[VariantWrite] | None = Field(default=None, max_length=20)
 
 
+class ContentScheduleIn(Body):
+    """Schedule approved content. No `at` = the next free posting slot (workspace setting publishing.slots)."""
+
+    at: datetime | None = None
+    connection_ids: list[str] | None = Field(default=None, max_length=20)
+
+
 class RejectIn(Body):
     reason: str = Field(default="Rejected", max_length=1000)
+
+
+class RoomInstallIn(Body):
+    inputs: dict[str, Any] | None = None
 
 
 class PublishIn(Body):

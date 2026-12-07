@@ -16,9 +16,9 @@ from app.core.security import hash_token
 from app.models import ApiKey, Connection, Notification, Tenant, WebhookDelivery
 from app.platform.connections import CONNECTION_KINDS, test_connection, write_config
 from app.platform.net import new_fetcher
+from app.platform.routers.common import owned
 from app.platform.schemas import ApiKeyCreate, ConnectionPatch, ConnectionWrite
 from app.platform.serializers import api_key_out, connection_out
-from app.routers.common import owned
 
 router = APIRouter(tags=["connections"])
 KEY_PREFIX = "lf_pk_"

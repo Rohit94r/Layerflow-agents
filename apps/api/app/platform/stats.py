@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import utcnow
 from app.models import Agent, AuditLog, ContentItem, DatasetRecord, Pipeline, PipelineRun, Tenant
 
-ACTIVITY_PREFIXES = ("run.", "content.", "publish.", "dataset.", "agent.", "connection.", "pipeline.", "workspace.", "blueprint.")
+ACTIVITY_PREFIXES = ("run.", "content.", "publish.", "dataset.", "agent.", "connection.", "pipeline.", "workspace.", "room.")
 
 
 async def workspace_stats(db: AsyncSession, tenant_ids: list[uuid.UUID] | None = None) -> dict[uuid.UUID, dict[str, int]]:
@@ -58,7 +58,7 @@ def _kind(action: str, error: bool) -> str:
         return "error"
     head = action.split(".", 1)[0]
     return {"run": "run", "content": "content", "publish": "publish", "dataset": "dataset", "agent": "agent",
-            "connection": "connection", "pipeline": "run", "blueprint": "agent", "workspace": "agent"}.get(head, "agent")
+            "connection": "connection", "pipeline": "run", "room": "agent", "workspace": "agent"}.get(head, "agent")
 
 
 def _status(action: str, detail: dict[str, Any]) -> str:

@@ -1,4 +1,4 @@
-"""Workspaces (clients), blueprints + packages, plans, the operator overview / health and the workspace dashboard."""
+"""Workspaces (clients), rooms (install the SEO / Lead Room), plans, the operator overview / health and the workspace dashboard."""
 
 from __future__ import annotations
 
@@ -18,8 +18,6 @@ from app.core.errors import ApiError, bad_request, not_found
 from app.models import (
     AuditLog,
     ContentItem,
-    EvalCase,
-    EvalRun,
     Job,
     JobEvent,
     Membership,
@@ -30,17 +28,16 @@ from app.models import (
     WorkerHeartbeat,
 )
 from app.platform import stats as st
-from app.platform.blueprints import BLUEPRINTS, PACKAGES, apply_blueprint, package_out
 from app.platform.plans import PLANS, plan_out
-from app.platform.schemas import INDUSTRIES, WorkspaceCreate, WorkspaceDelete, WorkspacePatch
-from app.platform.serializers import agent_out, content_out, dataset_out, pipeline_out, run_out, workspace_out
+from app.platform.schemas import INDUSTRIES, RoomInstallIn, WorkspaceCreate, WorkspaceDelete, WorkspacePatch
+from app.platform.serializers import content_out, run_out, workspace_out
 from app.providers.registry import get_provider
-from app.services.integrations import kv_get, kv_set
+from app.rooms import ROOMS, install_room, room_out
 from app.services.slug import slugify
 
 router = APIRouter(tags=["platform"])
-DEFAULT_MODULES = ["pipelines", "datasets", "assistant"]
-TABLES_WITHOUT_FK = (Job, JobEvent, ModelRun, AuditLog, EvalCase, EvalRun)
+DEFAULT_MODULES = ["pipelines", "datasets"]
+TABLES_WITHOUT_FK = (Job, JobEvent, ModelRun, AuditLog)
 
 
 async def _workspace(db: AsyncSession, principal: Principal, slug: str) -> tuple[Tenant, str | None]:
@@ -84,8 +81,9 @@ async def list_workspaces(principal: Principal = Depends(current_principal), db:
 async def create_workspace(body: WorkspaceCreate, principal: Principal = Depends(platform_admin), db: AsyncSession = Depends(get_db)):
     _check_industry(body.industry)
     _check_tz(body.timezone)
-    if body.blueprint and body.blueprint not in BLUEPRINTS:
-        raise bad_request("unknown_blueprint", f"Unknown blueprint '{body.blueprint}'")
+    unknown = [r for r in body.rooms or [] if r not in ROOMS]
+    if unknown:
+        raise bad_request("unknown_room", f"Unknown room(s): {', '.join(unknown)}. Rooms: {', '.join(ROOMS)}")
     slug = body.slug or re.sub(r"-+", "-", slugify(body.name, max_words=4).strip("-"))[:40] or "workspace"
     if (await db.execute(select(Tenant.id).where(Tenant.slug == slug))).scalar_one_or_none() is not None:
         raise ApiError(409, "slug_taken", f"A workspace with slug '{slug}' already exists")
@@ -93,17 +91,18 @@ async def create_workspace(body: WorkspaceCreate, principal: Principal = Depends
     tenant = Tenant(
         slug=slug, name=body.name, domain=domain, timezone=body.timezone or "Asia/Kolkata",
         industry=body.industry, brand_color=body.brand_color or "#2563eb", plan="free",
-        modules=[] if body.blueprint else list(DEFAULT_MODULES), website=f"https://{domain}" if domain else None,
+        modules=list(DEFAULT_MODULES), website=f"https://{domain}" if domain else None,
         settings={"brand": {"name": body.name, "short_name": body.name[:24], **({"site_url": f"https://{domain}"} if domain else {})}},
     )
     db.add(tenant)
     await db.flush()
     # The operator who creates a client workspace manages it as its owner.
     db.add(Membership(user_id=principal.user.id, tenant_id=tenant.id, role="owner", status="active"))
-    if body.blueprint:
-        await apply_blueprint(db, tenant, body.blueprint, check_quota=False)
+    for key in body.rooms or []:
+        await install_room(db, tenant, key, check_quota=False, by=principal.user.email)
+    rooms = ", ".join(ROOMS[k].name for k in body.rooms or [])
     audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="workspace.created", entity="tenant",
-          entity_id=tenant.id, detail={"message": f"Workspace {tenant.name} created" + (f" from {body.blueprint}" if body.blueprint else "")})
+          entity_id=tenant.id, detail={"message": f"Workspace {tenant.name} created" + (f" with {rooms}" if rooms else "")})
     await db.commit()
     stats = await st.workspace_stats(db, [tenant.id])
     return workspace_out(tenant, stats.get(tenant.id))
@@ -133,6 +132,11 @@ async def patch_workspace(slug: str, body: WorkspacePatch, principal: Principal 
         # Model gateway: "fast"/"writer" agents in this workspace use these tags instead of the instance defaults.
         overrides = {k: v.strip() for k, v in (data.pop("models") or {}).items() if v and v.strip()}
         t.settings = {**(t.settings or {}), "platform_models": overrides}
+    if "publishing_slots" in data:
+        slots = sorted(set(data.pop("publishing_slots") or []))
+        settings = dict(t.settings or {})
+        settings["publishing"] = {**(settings.get("publishing") or {}), "slots": slots}
+        t.settings = settings
     for k, v in data.items():
         if v is not None or k in ("domain", "website"):
             setattr(t, k, v)
@@ -158,51 +162,33 @@ async def delete_workspace(slug: str, body: WorkspaceDelete, principal: Principa
     return Response(status_code=204)
 
 
-# ---------------------------------------------------------------- blueprints + packages
-def _created_out(created: dict[str, list[Any]]) -> dict[str, Any]:
-    agents = {str(a.id): a for a in created["agents"]}
-    return {"agents": [agent_out(a) for a in created["agents"]], "pipelines": [pipeline_out(p, agents) for p in created["pipelines"]],
-            "datasets": [dataset_out(d) for d in created["datasets"]]}
-
-
-@router.get("/blueprints")
-async def list_blueprints(_: Principal = Depends(current_principal)):
-    return {"items": [b.out() for b in BLUEPRINTS.values()]}
-
-
-@router.post("/blueprints/{key}/apply")
-async def apply(key: str, principal: Principal = Depends(require("agents.manage")), db: AsyncSession = Depends(get_db)):
-    if key not in BLUEPRINTS:
-        raise not_found("blueprint")
+# ---------------------------------------------------------------- rooms
+@router.get("/rooms")
+async def list_rooms(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
     tenant = await db.get(Tenant, principal.tenant_id)
-    created = await apply_blueprint(db, tenant, key)
-    audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="blueprint.applied", entity="tenant",
-          entity_id=tenant.id, detail={"message": f"Applied blueprint {BLUEPRINTS[key].name}"})
-    await db.commit()
-    return _created_out(created)
+    return {"items": [await room_out(db, tenant, k) for k in ROOMS]}
 
 
-@router.get("/packages")
-async def list_packages(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
-    return {"items": [package_out(k, await kv_get(db, principal.tenant_id, f"package:{k}")) for k in PACKAGES]}
+@router.get("/rooms/{key}")
+async def get_room(key: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    if key not in ROOMS:
+        raise not_found("room")
+    return await room_out(db, await db.get(Tenant, principal.tenant_id), key)
 
 
-@router.post("/packages/{key}/install")
-async def install_package(key: str, principal: Principal = Depends(require("agents.manage")), db: AsyncSession = Depends(get_db)):
-    if key not in PACKAGES:
-        raise not_found("package")
+@router.post("/rooms/{key}/install")
+async def install_room_route(key: str, body: RoomInstallIn | None = None, principal: Principal = Depends(require("agents.manage")),
+                             db: AsyncSession = Depends(get_db)):
+    """Install (or top up) a room: creates its missing datasets, agents and workflows; never overwrites existing ones."""
+    if key not in ROOMS:
+        raise not_found("room")
     tenant = await db.get(Tenant, principal.tenant_id)
-    bp = BLUEPRINTS[PACKAGES[key]]
-    created = await apply_blueprint(db, tenant, PACKAGES[key], package_key=key)
-    await kv_set(db, tenant.id, f"package:{key}", {"version": bp.version, "at": utcnow().isoformat()})
-    audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="package.installed", entity="tenant",
-          entity_id=tenant.id, detail={"message": f"Installed package {bp.name} v{bp.version}", "skipped": created["skipped"]})
+    created = await install_room(db, tenant, key, body.inputs if body else None, by=principal.user.email)
+    audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="room.installed", entity="tenant",
+          entity_id=tenant.id, detail={"message": f"Installed {ROOMS[key].name} v{ROOMS[key].version}", **created})
     await db.commit()
-    return {
-        "created": {"agents": len(created["new_agents"]), "pipelines": len(created["new_pipelines"]), "datasets": len(created["new_datasets"])},
-        "skipped": created["skipped"],
-        "package": {"key": key, "version": bp.version},
-    }
+    return {"created": {k: created[k] for k in ("datasets", "agents", "pipelines")}, "skipped": created["skipped"],
+            "room": await room_out(db, tenant, key)}
 
 
 @router.get("/plans")

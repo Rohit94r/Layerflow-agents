@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
+import { LineChart,
   ArrowLeft,
   Braces,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
   Newspaper,
   Plug,
   Plus,
+  Search,
   Send,
   Settings2,
   Trash2,
@@ -48,6 +49,8 @@ const FRIENDLY_NAME: Record<ConnectionKind, string> = {
   slack: "Slack",
   discord: "Discord",
   email_smtp: "Email",
+  search_api: "Web search API",
+  search_console: "Google Search Console",
   rest_api: "Any API",
 };
 
@@ -78,6 +81,7 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   MessageCircle,
   Mail,
   Braces,
+  Search,
 };
 const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   nextjs: Triangle,
@@ -90,6 +94,8 @@ const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   slack: Hash,
   discord: MessageCircle,
   email_smtp: Mail,
+  search_api: Search,
+  search_console: LineChart,
   rest_api: Braces,
 };
 
@@ -888,7 +894,7 @@ export async function POST(req: Request) {
 
   const event = JSON.parse(raw) as { event: string; content?: { slug: string } };
   revalidatePath("/", "layout");
-  if (event.content?.slug) revalidatePath(\`/news/\${event.content.slug}\`);
+  if (event.content?.slug) revalidatePath(\`/blog/\${event.content.slug}\`);
   return Response.json({ ok: true, event: event.event });
 }`;
 

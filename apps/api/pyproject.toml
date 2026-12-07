@@ -1,7 +1,7 @@
 [project]
 name = "layerflow-api"
-version = "1.0.0"
-description = "LayerFlow agent engine: API, agents and worker for The Executive Narrative"
+version = "2.0.0"
+description = "LayerFlow: multi-client AI agent rooms (SEO Room, Lead Room) — API, agents and worker"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
@@ -19,16 +19,11 @@ dependencies = [
   "readability-lxml>=0.8.1",
   "lxml-html-clean>=0.4",
   "cssselect>=1.2",
-  "pypdf>=5.0",
   "Pillow>=10.4",
   "charset-normalizer>=3.4",
   "argon2-cffi>=23.1",
-  "jsonschema>=4.23",
-  "pyyaml>=6.0.2",
   "python-dateutil>=2.9",
   "cryptography>=43",
-  "jinja2>=3.1.4",
-  "paramiko>=3.5",
   "tzdata>=2024.2",
 ]
 

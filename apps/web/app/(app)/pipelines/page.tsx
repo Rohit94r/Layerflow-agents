@@ -69,7 +69,7 @@ export default function PipelinesPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <p className="truncate text-[15px] font-semibold text-ink">{p.name}</p>
-                    {!p.enabled ? <StatusPill status="paused" label="Off" /> : null}
+                    {!p.enabled ? <StatusPill status="paused" label="Schedule off" /> : null}
                   </div>
                   {p.description ? <p className="mt-0.5 line-clamp-1 text-[13px] text-ink-2">{p.description}</p> : null}
                   <div className="mt-3 flex flex-wrap items-center gap-1">
@@ -107,7 +107,7 @@ export default function PipelinesPage() {
                     className="relative z-[1]"
                     icon={<Play className="size-3" />}
                     loading={run.isPending && run.variables?.id === p.id}
-                    disabledReason={!p.enabled ? "Workflow is turned off" : perms.reason("agents.run")}
+                    disabledReason={perms.reason("agents.run")}
                     onClick={() => run.mutate(p)}
                   >
                     Run now

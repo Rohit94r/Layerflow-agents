@@ -96,7 +96,7 @@ async def test_cross_tenant_isolation(authed, new_client, worker):
         await db.commit()
         b_content_id = str(b_content.id)
 
-    a = authed  # owner of "ten", not a platform admin
+    a = authed  # owner of "main", not a platform admin
     for path in (f"/agents/{b_agent['id']}", f"/agents/{b_agent['id']}/events", f"/agents/{b_agent['id']}/executions", f"/runs/{b_run['id']}",
                  f"/runs/{b_run['id']}/events", f"/pipelines/{b_pipe['id']}", f"/content/{b_content_id}", f"/datasets/{b_ds['id']}",
                  f"/datasets/{b_ds['id']}/records", f"/connections/{b_conn['id']}/deliveries"):
@@ -152,16 +152,16 @@ async def test_roles_permissions_members_and_last_owner(authed, new_client):
     assert {m["role"] for m in members} == {"owner", "operator"}  # legacy owner + reviewer migrated
     invited = {}
     for role in ("viewer", "operator", "developer", "analyst", "admin"):
-        r = await authed.post(f"{API}/members", json={"email": f"{role}@ten.example", "role": role})
+        r = await authed.post(f"{API}/members", json={"email": f"{role}@main.example", "role": role})
         assert r.status_code == 200, r.text
         invited[role] = r.json()
         assert invited[role]["temp_password"] and invited[role]["member"]["status"] == "invited"
-    assert (await authed.post(f"{API}/members", json={"email": "viewer@ten.example", "role": "viewer"})).status_code == 409
+    assert (await authed.post(f"{API}/members", json={"email": "viewer@main.example", "role": "viewer"})).status_code == 409
 
     clients = {}
     for role, res in invited.items():
         c = new_client()
-        r = await c.post(f"{API}/auth/login", json={"email": f"{role}@ten.example", "password": res["temp_password"]})
+        r = await c.post(f"{API}/auth/login", json={"email": f"{role}@main.example", "password": res["temp_password"]})
         assert r.status_code == 200
         c.headers["X-CSRF-Token"] = c.cookies.get("lf_csrf")
         clients[role] = c
@@ -177,16 +177,14 @@ async def test_roles_permissions_members_and_last_owner(authed, new_client):
     dev_agent = (await clients["developer"].post(f"{API}/agents", json={"name": "Dev agent", "kind": "seo_optimizer"})).json()
     assert await status("operator", "POST", f"/agents/{dev_agent['id']}/pause") == 200
     assert await status("viewer", "POST", f"/agents/{dev_agent['id']}/resume") == 403
-    assert await status("developer", "POST", "/members", {"email": "x@ten.example", "role": "viewer"}) == 403
+    assert await status("developer", "POST", "/members", {"email": "x@main.example", "role": "viewer"}) == 403
     assert await status("developer", "POST", "/connections", {"name": "Hook", "kind": "webhook", "config": {"url": "https://c.example.com", "secret": "s"}}) == 200
     assert await status("operator", "POST", "/api-keys", {"name": "K", "scopes": ["content:read"]}) == 403
     assert await status("analyst", "GET", "/usage") == 200 and await status("analyst", "GET", "/audit") == 200
     assert await status("viewer", "GET", "/usage") == 403
     assert await status("analyst", "POST", "/agents", {"name": "A", "kind": "seo_optimizer"}) == 403
-    # newsroom routes follow the same permissions
-    assert await status("viewer", "POST", "/feed/refresh", {}) == 403
-    assert await status("operator", "PATCH", "/settings/tenant", {"name": "Hacked"}) == 403
-    assert await status("admin", "PATCH", "/settings/tenant", {"name": "TEN"}) == 200
+    assert await status("operator", "PATCH", "/workspaces/main", {"name": "Hacked"}) == 403
+    assert await status("admin", "PATCH", "/workspaces/main", {"name": "Acme"}) == 200
 
     owner_member = next(m for m in (await authed.get(f"{API}/members")).json()["items"] if m["role"] == "owner")
     assert (await clients["admin"].patch(f"{API}/members/{owner_member['id']}", json={"role": "viewer"})).status_code == 403
@@ -223,7 +221,7 @@ async def test_quotas_and_catalogue_entitlement(authed, new_client, monkeypatch)
     await make_tenant()
     b = await login(new_client(), B_EMAIL)
     catalog = (await b.get(f"{API}/catalog")).json()["items"]
-    assert len(catalog) == 48 and all(c["everyday_use"] for c in catalog) and {"seo_site_auditor", "broken_link_checker", "lead_qualifier", "crm_sync", "support_assistant", "event_finder"} <= {c["key"] for c in catalog}
+    assert len(catalog) == 31 and all(c["everyday_use"] for c in catalog) and {"seo_site_auditor", "broken_link_checker", "lead_qualifier", "crm_sync", "lead_finder", "outreach_writer"} <= {c["key"] for c in catalog}
     pro = next(c for c in catalog if c["key"] == "research_analyst")
     assert pro["entitled"] is False and pro["pricing"]["tier"] == "pro"
     r = await b.post(f"{API}/catalog/research_analyst/activate")
@@ -236,7 +234,7 @@ async def test_quotas_and_catalogue_entitlement(authed, new_client, monkeypatch)
         await agent(b, f"Agent {i}")
     r = await b.post(f"{API}/agents", json={"name": "Sixth", "kind": "seo_optimizer"})
     assert r.status_code == 429 and r.json()["error"]["code"] == "quota_exceeded" and r.json()["error"]["details"]["limit"] == 5
-    assert (await b.post(f"{API}/packages/lead_management/install")).status_code == 429
+    assert (await b.post(f"{API}/rooms/seo/install")).status_code == 429
 
     monkeypatch.setitem(plans.PLANS["free"]["limits"], "runs_per_day", 1)
     p = await pipeline(b, "One", [{"agent_id": act["id"]}])
@@ -315,7 +313,7 @@ async def test_sse_stream_yields_events_and_resumes(authed):
     from app.platform.routers.ops import stream_events
 
     async with session_factory()() as db:
-        tid = (await db.execute(select(Tenant.id).where(Tenant.slug == "ten"))).scalar_one()
+        tid = (await db.execute(select(Tenant.id).where(Tenant.slug == "main"))).scalar_one()
     run_id = uuid.uuid4()
     first = await emit(tid, "run.started", "first", run_id=run_id)
     await emit(tid, "step.log", "token=abc123secret should be hidden https://api.telegram.org/bot123:XYZ/sendMessage", run_id=run_id)
@@ -391,60 +389,6 @@ async def test_approval_step_condition_and_on_error(authed, worker):
     assert (await authed.get(f"{API}/notifications")).json()["unread"] == 0
 
 
-# ---------------------------------------------------------------- packages + lead management end to end
-async def test_lead_management_package_end_to_end(authed, worker):
-    packages = {p["key"]: p for p in (await authed.get(f"{API}/packages")).json()["items"]}
-    assert {"college_discovery", "executive_editorial", "news_publishing", "seo_automation", "lead_management", "customer_support",
-            "hackathon_listings", "ecommerce_price_watch"} <= set(packages)
-    assert packages["lead_management"]["required_integrations"] == ["rest_api"] and "crm_sync" in packages["lead_management"]["catalog_agents"]
-    first = (await authed.post(f"{API}/packages/lead_management/install")).json()
-    assert first["created"] == {"agents": 6, "pipelines": 1, "datasets": 1} and first["skipped"] == []
-    again = (await authed.post(f"{API}/packages/lead_management/install")).json()
-    assert again["created"] == {"agents": 0, "pipelines": 0, "datasets": 0} and "Lead Qualifier" in again["skipped"] and "Leads" in again["skipped"]
-    assert (await authed.get(f"{API}/packages")).json()["items"][[p["key"] for p in packages.values()].index("lead_management")]["installed"]["version"] == "1.0.0"
-
-    agents = {a["name"]: a for a in (await authed.get(f"{API}/agents")).json()["items"]}
-    assert agents["CRM Sync"]["source"] == "package" and agents["CRM Sync"]["package_key"] == "lead_management"
-    crm = (await authed.post(f"{API}/connections", json={"name": "CRM", "kind": "rest_api",
-                                                         "config": {"base_url": "https://crm.example.com/api", "auth_value": "Bearer crm-token-1"}})).json()
-    hook = (await authed.post(f"{API}/connections", json={"name": "Team hook", "kind": "webhook",
-                                                          "config": {"url": "https://client.example.com/team", "secret": "team-secret"}})).json()
-    assert (await authed.post(f"{API}/connections/{crm['id']}/test")).json()["ok"] is True
-    cfg = dict(agents["CRM Sync"]["config"])
-    await authed.patch(f"{API}/agents/{agents['CRM Sync']['id']}", json={"config": {**cfg, "connections": [crm["id"]]}})
-    ncfg = dict(agents["Follow-up Notifier"]["config"])
-    await authed.patch(f"{API}/agents/{agents['Follow-up Notifier']['id']}", json={"config": {**ncfg, "connections": [hook["id"]]}})
-
-    pipe = next(p for p in (await authed.get(f"{API}/pipelines")).json()["items"] if p["name"] == "Lead intake")
-    path = pipe["trigger"]["webhook_url"].split("http://testserver", 1)[1]
-    leads = {"items": [
-        {"title": "Riya", "data": {"email": "riya@example.com", "name": "Riya", "course": "MBA (weekend)", "city": "Pune", "message": "Fees?"}},
-        {"title": "Riya again", "data": {"email": "riya@example.com", "name": "Riya", "course": "MBA", "city": "Pune"}},
-        {"title": "Bad", "data": {"email": "not-an-email", "name": "Bad"}},
-        {"title": "Kabir", "data": {"email": "kabir@example.com", "name": "Kabir", "course": "Data Science", "city": "Mumbai"}},
-    ]}
-    run_id = (await authed.post(path, json=leads)).json()["run_id"]
-    await worker.drain()
-    run = (await authed.get(f"{API}/runs/{run_id}")).json()
-    assert run["status"] == "succeeded", run["steps"]
-    assert [s["status"] for s in run["steps"]] == ["succeeded"] * 6 and run["items_out"] == 2
-    ds = next(d for d in (await authed.get(f"{API}/datasets")).json()["items"] if d["slug"] == "leads")
-    recs = {r["key"]: r["data"] for r in (await authed.get(f"{API}/datasets/{ds['id']}/records")).json()["items"]}
-    assert set(recs) == {"riya@example.com", "kabir@example.com"}
-    assert recs["riya@example.com"]["assigned_to"] == "MBA admissions desk" and recs["kabir@example.com"]["assigned_to"] == "Tech courses desk"
-    assert len(CRM_INBOX) == 2 and CRM_INBOX[0].headers["authorization"] == "Bearer crm-token-1"
-    sent = json.loads(CRM_INBOX[0].content)
-    assert sent["email"] == "riya@example.com" and sent["owner"] == "MBA admissions desk"
-    assert len([r for r in WEBHOOK_INBOX if r.headers.get("x-layerflow-event") == "message"]) == 2
-    deliveries = (await authed.get(f"{API}/connections/{crm['id']}/deliveries")).json()["items"]
-    assert len([d for d in deliveries if d["event"] == "http.post"]) == 2 and all(d["ok"] for d in deliveries)
-    tool_events = [e for e in (await authed.get(f"{API}/runs/{run_id}/events")).json()["items"] if e["type"] == "tool.called"]
-    assert {"http.request", "notify.send", "dataset.upsert", "model.generate"} & {e["data"]["tool"] for e in tool_events} >= {"http.request", "notify.send", "dataset.upsert"}
-    assert "crm-token-1" not in json.dumps((await authed.get(f"{API}/runs/{run_id}/events")).json())
-    audit = (await authed.get(f"{API}/audit?action=tool.")).json()["items"]
-    assert {"tool.http.request", "tool.notify.send"} <= {a["action"] for a in audit}
-
-
 async def test_http_action_allowlist_and_side_effect_approval(authed, worker):
     crm = (await authed.post(f"{API}/connections", json={"name": "CRM", "kind": "rest_api", "config": {"base_url": "https://crm.example.com/api"}})).json()
     escape = await agent(authed, "Escape", "http_action", {"connections": [crm["id"]], "path": "https://evil.example.org/steal"})
@@ -494,7 +438,7 @@ async def test_public_api_daily_quota(authed, monkeypatch):
 
     key = (await authed.post(f"{API}/api-keys", json={"name": "K", "scopes": ["content:read"]})).json()["secret"]
     async with session_factory()() as db:
-        await db.execute(update(Tenant).where(Tenant.slug == "ten").values(plan="free"))
+        await db.execute(update(Tenant).where(Tenant.slug == "main").values(plan="free"))
         await db.commit()
     monkeypatch.setitem(plans.PLANS["free"]["limits"], "api_calls_per_day", 2)
     h = {"X-API-Key": key}
@@ -509,7 +453,7 @@ async def test_tools_registry_and_new_kinds_inline(authed):
     tools = {t["key"]: t for t in (await authed.get(f"{API}/tools")).json()["items"]}
     assert {"web.fetch", "web.search", "rss.read", "sitemap.read", "html.extract", "ai.extract", "seo.analyze", "dataset.read",
             "dataset.upsert", "content.save", "publish.connection", "http.request", "notify.send", "image.discover", "model.generate",
-            "links.collect", "doc.read", "image.search", "image.hash", "suggest.keywords"} == set(tools)
+            "links.collect", "image.search", "image.hash", "suggest.keywords", "web.search_api", "web.serp", "seo.gsc", "outreach.draft"} == set(tools)
     assert tools["http.request"]["side_effects"] is True and tools["web.fetch"]["side_effects"] is False
 
     checker = await agent(authed, "Checker", "fact_checker")
@@ -518,7 +462,7 @@ async def test_tools_registry_and_new_kinds_inline(authed):
     fc = res["items"][0]["data"]["fact_check"]
     assert res["ok"] and fc["verified"] >= 1 and fc["unsupported"] >= 1 and "unsupported_claims" in res["items"][0]["flags"]
 
-    auditor = await agent(authed, "Auditor", "site_auditor", {"site_url": "https://theexecutivenarrative.com", "max_pages": 5})
+    auditor = await agent(authed, "Auditor", "site_auditor", {"site_url": "https://acme-site.example", "max_pages": 5})
     res = (await authed.post(f"{API}/agents/{auditor['id']}/test", json={})).json()
     assert res["ok"], res
     findings = {f["id"] for f in res["items"][0]["data"]["findings"]}
@@ -527,16 +471,6 @@ async def test_tools_registry_and_new_kinds_inline(authed):
     images = await agent(authed, "Images", "image_finder", {"min_width": 0})
     res = (await authed.post(f"{API}/agents/{images['id']}/test", json={"input": {"items": [ITEM]}})).json()
     assert res["ok"]
-
-    ds = (await authed.post(f"{API}/datasets", json={"name": "Prices", "key_field": "name", "fields": [
-        {"key": "name", "label": "Name"}, {"key": "price", "label": "Price", "type": "currency"}]})).json()
-    await authed.post(f"{API}/datasets/{ds['id']}/import", json={"rows": [{"name": "Kettle", "price": 999}, {"name": "Toaster", "price": 1500}]})
-    detector = await agent(authed, "Detector", "change_detector", {"dataset": ds["id"]})
-    res = (await authed.post(f"{API}/agents/{detector['id']}/test", json={"input": {"items": [
-        {"title": "Kettle", "data": {"name": "Kettle", "price": 899}}, {"title": "Toaster", "data": {"name": "Toaster", "price": 1500}},
-        {"title": "Mixer", "data": {"name": "Mixer", "price": 2500}}]}})).json()
-    status = {i["title"]: i["data"]["change"] for i in res["items"]}
-    assert set(status) == {"Kettle", "Mixer"} and status["Kettle"]["diff"] == {"price": {"old": 999, "new": 899}} and status["Mixer"]["status"] == "new"
 
     report = await agent(authed, "Report", "report_builder")
     res = (await authed.post(f"{API}/agents/{report['id']}/test", json={"input": {"items": [ITEM]}})).json()

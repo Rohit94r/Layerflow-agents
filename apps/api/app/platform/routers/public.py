@@ -321,3 +321,42 @@ async def public_get_run(run_id: str, kc: KeyContext = Depends(require_scope("ru
     if run is None or run.tenant_id != kc.tenant.id:
         raise not_found("run")
     return await _public_run(db, run)
+
+
+# ---------------------------------------------------------------- outreach unsubscribe (no key: the link is signed)
+def _unsubscribe_page(title: str, body: str, status: int = 200) -> Response:
+    html = (f"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            f"<meta name='robots' content='noindex'><title>{escape(title)}</title></head>"
+            f"<body style='font-family:system-ui,sans-serif;max-width:480px;margin:15vh auto;padding:0 20px;color:#1f2937'>"
+            f"<h1 style='font-size:22px'>{escape(title)}</h1><p style='line-height:1.6'>{escape(body)}</p></body></html>")
+    return Response(content=html, status_code=status, media_type="text/html")
+
+
+async def _unsubscribe(db: AsyncSession, token: str) -> tuple[bool, str]:
+    from app.platform.outreach import parse_unsubscribe_token, suppress
+
+    parsed = parse_unsubscribe_token(token or "")
+    if parsed is None:
+        return False, ""
+    tenant_id, email = parsed
+    if await db.get(Tenant, tenant_id) is None:
+        return False, ""
+    await suppress(db, tenant_id, email, "unsubscribed", "Unsubscribe link")
+    await db.commit()
+    return True, email
+
+
+@router.get("/unsubscribe", include_in_schema=False)
+async def unsubscribe_link(t: str = Query(""), db: AsyncSession = Depends(get_db)):
+    ok, email = await _unsubscribe(db, t)
+    if not ok:
+        return _unsubscribe_page("Link not valid", "This unsubscribe link is incomplete or has been changed. Reply to the email "
+                                 "with 'unsubscribe' and you will be removed.", 400)
+    return _unsubscribe_page("You are unsubscribed", f"{email} will not receive any more emails from this sender.")
+
+
+@router.post("/unsubscribe", include_in_schema=False)
+async def unsubscribe_one_click(t: str = Query(""), db: AsyncSession = Depends(get_db)):
+    """RFC 8058 one-click unsubscribe (mail clients POST `List-Unsubscribe=One-Click`)."""
+    ok, _ = await _unsubscribe(db, t)
+    return Response(status_code=200 if ok else 400)

@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.base import AgentContext, TenantSnapshot
 from app.models import Dataset, DatasetRecord, Tenant
+from app.platform.context import AgentContext, TenantSnapshot
 from app.platform.datasets import NUMERIC
 from app.platform.runtime import RunContext, StepAgent, resolve_model
 from app.queue.jobs import JobError

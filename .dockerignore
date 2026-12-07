@@ -1,4 +1,4 @@
-# Build context is the repo root (the api image copies prompts/, config/, templates/, evals/).
+# Build context is the repo root (the api image copies apps/api, config/ and scripts/).
 .git
 **/node_modules
 **/.next

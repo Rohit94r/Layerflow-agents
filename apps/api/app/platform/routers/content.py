@@ -1,4 +1,5 @@
-"""Content produced by pipelines: review (approve / reject), edit variants, publish to connections."""
+"""Content produced by room workflows (the SEO Room's posts): review queue (approve / reject / edit), schedule for a
+posting slot, or publish now to the client's website connections."""
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import audit
+from app.core.db import utcnow
 from app.core.deps import (
     Principal,
     current_principal,
@@ -16,14 +18,14 @@ from app.core.deps import (
     require,
 )
 from app.core.errors import ApiError
-from app.models import ContentItem, Pipeline, PipelineRun
+from app.models import ContentItem, Pipeline, PipelineRun, Tenant
 from app.platform.content import make_variant
-from app.platform.publishing import default_connections, load_connections
+from app.platform.publishing import default_connections, load_connections, next_free_slot
+from app.platform.routers.common import owned
 from app.platform.runtime import resume_run
-from app.platform.schemas import ContentPatch, PublishIn, RejectIn
+from app.platform.schemas import ContentPatch, ContentScheduleIn, PublishIn, RejectIn
 from app.platform.serializers import content_out
 from app.queue.jobs import enqueue
-from app.routers.common import owned
 
 router = APIRouter(prefix="/content", tags=["content"])
 
@@ -101,6 +103,7 @@ async def approve(content_id: str, principal: Principal = Depends(require("conte
         raise ApiError(409, "already_published", "This content is already published")
     c.status = "approved"
     c.reject_reason = None
+    c.scheduled_at = None
     await _maybe_resume(db, c)
     audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="content.approved", entity="content",
           entity_id=c.id, detail={"message": f"Approved '{c.title[:80]}'"})
@@ -124,6 +127,48 @@ async def reject(content_id: str, body: RejectIn, principal: Principal = Depends
     return content_out(c, await _name(db, c))
 
 
+@router.post("/{content_id}/schedule")
+async def schedule(content_id: str, body: ContentScheduleIn | None = None, principal: Principal = Depends(require("content.approve")),
+                   db: AsyncSession = Depends(get_db)):
+    """Approve (if still a draft) and schedule: the worker publishes it at `at`, or at the next free posting slot."""
+    c = await owned(db, ContentItem, content_id, principal.tenant_id, "content")
+    if c.status in ("published", "rejected"):
+        raise ApiError(409, c.status, f"{c.status.capitalize()} content cannot be scheduled")
+    tenant = await db.get(Tenant, principal.tenant_id)
+    at = body.at if body and body.at else await next_free_slot(db, tenant)
+    if at.tzinfo is None:
+        raise ApiError(422, "naive_time", "Give the time with a timezone offset, e.g. 2026-12-08T10:00:00+05:30")
+    if at <= utcnow():
+        raise ApiError(422, "past_time", "Pick a time in the future (or use Publish now)")
+    if body and body.connection_ids:
+        conns = await load_connections(db, principal.tenant_id, body.connection_ids)
+        if not conns:
+            raise ApiError(422, "no_connections", "None of those connections exist")
+        c.publish_to = [str(x.id) for x in conns]
+    was_draft = c.status == "draft"
+    c.status, c.scheduled_at, c.reject_reason = "scheduled", at, None
+    if was_draft:
+        await _maybe_resume(db, c)
+    audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="content.scheduled", entity="content",
+          entity_id=c.id, detail={"message": f"Scheduled '{c.title[:80]}' for {at.isoformat()}"})
+    await db.commit()
+    await db.refresh(c)
+    return content_out(c, await _name(db, c))
+
+
+@router.post("/{content_id}/unschedule")
+async def unschedule(content_id: str, principal: Principal = Depends(require("content.approve")), db: AsyncSession = Depends(get_db)):
+    c = await owned(db, ContentItem, content_id, principal.tenant_id, "content")
+    if c.status != "scheduled":
+        raise ApiError(409, "not_scheduled", "This content is not scheduled")
+    c.status, c.scheduled_at = "approved", None
+    audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="content.unscheduled", entity="content",
+          entity_id=c.id, detail={"message": f"Unscheduled '{c.title[:80]}'"})
+    await db.commit()
+    await db.refresh(c)
+    return content_out(c, await _name(db, c))
+
+
 @router.post("/{content_id}/publish")
 async def publish(content_id: str, body: PublishIn | None = None, principal: Principal = Depends(require("content.approve")), db: AsyncSession = Depends(get_db)):
     c = await owned(db, ContentItem, content_id, principal.tenant_id, "content")
@@ -133,8 +178,8 @@ async def publish(content_id: str, body: PublishIn | None = None, principal: Pri
     conns = await load_connections(db, principal.tenant_id, ids)
     if not conns:
         raise ApiError(422, "no_connections", "No connections to publish to. Add one under Connections.")
-    if c.status == "draft":
-        c.status = "approved"  # publishing is an explicit human decision
+    if c.status in ("draft", "scheduled"):
+        c.status, c.scheduled_at = "approved", None  # publishing now is an explicit human decision
     await enqueue(db, tenant_id=principal.tenant_id, type="content_publish", created_by=principal.user.id, max_attempts=4,
                   payload={"content_id": str(c.id), "connection_ids": [str(x.id) for x in conns]}, dedupe_key=f"content_publish:{c.id}")
     audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="content.publish_requested", entity="content",

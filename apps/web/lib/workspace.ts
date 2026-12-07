@@ -27,8 +27,8 @@ export function industryLabel(v: string | null | undefined): string {
 export function useWorkspace() {
   const me = useMe();
   const t = me.data?.tenant;
-  const workspaces: WorkspaceLite[] = me.data?.workspaces ?? (t ? [{ id: t.id, slug: t.slug, name: t.name, industry: t.industry ?? "other", brand_color: t.brand_color ?? DEFAULT_BRAND, modules: t.modules ?? ["newsroom"] }] : []);
-  const modules: Module[] = t?.modules ?? ["newsroom"];
+  const workspaces: WorkspaceLite[] = me.data?.workspaces ?? (t ? [{ id: t.id, slug: t.slug, name: t.name, industry: t.industry ?? "other", brand_color: t.brand_color ?? DEFAULT_BRAND, modules: t.modules ?? ["pipelines"] }] : []);
+  const modules: Module[] = t?.modules ?? ["pipelines"];
   return {
     me: me.data,
     slug: t?.slug ?? null,

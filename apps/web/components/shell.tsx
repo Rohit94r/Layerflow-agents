@@ -12,6 +12,7 @@ import {
   ChevronsUpDown,
   ClipboardCheck,
   Database,
+  DoorOpen,
   FileText,
   HeartPulse,
   Home,
@@ -20,6 +21,7 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  Mail,
   MessagesSquare,
   Moon,
   Newspaper,
@@ -46,7 +48,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { get, post } from "@/lib/api";
-import { DEMO_FORCED, exitDemo, isDemoMode } from "@/lib/demo/mode";
 import { ago, titleCase } from "@/lib/format";
 import { useHealth } from "@/lib/hooks";
 import type { NotificationItem } from "@/lib/platform-ops-types";
@@ -72,16 +73,26 @@ interface NavGroup {
 type NavEntry = NavItem | NavGroup;
 const isGroup = (e: NavEntry): e is NavGroup => "items" in e;
 
-function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
+function buildNav(opts: { admin: boolean; assistant: boolean }): NavEntry[] {
   const nav: NavEntry[] = [
     { href: "/", label: "Home", icon: Home },
+    { href: "/rooms", label: "Rooms", icon: DoorOpen },
+    {
+      key: "review",
+      label: "Review",
+      icon: ClipboardCheck,
+      items: [
+        { href: "/content", label: "Content", icon: FileText },
+        { href: "/outreach", label: "Outreach", icon: Mail },
+      ],
+    },
     {
       key: "agents",
       label: "Agents",
       icon: Bot,
       items: [
-        { href: "/catalogue", label: "Catalogue", icon: Store },
         { href: "/agents", label: "My agents", icon: Bot },
+        { href: "/catalogue", label: "Catalogue", icon: Store },
         { href: "/activity", label: "Activity", icon: Activity },
       ],
     },
@@ -94,14 +105,13 @@ function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
         { href: "/runs", label: "Runs", icon: Play },
       ],
     },
-    { href: "/content", label: "Content", icon: FileText },
     {
       key: "data",
       label: "Data",
       icon: Database,
       items: [
         { href: "/datasets", label: "Datasets", icon: Database },
-        { href: "/assistant", label: "Assistant", icon: MessagesSquare },
+        ...(opts.assistant ? [{ href: "/assistant", label: "Assistant", icon: MessagesSquare }] : []),
       ],
     },
     {
@@ -116,29 +126,13 @@ function buildNav(opts: { newsroom: boolean; admin: boolean }): NavEntry[] {
       ],
     },
   ];
-  if (opts.newsroom)
-    nav.push({
-      key: "newsroom",
-      label: "Newsroom",
-      icon: Newspaper,
-      items: [
-        { href: "/newsroom", label: "Overview", icon: LayoutDashboard },
-        { href: "/news", label: "News Feed", icon: Newspaper },
-        { href: "/studio", label: "Studio", icon: PenLine },
-        { href: "/review", label: "Review", icon: ClipboardCheck },
-        { href: "/seo", label: "SEO", icon: TrendingUp },
-        { href: "/calendar", label: "Calendar", icon: CalendarDays },
-        { href: "/social", label: "Social", icon: Share2 },
-        { href: "/settings", label: "Newsroom settings", icon: Settings },
-      ],
-    });
   nav.push({
     key: "settings",
     label: "Settings",
     icon: Settings,
     collapsed: true,
     items: [
-      { href: "/settings/workspace", label: "Workspace", icon: Settings, match: opts.newsroom ? [] : ["/settings"] },
+      { href: "/settings/workspace", label: "Workspace", icon: Settings, match: ["/settings"] },
       { href: "/settings/members", label: "Members", icon: Users },
       { href: "/settings/usage", label: "Usage & plan", icon: Receipt },
       { href: "/settings/audit", label: "Audit log", icon: ScrollText },
@@ -417,13 +411,7 @@ function UserMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const ref = useOutside(open, () => setOpen(false));
   const qc = useQueryClient();
-  const demo = isDemoMode();
   const logout = async () => {
-    if (demo) {
-      if (DEMO_FORCED) return;
-      exitDemo();
-      return;
-    }
     try {
       await post("/auth/logout");
     } finally {
@@ -450,31 +438,12 @@ function UserMenu({ me }: { me: Me }) {
             role="menuitem"
             type="button"
             onClick={logout}
-            disabled={demo && DEMO_FORCED}
-            title={demo && DEMO_FORCED ? "This is a demo build" : undefined}
             className="flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] text-ink hover:bg-surface-2 disabled:opacity-50"
           >
-            <LogOut className="size-3.5" /> {demo ? "Exit demo" : "Sign out"}
+            <LogOut className="size-3.5" /> Sign out
           </button>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function DemoBanner() {
-  return (
-    <div className="flex h-9 items-center justify-center gap-3 border-b border-line bg-[#0e1116] px-4 text-[12.5px] text-white dark:bg-surface-2 dark:text-ink">
-      <span className="inline-flex items-center gap-2">
-        <span className="size-1.5 rounded-full bg-[#4ade80]" />
-        <strong className="font-semibold whitespace-nowrap">Demo mode</strong>
-        <span className="hidden opacity-70 sm:inline">· sample data · nothing is saved</span>
-      </span>
-      {DEMO_FORCED ? null : (
-        <button type="button" onClick={exitDemo} className="whitespace-nowrap rounded-md border border-current/25 px-2 py-0.5 text-[11.5px] font-medium hover:bg-white/10">
-          Exit demo
-        </button>
-      )}
     </div>
   );
 }
@@ -484,9 +453,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [dark, toggleTheme] = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
-  const [demo, setDemo] = useState(false);
   const ws = useWorkspace();
-  useEffect(() => setDemo(isDemoMode()), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -498,7 +465,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => setMobileNav(false), [pathname]);
-  const nav = useMemo(() => buildNav({ newsroom: ws.has("newsroom"), admin: ws.isPlatformAdmin }), [ws]);
+  const nav = useMemo(() => buildNav({ admin: ws.isPlatformAdmin, assistant: ws.has("assistant") }), [ws]);
 
   const sidebarInner = (
     <>
@@ -526,14 +493,13 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
 
   return (
     <div className="lf-accent flex min-h-screen flex-col" style={{ "--brand": ws.brand } as CSSProperties}>
-      {demo ? <DemoBanner /> : null}
       {me.support_access ? (
         <div className="flex h-8 items-center justify-center gap-2 bg-warn-soft px-4 text-[12.5px] text-warn">
           <Shield className="size-3.5" /> Support access · read-only. Your visit is recorded in this workspace&apos;s audit log.
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <aside className={cn("sticky hidden w-[248px] shrink-0 flex-col border-r border-line bg-bg md:flex", demo ? "top-9 h-[calc(100vh-36px)]" : "top-0 h-screen")}>{sidebarInner}</aside>
+        <aside className={cn("sticky hidden w-[248px] shrink-0 flex-col border-r border-line bg-bg md:flex", "top-0 h-screen")}>{sidebarInner}</aside>
         {mobileNav ? (
           <div className="fixed inset-0 z-[75] md:hidden" onMouseDown={(e) => e.target === e.currentTarget && setMobileNav(false)}>
             <div className="absolute inset-0 bg-black/30" onClick={() => setMobileNav(false)} />
@@ -546,7 +512,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </div>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className={cn("sticky z-40 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md lg:px-8", demo ? "top-9" : "top-0")}>
+          <header className={cn("sticky z-40 flex h-14 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md lg:px-8", "top-0")}>
             <button type="button" onClick={() => setMobileNav(true)} className="rounded-lg p-2 text-ink-2 hover:bg-surface-2 md:hidden" aria-label="Open menu">
               <Menu className="size-4" />
             </button>

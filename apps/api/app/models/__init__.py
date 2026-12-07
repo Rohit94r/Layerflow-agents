@@ -1,17 +1,11 @@
-from app.models.content import Article, ArticleVersion, ResearchPack, ReviewAction, Topic
-from app.models.discovery import FeedItem, Source
 from app.models.ops import (
     AuditLog,
-    EvalCase,
-    EvalRun,
     Job,
     JobEvent,
     ModelRun,
-    Publication,
-    SitePage,
-    SocialPost,
     WorkerHeartbeat,
 )
+from app.models.outreach import EmailSuppression, OutreachMessage
 from app.models.platform import (
     Agent,
     AgentVersion,
@@ -29,23 +23,19 @@ from app.models.platform import (
     UsageCounter,
     WebhookDelivery,
 )
-from app.models.tenancy import IntegrationSecret, KVState, PromptVersion, Session, Tenant, User
+from app.models.tenancy import IntegrationSecret, KVState, Session, Tenant, User
 
 __all__ = [
     "Agent",
     "AgentVersion",
     "ApiKey",
-    "Article",
-    "ArticleVersion",
     "AuditLog",
     "Connection",
     "ContentItem",
     "Dataset",
     "DatasetRecord",
-    "EvalCase",
-    "EvalRun",
+    "EmailSuppression",
     "ExecutionEvent",
-    "FeedItem",
     "IntegrationSecret",
     "Job",
     "JobEvent",
@@ -53,19 +43,12 @@ __all__ = [
     "Membership",
     "ModelRun",
     "Notification",
+    "OutreachMessage",
     "Pipeline",
     "PipelineRun",
     "PipelineVersion",
-    "PromptVersion",
-    "Publication",
-    "ResearchPack",
-    "ReviewAction",
     "Session",
-    "SitePage",
-    "SocialPost",
-    "Source",
     "Tenant",
-    "Topic",
     "UsageCounter",
     "User",
     "WebhookDelivery",

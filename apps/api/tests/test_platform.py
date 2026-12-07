@@ -1,6 +1,6 @@
 """Platform: workspaces + switching, agents, pipelines through the worker (scrape → rewrite → formats → quality →
 signed webhook publish), approval pause/resume, datasets, comparison chat, API keys + public API, webhook
-triggers, the data cleaner, blueprints and the demo seed. Mock model + mocked internet throughout."""
+triggers and the data cleaner. Mock model + mocked internet throughout."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import select, update
 
 from app.core.db import session_factory
-from app.models import ContentItem, DatasetRecord, Job, PipelineRun, User
+from app.models import ContentItem, Job, PipelineRun, User
 from app.platform.net import set_fetcher_factory
 from tests.conftest import ADMIN_EMAIL, WEBHOOK_INBOX, login, make_fetcher
 
@@ -77,7 +77,7 @@ async def test_workspace_switching_and_forbidden(client):
     await login(client)
     me = (await client.get(f"{API}/auth/me")).json()
     assert me["user"]["is_platform_admin"] is True and {"modules", "industry", "brand_color"} <= set(me["tenant"])
-    assert [w["slug"] for w in me["workspaces"]] == ["ten"]
+    assert [w["slug"] for w in me["workspaces"]] == ["main"]
 
     r = await client.post(f"{API}/workspaces", json={"name": "Acme Media", "industry": "news_media", "brand_color": "#112233"})
     assert r.status_code == 200, r.text
@@ -95,19 +95,19 @@ async def test_workspace_switching_and_forbidden(client):
     assert (await client.get(f"{API}/agents")).status_code == 404
     del client.headers["X-Workspace"]
     assert [a["name"] for a in (await client.get(f"{API}/agents")).json()["items"]] == ["Ten agent"]
-    assert {w["slug"] for w in (await client.get(f"{API}/auth/me")).json()["workspaces"]} == {"ten", "acme-media"}
+    assert {w["slug"] for w in (await client.get(f"{API}/auth/me")).json()["workspaces"]} == {"main", "acme-media"}
     ov = (await client.get(f"{API}/platform/overview")).json()
     assert ov["totals"]["workspaces"] == 2 and ov["totals"]["agents"] == 2 and len(ov["runs_by_day"]) == 14
 
     bad = await client.request("DELETE", f"{API}/workspaces/acme-media", json={"confirm": "wrong"})
     assert bad.status_code == 400
-    home = await client.request("DELETE", f"{API}/workspaces/ten", json={"confirm": "ten"})
+    home = await client.request("DELETE", f"{API}/workspaces/main", json={"confirm": "main"})
     assert home.status_code == 409 and home.json()["error"]["code"] == "home_workspace"
     assert (await client.request("DELETE", f"{API}/workspaces/acme-media", json={"confirm": "acme-media"})).status_code == 204
 
     # A user who is not a platform admin cannot switch or create workspaces.
-    await login(client, "reviewer@ten.example")
-    client.headers["X-Workspace"] = "ten"
+    await login(client, "reviewer@main.example")
+    client.headers["X-Workspace"] = "main"
     assert (await client.get(f"{API}/agents")).status_code == 200  # own workspace is fine
     client.headers["X-Workspace"] = "other"
     r = await client.get(f"{API}/agents")
@@ -121,7 +121,7 @@ async def test_workspace_switching_and_forbidden(client):
 async def test_agent_types_crud_and_validation(authed):
     types = (await authed.get(f"{API}/agent-types")).json()["items"]
     kinds = {t["kind"] for t in types}
-    assert len(types) == 24 and {"web_scraper", "data_transform", "comparison_assistant", "researcher", "http_action"} <= kinds
+    assert len(types) == 29 and {"web_scraper", "data_transform", "comparison_assistant", "researcher", "http_action"} <= kinds
     assert all(f["label"] and f["type"] for t in types for f in t["config_schema"])
 
     r = await authed.post(f"{API}/agents", json={"name": "Bad", "kind": "multi_format", "config": {"formats": ["tiktok"], "zzz": 1}})
@@ -191,7 +191,7 @@ async def test_pipeline_end_to_end_publishes_signed_webhook(authed, worker):
 
     assert len(WEBHOOK_INBOX) == 2
     payloads = [check_signature(r) for r in WEBHOOK_INBOX]
-    assert {p["workspace"] for p in payloads} == {"ten"}
+    assert {p["workspace"] for p in payloads} == {"main"}
     body = payloads[0]["content"]
     assert body["body_html"].startswith("<p>") and body["format"] == "article" and "linkedin_post" in body["variants"]
 
@@ -456,7 +456,7 @@ async def test_dataset_builder_scrapes_listing_with_ai_extraction(authed, worker
     assert recs[1]["data"]["fees_total"] == 180000 and recs[1]["data"]["placement_rate"] == 84
 
 
-# ---------------------------------------------------------------- scheduler, blueprints, seed
+# ---------------------------------------------------------------- scheduler
 async def test_scheduler_starts_due_pipelines(authed):
     from app.platform.scheduler import tick_pipelines
 
@@ -474,44 +474,10 @@ async def test_scheduler_starts_due_pipelines(authed):
         assert run.trigger == "schedule" and run.status == "queued"
 
 
-async def test_blueprints_apply_idempotently(authed):
-    bps = (await authed.get(f"{API}/blueprints")).json()["items"]
-    keys = {b["key"] for b in bps}
-    assert {"news_media_autopilot", "college_portal", "executive_newsroom", "blog_seo_autopilot", "ecommerce_price_watch", "hackathon_listings",
-            "seo_automation", "lead_management", "customer_support"} == keys
-    for key in keys:
-        r = await authed.post(f"{API}/blueprints/{key}/apply")
-        assert r.status_code == 200, (key, r.text)
-    before = len((await authed.get(f"{API}/agents")).json()["items"])
-    out = (await authed.post(f"{API}/blueprints/college_portal/apply")).json()
-    assert len((await authed.get(f"{API}/agents")).json()["items"]) == before  # nothing duplicated
-    assert out["datasets"][0]["slug"] == "colleges" and any(p["name"] == "Admission news desk" for p in out["pipelines"])
-    hack = next(p for p in (await authed.get(f"{API}/pipelines")).json()["items"] if p["name"] == "Daily hackathon sweep")
-    assert [s["kind"] for s in hack["steps"]] == ["web_scraper", "data_transform", "persona_rewriter", "dataset_builder"]
-    assert hack["trigger"] == {"type": "schedule", "every_minutes": 720, "webhook_url": None} and hack["require_approval"] is False
-    me = (await authed.get(f"{API}/auth/me")).json()["tenant"]
-    assert {"pipelines", "datasets", "assistant", "newsroom"} <= set(me["modules"])
-
-
-async def test_seed_demo_platform_is_idempotent(tenant):
-    from app.platform.seed import seed_demo_platform
-
-    first = await seed_demo_platform()
-    assert first["platform_admin"] == ADMIN_EMAIL
-    assert first["marketpulse"]["content_added"] == 3 and first["collegecompass"]["records_added"] == 8
-    assert first["hackfinder"]["records_added"] == 5
-    second = await seed_demo_platform()
-    assert second["marketpulse"] == {"created": False, "content_added": 0} and second["collegecompass"]["records_added"] == 0
-    async with session_factory()() as db:
-        assert (await db.execute(select(DatasetRecord))).scalars().all().__len__() == 13
-        runs = (await db.execute(select(PipelineRun))).scalars().all()
-        assert len(runs) == 5 and all(r.status == "succeeded" for r in runs)
-
-
 # ---------------------------------------------------------------- connections, manual publish, helpers
 async def test_connection_kinds_secrets_and_manual_publish(authed, worker):
     kinds = {k["kind"]: k for k in (await authed.get(f"{API}/connection-kinds")).json()["items"]}
-    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api"}
+    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api", "search_api", "search_console"}
     assert kinds["x"]["auto_publish"] is False and any(f.get("secret") for f in kinds["wordpress"]["fields"])
 
     wp = (await authed.post(f"{API}/connections", json={"name": "Blog", "kind": "wordpress", "config": {"site_url": "https://blog.example.com"}})).json()

@@ -1,15 +1,12 @@
 """Operator CLI: `python -m app.cli <command>`.
 
-  bootstrap        idempotent: tenant from config/tenants/ten.json, sources from config/sources/feeds.yaml,
-                   admin from ADMIN_EMAIL/ADMIN_PASSWORD (if set), eval cases from evals/cases
-  create-admin     --email --password [--name] [--role owner|editor|reviewer]
-  seed-sources     add sources from feeds.yaml that are not present yet (matched by URL)
-  reset-content    --yes  delete all fetched/generated content (feed, jobs, runs, articles, logs, sessions)
-                   but keep the tenant, users, sources and eval cases
-  run              --type discover|crawl_inventory|crawl_competitors|eval [--suite …]  run one job inline
+  migrate          alembic upgrade head (run before anything else on a new database)
+  bootstrap        idempotent: the platform's home workspace + the first owner from ADMIN_EMAIL/ADMIN_PASSWORD
+  create-admin     --email --password [--name]   create (or reset the password of) a platform owner
+  create-client    --name [--slug] [--domain] [--rooms seo,leads]   new client workspace, rooms installed
+  install-room     --workspace <slug> --room seo|leads              install (or upgrade) a room in a workspace
   drain            process queued jobs until the queue is empty (no long-running worker)
-  migrate          alembic upgrade head
-  seed-demo-platform  idempotent: demo client workspaces (marketpulse, collegecompass, hackfinder) with sample data
+  reset-runs       --yes  delete run history, jobs and logs (keeps workspaces, agents, content, leads)
 """
 
 from __future__ import annotations
@@ -20,15 +17,13 @@ import json
 import sys
 from pathlib import Path
 
-import yaml
 from sqlalchemy import func, select
 
 from app.core.config import get_settings
-from app.core.db import dispose_engine, session_factory, utcnow
+from app.core.db import dispose_engine, session_factory
 from app.core.logging import configure_logging
 from app.core.security import hash_password
-from app.models import EvalCase, FeedItem, Source, Tenant, User
-from app.services.tenant_settings import deep_merge
+from app.models import Tenant, User
 
 
 def _print(obj) -> None:
@@ -36,205 +31,48 @@ def _print(obj) -> None:
 
 
 async def ensure_tenant(slug: str | None = None) -> Tenant:
+    """The platform's home workspace (TENANT_DEFAULT): where the operator's own account lives."""
     s = get_settings()
     slug = slug or s.tenant_default
-    path = s.config_dir / "tenants" / f"{slug}.json"
-    seed = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"slug": slug, "name": slug.upper(), "settings": {}}
     async with session_factory()() as db:
         tenant = (await db.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none()
         if tenant is None:
-            tenant = Tenant(
-                slug=slug,
-                name=seed.get("name", slug),
-                domain=seed.get("domain"),
-                timezone=seed.get("timezone", "Asia/Kolkata"),
-                settings=seed.get("settings", {}),
-            )
+            tenant = Tenant(slug=slug, name=s.platform_name, timezone="Asia/Kolkata", settings={}, industry="other",
+                            modules=["pipelines", "datasets"])
             db.add(tenant)
-            print(f"created tenant '{slug}'")
-        else:
-            # Fill keys added to the seed later without overwriting anything edited in Settings.
-            tenant.settings = deep_merge(seed.get("settings", {}), tenant.settings or {})
-        if not tenant.modules:
-            # The seeded tenant is the original newsroom: keep its dashboard as it was, plus pipelines.
-            tenant.modules = ["newsroom", "pipelines"]
-            tenant.industry = "executive_media"
-            tenant.brand_color = "#8a3b12"
+            print(f"created home workspace '{slug}'")
         await db.commit()
         await db.refresh(tenant)
         return tenant
 
 
-async def seed_sources(tenant: Tenant, *, sync: bool = False) -> int:
-    """Add sources from feeds.yaml; with ``sync`` also refresh catalog metadata and retire unlisted feeds.
-
-    ``sync`` never deletes a row and never touches counters/history — it only updates the fields the catalog
-    owns and sets ``active=false`` on sources that are no longer part of the curated list.
-    """
-    path = get_settings().config_dir / "sources" / "feeds.yaml"
-    if not path.exists():
-        print("no feeds.yaml; skipping sources")
-        return 0
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    added = 0
-    retired = 0
-    async with session_factory()() as db:
-        rows = list((await db.execute(select(Source).where(Source.tenant_id == tenant.id))).scalars())
-        by_url = {s.url: s for s in rows}
-        listed: set[str] = set()
-        for src in data.get("sources", []):
-            url = (src.get("url") or "").strip()
-            if not url:
-                continue
-            listed.add(url)
-            values = {
-                "kind": src.get("kind", "rss"),
-                "name": (src.get("name") or url)[:200],
-                "weight": float(src.get("weight", 1.0)),
-                "region": src.get("region"),
-                "group": src.get("group"),
-                "tier": src.get("tier"),
-                "active": bool(src.get("active", True)),
-            }
-            row = by_url.get(url)
-            if row is None:
-                db.add(Source(tenant_id=tenant.id, url=url, **values))
-                added += 1
-            elif sync:
-                for key, value in values.items():
-                    setattr(row, key, value)
-        if sync:
-            for url, row in by_url.items():
-                if url not in listed and row.active:
-                    row.active = False
-                    retired += 1
-        await db.commit()
-    if sync:
-        print(f"sources synced: {added} added, {retired} retired (kept, inactive)")
-    return added
+# Run-history tables in delete order. Workspaces, users, agents, workflows, connections, content and leads stay.
+RUN_TABLES = ("execution_events", "model_runs", "job_events", "jobs", "worker_heartbeats")
 
 
-async def backfill_images(limit: int = 200, *, refresh: bool = False) -> None:
-    """Fetch the publisher's lead image for stories already in the database (one-off backfill)."""
-    from app.services.fetcher import Fetcher
-    from app.services.images import candidates_from_html, pick_image
-
-    tenant = await ensure_tenant()
-    async with session_factory()() as db:
-        q = select(FeedItem).where(FeedItem.tenant_id == tenant.id)
-        if not refresh:
-            q = q.where(FeedItem.image_url.is_(None))
-        q = q.order_by(FeedItem.score.desc(), FeedItem.fetched_at.desc()).limit(limit)
-        rows = [(row.id, row.url) for row in (await db.execute(q)).scalars().all()]
-    if not rows:
-        print("no stories need an image")
-        return
-
-    sem = asyncio.Semaphore(4)
-
-    found = 0
-    async with Fetcher() as fetcher:
-
-        async def fetch(fid, url):
-            async with sem:
-                try:
-                    res = await fetcher.get(url, respect_robots=True, use_cache=True)
-                    return fid, pick_image(candidates_from_html(res.text, res.final_url or url))
-                except Exception:
-                    return fid, None
-
-        results = await asyncio.gather(*(fetch(fid, url) for fid, url in rows))
-    async with session_factory()() as db:
-        for fid, candidate in results:
-            item = await db.get(FeedItem, fid)
-            if item is None:
-                continue
-            item.image_checked_at = utcnow()
-            if candidate is not None:
-                item.image_url = candidate.url
-                item.image_width = candidate.width
-                item.image_height = candidate.height
-                item.image_source = candidate.source
-                found += 1
-        await db.commit()
-    print(f"images found: {found} / {len(rows)} stories")
-
-
-async def seed_eval_cases(tenant: Tenant) -> int:
-    root = get_settings().evals_dir / "cases"
-    if not root.exists():
-        return 0
-    n = 0
-    async with session_factory()() as db:
-        have = set((await db.execute(select(EvalCase.case_key).where(EvalCase.tenant_id == tenant.id))).scalars())
-        for p in sorted(root.glob("*.json")):
-            try:
-                case = json.loads(p.read_text(encoding="utf-8"))
-            except ValueError:
-                continue
-            if case.get("id") in have:
-                continue
-            db.add(EvalCase(tenant_id=tenant.id, case_key=case.get("id"), category=case.get("category", "brief"), input=case.get("input", {}), expected=case.get("expected"), label=case.get("label")))
-            n += 1
-        await db.commit()
-    return n
-
-
-# Content tables in delete order (children before parents). Configuration tables — tenants, users,
-# sources, eval_cases, platform agents/pipelines/datasets/connections/api keys — are deliberately left untouched.
-CONTENT_TABLES = (
-    "content_items",
-    "pipeline_runs",
-    "article_versions",
-    "articles",
-    "social_posts",
-    "publications",
-    "site_pages",
-    "review_actions",
-    "research_packs",
-    "prompt_versions",
-    "eval_runs",
-    "model_runs",
-    "job_events",
-    "jobs",
-    "feed_items",
-    "topics",
-    "audit_log",
-    "sessions",
-    "worker_heartbeats",
-    "kv_state",
-)
-
-
-async def reset_content() -> dict[str, int]:
-    """Delete all fetched/generated content. Stop the API and worker first."""
+async def reset_runs() -> dict[str, int]:
+    """Delete run history and logs. Stop the API and worker first."""
     from sqlalchemy import text
-
-    from app.core.db import get_engine
 
     deleted: dict[str, int] = {}
     async with session_factory()() as db:
-        for table in CONTENT_TABLES:
+        for table in RUN_TABLES:
             count = (await db.execute(text(f'SELECT count(*) FROM "{table}"'))).scalar_one()
             await db.execute(text(f'DELETE FROM "{table}"'))
             deleted[table] = int(count)
         await db.commit()
-
-    engine = get_engine()
-    if engine.dialect.name == "sqlite":
-        async with engine.connect() as conn:
-            await conn.execution_options(isolation_level="AUTOCOMMIT")
-            await conn.execute(text("VACUUM"))
     return deleted
 
 
-async def create_user(tenant: Tenant, email: str, password: str, *, name: str | None = None, role: str = "owner", update: bool = True) -> str:
+async def create_user(tenant: Tenant, email: str, password: str, *, name: str | None = None, role: str = "owner", update: bool = True,
+                      may_be_platform_admin: bool = True) -> str:
     if len(password) < 10:
         raise SystemExit("Password must be at least 10 characters")
     async with session_factory()() as db:
         user = (await db.execute(select(User).where(User.tenant_id == tenant.id, func.lower(User.email) == email.lower()))).scalar_one_or_none()
         # The first owner on an instance operates the platform (may open every client workspace).
-        no_admin = (await db.execute(select(User.id).where(User.is_platform_admin.is_(True)).limit(1))).scalar_one_or_none() is None
+        no_admin = may_be_platform_admin and (
+            await db.execute(select(User.id).where(User.is_platform_admin.is_(True)).limit(1))).scalar_one_or_none() is None
         if user is None:
             from app.core.permissions import LEGACY_ROLE
             from app.models import Membership
@@ -262,45 +100,65 @@ async def create_user(tenant: Tenant, email: str, password: str, *, name: str | 
 async def bootstrap() -> None:
     s = get_settings()
     tenant = await ensure_tenant()
-    print(f"sources added: {await seed_sources(tenant)}")
-    print(f"eval cases added: {await seed_eval_cases(tenant)}")
     if s.admin_email and s.admin_password:
         async with session_factory()() as db:
-            count = (await db.execute(select(func.count()).select_from(User).where(User.tenant_id == tenant.id))).scalar_one()
+            count = (await db.execute(select(func.count()).select_from(User))).scalar_one()
         if count == 0:
             print(f"admin {s.admin_email}: {await create_user(tenant, s.admin_email, s.admin_password, role='owner', update=False)}")
         else:
-            print("users exist; ADMIN_EMAIL not applied (use create-admin to reset)")
+            print("users exist; ADMIN_EMAIL not applied (use create-admin to reset a password)")
     else:
-        print("ADMIN_EMAIL/ADMIN_PASSWORD not set; create one with: python -m app.cli create-admin --email … --password …")
+        print("ADMIN_EMAIL/ADMIN_PASSWORD not set: open the dashboard and create the first owner on the login page, "
+              "or run: python -m app.cli create-admin --email … --password …")
 
 
-async def run_inline(job_type: str, suite: str | None) -> None:
-    from app.agents.base import AgentContext, TenantSnapshot
-    from app.providers.registry import get_provider
-    from app.services.fetcher import Fetcher
+async def create_client(name: str, slug: str | None, domain: str | None, rooms: list[str], *, plan: str | None = None,
+                        owner_email: str | None = None, owner_password: str | None = None) -> dict:
+    """Create a client workspace, install rooms into it and (optionally) give the client an owner login.
+    Without --plan, the smallest plan whose agent limit fits the rooms is used."""
+    from app.platform.plans import PLANS
+    from app.platform.routers.workspaces import DEFAULT_MODULES, slugify
+    from app.rooms import ROOMS, install_room
 
-    tenant = await ensure_tenant()
-    async with Fetcher() as fetcher:
-        ctx = AgentContext(tenant=TenantSnapshot.of(tenant), provider=get_provider(), fetcher=fetcher)
-        if job_type == "discover":
-            from app.agents.discovery import run_discovery
+    unknown = [r for r in rooms if r not in ROOMS]
+    if unknown:
+        raise SystemExit(f"unknown room(s) {unknown}; rooms: {', '.join(ROOMS)}")
+    if owner_email and len(owner_password or "") < 10:
+        raise SystemExit("--owner-password (at least 10 characters) is required with --owner-email")
+    need = sum(len(ROOMS[r].agents) for r in rooms)
+    if plan is None:
+        plan = next((k for k, p in PLANS.items() if p["limits"]["agents"] >= need), "enterprise")
+    if plan not in PLANS:
+        raise SystemExit(f"unknown plan '{plan}'; plans: {', '.join(PLANS)}")
+    domain = (domain or "").removeprefix("https://").removeprefix("http://").strip("/") or None
+    async with session_factory()() as db:
+        slug = slug or slugify(name, max_words=4).strip("-")[:40]
+        if (await db.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none() is not None:
+            raise SystemExit(f"workspace '{slug}' already exists")
+        tenant = Tenant(slug=slug, name=name, domain=domain, website=f"https://{domain}" if domain else None, timezone="Asia/Kolkata",
+                        settings={"brand": {"name": name, "short_name": name[:24]}}, industry="other", modules=list(DEFAULT_MODULES), plan=plan)
+        db.add(tenant)
+        await db.flush()
+        out: dict = {"workspace": slug, "plan": plan, "rooms": {}}
+        for room in rooms:
+            out["rooms"][room] = await install_room(db, tenant, room, by="cli")
+        await db.commit()
+    if owner_email:
+        result = await create_user(tenant, owner_email, owner_password, role="owner", update=False, may_be_platform_admin=False)
+        out["owner"] = f"{owner_email}: {result}"
+    return out
 
-            _print(await run_discovery(ctx))
-        elif job_type == "crawl_inventory":
-            from app.agents.crawl import crawl_inventory
 
-            _print(await crawl_inventory(ctx))
-        elif job_type == "crawl_competitors":
-            from app.agents.crawl import crawl_competitors
+async def install_room_cli(workspace: str, room: str) -> dict:
+    from app.rooms import install_room
 
-            _print(await crawl_competitors(ctx))
-        elif job_type == "eval":
-            from app.agents.evals import run_eval
-
-            _print(await run_eval(ctx, suite=suite or "deterministic"))
-        else:
-            raise SystemExit(f"unknown job type {job_type}")
+    async with session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == workspace))).scalar_one_or_none()
+        if tenant is None:
+            raise SystemExit(f"no workspace '{workspace}'")
+        out = await install_room(db, tenant, room)
+        await db.commit()
+    return out
 
 
 async def drain() -> None:
@@ -328,51 +186,45 @@ def main(argv: list[str] | None = None) -> None:
     configure_logging(get_settings().log_level)
     p = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("bootstrap")
-    ss = sub.add_parser("seed-sources")
-    ss.add_argument("--sync", action="store_true", help="refresh catalog metadata and retire feeds no longer in feeds.yaml")
-    rc = sub.add_parser("reset-content")
-    rc.add_argument("--yes", action="store_true", help="required: confirm the destructive reset")
-    bi = sub.add_parser("backfill-images")
-    bi.add_argument("--limit", type=int, default=200)
-    bi.add_argument("--refresh", action="store_true", help="also refresh stories that already have an image")
-    sub.add_parser("seed-demo-platform")
-    sub.add_parser("drain")
     sub.add_parser("migrate")
+    sub.add_parser("bootstrap")
+    sub.add_parser("drain")
     ca = sub.add_parser("create-admin")
     ca.add_argument("--email", required=True)
     ca.add_argument("--password", required=True)
     ca.add_argument("--name")
-    ca.add_argument("--role", default="owner", choices=["owner", "editor", "reviewer"])
-    r = sub.add_parser("run")
-    r.add_argument("--type", required=True, choices=["discover", "crawl_inventory", "crawl_competitors", "eval"])
-    r.add_argument("--suite", choices=["deterministic", "critic", "pipeline"])
+    cc = sub.add_parser("create-client")
+    cc.add_argument("--name", required=True)
+    cc.add_argument("--slug")
+    cc.add_argument("--domain")
+    cc.add_argument("--rooms", default="seo,leads", help="comma-separated room keys (seo, leads); empty for none")
+    cc.add_argument("--plan", help="free | starter | pro | business | enterprise (default: smallest plan that fits the rooms)")
+    cc.add_argument("--owner-email", help="give the client a login (owner of this workspace)")
+    cc.add_argument("--owner-password")
+    ir = sub.add_parser("install-room")
+    ir.add_argument("--workspace", required=True)
+    ir.add_argument("--room", required=True)
+    rr = sub.add_parser("reset-runs")
+    rr.add_argument("--yes", action="store_true", help="required: confirm the destructive reset")
     args = p.parse_args(argv)
 
     async def _run() -> None:
         try:
             if args.cmd == "bootstrap":
                 await bootstrap()
-            elif args.cmd == "seed-sources":
-                print(f"sources added: {await seed_sources(await ensure_tenant(), sync=args.sync)}")
-            elif args.cmd == "reset-content":
-                if not args.yes:
-                    raise SystemExit("refusing to delete content without --yes (stop the API and worker first)")
-                deleted = await reset_content()
-                print(json.dumps({k: v for k, v in deleted.items() if v}, indent=2))
-                print("content cleared; tenant, users, sources and eval cases kept")
-            elif args.cmd == "backfill-images":
-                await backfill_images(args.limit, refresh=args.refresh)
-            elif args.cmd == "seed-demo-platform":
-                from app.platform.seed import seed_demo_platform
-
-                await ensure_tenant()
-                _print(await seed_demo_platform())
             elif args.cmd == "create-admin":
                 tenant = await ensure_tenant()
-                print(f"{args.email}: {await create_user(tenant, args.email, args.password, name=args.name, role=args.role)}")
-            elif args.cmd == "run":
-                await run_inline(args.type, args.suite)
+                print(f"{args.email}: {await create_user(tenant, args.email, args.password, name=args.name, role='owner')}")
+            elif args.cmd == "create-client":
+                rooms = [r.strip() for r in args.rooms.split(",") if r.strip()]
+                _print(await create_client(args.name, args.slug, args.domain, rooms, plan=args.plan,
+                                           owner_email=args.owner_email, owner_password=args.owner_password))
+            elif args.cmd == "install-room":
+                _print(await install_room_cli(args.workspace, args.room))
+            elif args.cmd == "reset-runs":
+                if not args.yes:
+                    raise SystemExit("refusing to delete run history without --yes (stop the API and worker first)")
+                _print({k: v for k, v in (await reset_runs()).items() if v})
             elif args.cmd == "drain":
                 await drain()
         finally:

@@ -8,7 +8,7 @@ Two APIs, one server:
 | **Public API** | `/api/public/v1` | API key (`Authorization: Bearer lf_…` or `X-API-Key`, or `?key=` for the widget) | Client websites (Next.js, WordPress, any blog), the embed widget |
 
 Types for every payload live in [`apps/web/lib/platform-types.ts`](../../apps/web/lib/platform-types.ts).
-The original newsroom endpoints (`/feed`, `/articles`, `/seo`, `/publications`, `/social`, `/settings`, `/jobs`, `/dashboard/summary`, …) are unchanged. They now act on the **active workspace**.
+Every dashboard endpoint acts on the **active workspace**.
 
 ---
 
@@ -17,7 +17,7 @@ The original newsroom endpoints (`/feed`, `/articles`, `/seo`, `/publications`, 
 Every dashboard request may send `X-Workspace: <slug>`.
 
 - Without the header, the request uses the user's home workspace (`users.tenant_id`).
-- With the header, the request is allowed when the user is a **platform admin** (`users.is_platform_admin`). Otherwise the server returns `403 workspace_forbidden`.
+- With the header, the request is allowed when the user has an active membership in that workspace or is a **platform admin** (`users.is_platform_admin`). Otherwise the server returns `403 workspace_forbidden`.
 - The dashboard keeps the selected slug in `localStorage["lf-workspace"]` and sends it on every request.
 
 `GET /auth/me` adds these fields:
@@ -25,7 +25,7 @@ Every dashboard request may send `X-Workspace: <slug>`.
 ```jsonc
 {
   "user": { "...": "...", "is_platform_admin": true },
-  "tenant": { "...": "...", "modules": ["newsroom"], "industry": "executive_media", "brand_color": "#8a3b12" },
+  "tenant": { "...": "...", "modules": ["pipelines", "datasets"], "industry": "other", "brand_color": "#2563eb", "publishing_slots": ["10:00"] },
   "workspaces": [ /* WorkspaceLite[] — every workspace this user may open */ ],
   "csrf_token": "…", "provider": "ollama"
 }
@@ -38,12 +38,12 @@ Every dashboard request may send `X-Workspace: <slug>`.
 | --- | --- | --- |
 | GET | `/platform/overview` | `PlatformOverview` (platform admin only) |
 | GET | `/workspaces` | `{ items: Workspace[] }` |
-| POST | `/workspaces` | `Workspace` (body `WorkspaceCreate`; `blueprint` applies a blueprint) |
+| POST | `/workspaces` | `Workspace` (body `WorkspaceCreate`; `rooms: ["seo","leads"]` installs rooms) |
 | GET | `/workspaces/{slug}` | `Workspace` |
-| PATCH | `/workspaces/{slug}` | `Workspace` (name, industry, brand_color, domain, timezone, modules) |
+| PATCH | `/workspaces/{slug}` | `Workspace` (name, industry, brand_color, domain, timezone, modules, `publishing_slots: ["10:00","16:00"]`) |
 | DELETE | `/workspaces/{slug}` | `204` (body `{ "confirm": "<slug>" }`; the home workspace cannot be deleted) |
-| GET | `/blueprints` | `{ items: Blueprint[] }` |
-| POST | `/blueprints/{key}/apply` | `{ agents: Agent[], pipelines: Pipeline[], datasets: Dataset[] }`: creates them in the active workspace |
+| GET | `/rooms` · `/rooms/{key}` | `{ items: Room[] }` · `Room` (agents, workflows, inputs, setup checklist, `installed` state) |
+| POST | `/rooms/{key}/install` | `{ created: {datasets, agents, pipelines}, skipped: string[], room: Room }` (body `{ inputs? }`; idempotent, never overwrites) |
 | GET | `/dashboard/workspace` | `WorkspaceDashboard` |
 
 ### Agents
@@ -197,14 +197,12 @@ Types: [`apps/web/lib/platform-ops-types.ts`](../../apps/web/lib/platform-ops-ty
 
 Events are written by the runtime as work actually happens (run/step lifecycle, every tool call with its duration, every model call), never synthesised.
 
-## 7. Workflows v2, packages, usage, audit, notifications, admin
+## 7. Workflows v2, usage, audit, notifications, admin
 
 | Method | Path | Returns |
 | --- | --- | --- |
 | — | Pipeline steps | accept `StepOptions`: `type: "approval"`, `condition`, `on_error`, `retries`, `label` |
 | GET | `/pipelines/{id}/versions` | `{ items: PipelineVersion[] }` (a new version on every change) |
-| GET | `/packages` | `{ items: WorkflowPackage[] }` (blueprints with versions + install state) |
-| POST | `/packages/{key}/install` | `PackageInstallResult`: never overwrites existing agents/pipelines/datasets with the same name |
 | GET | `/usage` | `WorkspaceUsage` |
 | GET | `/audit?limit=100&action=` | `{ items: AuditEvent[] }` |
 | GET | `/notifications` · POST `/notifications/read-all` | `{ items: NotificationItem[], unread: number }` |
@@ -236,3 +234,32 @@ SDKs: [`packages/sdk-typescript`](../../packages/sdk-typescript) and [`packages/
 - `?workspace=<slug>` works anywhere `X-Workspace` does. EventSource needs it because it can't send headers.
 - Errors: `429 quota_exceeded` (`details: { limit, used }`), `403 upgrade_required` (premium catalogue agent on a lower plan), `423 workspace_suspended`, `403 workspace_forbidden`.
 - `PATCH /workspaces/{slug}` also accepts `website` and `models` (per-workspace model profile overrides).
+
+## 10. Content review & scheduling (SEO Room)
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| POST | `/content/{id}/approve` · `/reject` | `Content`; approving resumes a run paused at the publisher |
+| POST | `/content/{id}/schedule` | `Content` (body `{ at?: ISO-with-offset, connection_ids? }`; no `at` = next free publishing slot; approves a draft) |
+| POST | `/content/{id}/unschedule` | `Content` (back to `approved`) |
+| POST | `/content/{id}/publish` | queues an immediate publish |
+
+Content statuses: `draft → approved → scheduled → published | failed`, or `rejected`.
+
+## 11. Outreach (Lead Room)
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| GET | `/outreach/messages?status=&campaign=&q=&limit=&offset=` | `{ items: OutreachMessage[], total }` |
+| GET / PATCH | `/outreach/messages/{id}` | `OutreachMessage` (PATCH `{ subject?, body? }` while not yet sent) |
+| POST | `/outreach/messages/{id}/approve` | `OutreachMessage` (body `{ at? }`; gets a paced send time inside the send window) |
+| POST | `/outreach/messages/approve-bulk` | body `{ ids }` |
+| POST | `/outreach/messages/{id}/reject` · `/unschedule` · `/replied` | `OutreachMessage` (`replied` stops follow-ups) |
+| GET | `/outreach/stats` | `{ by_status, campaigns, sent_today, daily_cap, reply_rate (percent or null), suppressed }` |
+| GET / POST | `/outreach/suppressions` | list / add (`email` or `@domain.com`); adding cancels unsent mail to it |
+| DELETE | `/outreach/suppressions/{id}` | `204` (workspace admins only) |
+| GET / PATCH | `/outreach/settings` | `{ daily_cap, min_gap_s, postal_address, send_window: [start, end] }` |
+| GET / POST | `/api/public/v1/unsubscribe?t=<signed token>` | public, no key: the link in every email (POST = RFC 8058 one-click) |
+
+Message statuses: `pending_review → scheduled → sending → sent → replied`, or `rejected`, `skipped` (suppressed / replied), `failed`.
+

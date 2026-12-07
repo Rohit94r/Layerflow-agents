@@ -1,74 +1,72 @@
 # LayerFlow
 
-**A multi-client AI agent platform.** One self-hosted install runs a different team of AI agents for every client. The agents scrape and collect data, rewrite it in the client's voice, produce every format (article, LinkedIn, X thread, Instagram, newsletter, video script), check quality and SEO, and publish to the client's website and channels. A real-time AI assistant answers and compares from live datasets.
+**Agent rooms for businesses.** Each client gets its own workspace and buys one or both rooms. A room is a team of AI
+agents that works every day, end to end, and asks a person before anything leaves the platform.
 
-Local open-weight models (Ollama): **no per-token API bill**.
+| Room | Every day | The client only… |
+| --- | --- | --- |
+| **SEO Room** | finds keywords → researches each topic → writes an SEO article with title, meta description, slug, schema and images → checks quality → schedules it into the next publishing slot on the client's site (Next.js, WordPress, Ghost, any webhook) → checks what is published and audits the site weekly | approves or edits the day's draft |
+| **Lead Room** | finds companies that match the ideal customer → collects the contacts they publish → scores them → writes a personal email for each → sends approved emails from the client's mailbox with unsubscribe, daily cap and pacing → follows up unless they replied | approves or edits the emails |
+
+Self-hosted on one VPS with local open-weight models (Ollama + Qwen): **no per-token API bill**.
 
 | | |
 | --- | --- |
-| **See it now (no backend)** | `cd apps/web && pnpm install && NEXT_PUBLIC_DEMO_MODE=true pnpm dev` → http://localhost:3000 · [guide](docs/setup/frontend-demo.md) |
-| **Deploy on the VPS** | `sudo bash scripts/vps/install.sh` · [Hostinger KVM 8 guide](docs/setup/vps-hostinger-kvm8.md) · [models](docs/setup/models.md) |
-| **Product** | [Platform overview](docs/product/PLATFORM.md) · [Client playbooks: news site · college portal · hackathon site](docs/product/use-cases.md) |
-| **Connect client sites** | [Next.js](docs/integrations/nextjs.md) · [WordPress](docs/integrations/wordpress.md) · [Embed widget](docs/integrations/embed-widget.md) · [Webhooks](docs/integrations/webhook.md) · [SDKs + run API](docs/integrations/sdk.md) |
+| **New here? Start with** | [docs/STRUCTURE.md](docs/STRUCTURE.md) — what is where, how a request flows, which file to change |
+| **The rooms** | [SEO Room](docs/rooms/seo-room.md) · [Lead Room](docs/rooms/lead-room.md) |
+| **Run locally** | [docs/setup/local-dev.md](docs/setup/local-dev.md) |
+| **Deploy on a VPS** | `sudo bash scripts/vps/install.sh` · [guide (8 vCPU / 32 GB)](docs/setup/vps-hostinger-kvm8.md) · [16 GB box](docs/setup/vps-kvm4-16gb.md) · [models](docs/setup/models.md) · [runbook](docs/ops/runbook.md) |
+| **Connect client sites** | [Next.js](docs/integrations/nextjs.md) · [WordPress](docs/integrations/wordpress.md) · [Webhooks](docs/integrations/webhook.md) · [SDKs + public API](docs/integrations/sdk.md) |
 | **All docs** | [docs/README.md](docs/README.md) |
 
-## What's inside
+## How it works
 
 ```
-Workspace (client) ─► Agents ─► Pipelines ─► Runs ─► Content ─► Connections ─► client site / social
-                            └─► Datasets ─► Assistant (dashboard + website widget)
+Client workspace ─► Room (installed) ─► Workflows (scheduled) ─► Agents (engines) ─► Review queue ─► Publish / Send
+                                                                  │                    (Content, Outreach)
+                                                                  └─► Datasets (keyword backlog, leads list)
 ```
 
-| Agent type | Does |
-| --- | --- |
-| Web scraper · News monitor | Collect from pages, RSS, sitemaps, Google News (robots-aware, rate-limited) |
-| Persona rewriter · Multi-format | Write in the client's voice; one story → 9 formats |
-| Data transform | Dedupe, filter, sort, limit, rename, AI-categorize (e.g. open hackathons by deadline) |
-| SEO optimizer · Quality gate | Metadata + JSON-LD; grounding, banned phrases, duplicates |
-| Auto publisher | Next.js · WordPress · webhook · LinkedIn · Telegram · X · Ghost |
-| Dataset builder · Comparison assistant | Structured data (colleges, products, prices) + real-time side-by-side answers |
-| Custom LLM | Your own prompt and output fields |
-
-Plus the original **Newsroom module** (research with citations, six editorial categories, review queue, scheduler) that runs The Executive Narrative.
+- **Multi-client**: every row is scoped to a workspace; operators (you) create clients and install rooms from
+  *Platform → Clients* or `python -m app.cli create-client --name … --domain … --rooms seo,leads`. Clients log in and
+  see only their workspace. Plans limit agents, runs per day and records.
+- **Human in the loop**: articles pause in *Content*, emails in *Outreach*, until approved.
+- **Reliable**: a Postgres job queue and worker with retries, approval pauses, schedules, publishing slots, live run
+  events, audit log, notifications, backups.
 
 ## Stack
 
-Next.js 16 dashboard · FastAPI + SQLAlchemy · Postgres (state + job queue) · Python worker · Ollama (Qwen2.5 3B/7B + nomic-embed) · Caddy (auto HTTPS) · Docker Compose.
+Next.js 16 dashboard · FastAPI + SQLAlchemy (async) · Postgres (data + job queue) · Python worker · Ollama
+(Qwen2.5 3B/7B) · Caddy (automatic HTTPS) · Docker Compose.
 
 ## Repository layout
 
 ```
-apps/web          Next.js dashboard (platform + newsroom screens, demo mode, embeddable widget.js)
-apps/api          FastAPI API, public API, agent runtime, worker, CLI, Alembic migrations, tests
-integrations/     Copy-paste kits for client sites: Next.js, WordPress plugin, webhook receivers, MCP adapter
-packages/         Shared libraries: sdk-typescript, sdk-python (public API clients), contracts (JSON schemas)
-prompts/          Versioned prompts used by the newsroom agents (runtime data)
-config/           News sources, competitors, tenant seed
-templates/        Newsroom article template (static publishing)
-evals/            Golden evaluation set
-scripts/          VPS install/update/models, backup/restore, benchmarks, local model setup
+apps/api          FastAPI API + worker + CLI + migrations + tests      ← app/rooms/ = the products
+apps/web          Next.js dashboard
+config/catalog    agent catalogue (presets shown in the dashboard)
+packages/         SDKs for client websites (TypeScript, Python)
+integrations/     drop-in code for client sites: Next.js receiver, WordPress plugin, MCP adapter
 infra/            Postgres init, systemd units
-docs/             Everything else: product, setup, integrations, API, ops, decisions
+scripts/          VPS install/update, backup/restore, local model setup
+docs/             structure guide, rooms, setup, integrations, API, ops, decisions
 ```
 
-### Code map (where new things go)
+## Quick start (local)
 
-| Add… | Put it in | Registered by |
-| --- | --- | --- |
-| A new agent engine | `apps/api/app/platform/kinds/<kind>.py` | `kinds/__init__.py` registry + `platform/catalog.py` schema |
-| A catalogue agent (preset of an engine) | `apps/api/app/platform/catalog_agents.py` | no code: a data entry |
-| A tool agents can call | `apps/api/app/platform/tools/` | tool registry (`invoke()` enforces permissions, timeouts, audit) |
-| A connection type (CRM, channel) | `apps/api/app/platform/connections.py` | `CONNECTION_KINDS` |
-| A sample workspace for demos/seeding | `apps/api/app/platform/seed.py` | `python -m app.cli seed-demo-platform` |
-| Plans / limits | `apps/api/app/platform/plans.py` | enforced at enqueue |
-| Database change | `apps/api/alembic/versions/` | `python -m app.cli migrate` |
-| A dashboard screen | `apps/web/app/(app)/<route>/page.tsx` + `components/platform/` | add demo handler in `apps/web/lib/demo/` |
+```bash
+# API + worker (Python 3.12)
+cd apps/api && python -m venv .venv && source .venv/bin/activate && pip install -e ".[dev]"
+cp ../../.env.example .env   # set APP_ENV=development, DATABASE_URL=sqlite+aiosqlite:///./data/dev.db, MODEL_PROVIDER=mock (or ollama)
+python -m app.cli migrate && python -m app.cli bootstrap
+uvicorn app.main:app --reload            # terminal 1
+python -m app.worker                     # terminal 2
 
-Shared backend infrastructure lives in `core/` (auth, tenancy, permissions), `models/`, `providers/` (model gateway), `queue/` and `services/` (fetcher, extraction, SEO rules). The original TEN newsroom keeps its own `agents/`, `adapters/` and `routers/` and is untouched by platform changes.
+# dashboard
+cd apps/web && pnpm install && pnpm dev  # http://localhost:3000
+```
 
-## Local development
-
-See [docs/setup/local-dev.md](docs/setup/local-dev.md) for running API, worker and web with SQLite and Ollama (or the mock model). The backend tests run fully offline: `cd apps/api && .venv/Scripts/python -m pytest` (`.venv/bin/python` on macOS/Linux).
+Tests run offline with a mock model and a fake network: `cd apps/api && pytest -q`.
 
 ## License
 

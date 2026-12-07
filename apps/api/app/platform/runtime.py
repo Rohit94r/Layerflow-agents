@@ -25,12 +25,12 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.base import AgentContext, AgentOutputError, TenantSnapshot, structured
 from app.core.audit import audit
 from app.core.config import get_settings
 from app.core.db import session_factory, utcnow
 from app.models import Agent, ExecutionEvent, Pipeline, PipelineRun, Tenant
 from app.platform.catalog import AGENT_KINDS, ConfigError, validate_config
+from app.platform.context import AgentContext, AgentOutputError, TenantSnapshot, structured
 from app.platform.events import emit, notify, redact
 from app.platform.flow import FlowItem, items_from_input
 from app.queue.jobs import JobError, PermanentError, RetryableError, enqueue
@@ -233,7 +233,7 @@ async def _tokens(model_run_id: uuid.UUID) -> int:
 
 # ---------------------------------------------------------------- kinds registry
 def kind_runner(kind: str) -> KindRunner:
-    from app.platform.kinds import RUNNERS
+    from app.platform.agents import RUNNERS
 
     runner = RUNNERS.get(kind)
     if runner is None:
@@ -339,7 +339,7 @@ def condition_holds(cond: dict[str, Any] | None, items: list[FlowItem]) -> bool:
     """`items.count` compares the number of items; any other field is true when at least one item matches."""
     if not cond:
         return True
-    from app.platform.kinds.data_transform import passes
+    from app.platform.agents.data_transform import passes
 
     field_, op, value = str(cond.get("field") or "items.count"), cond.get("op") or "not_empty", cond.get("value")
     if field_ in ("items", "items.count", "count"):

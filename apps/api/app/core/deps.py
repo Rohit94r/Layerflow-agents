@@ -20,7 +20,7 @@ from app.models import Membership, Session, Tenant, User
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
-# Newsroom route guards, now expressed as workspace permissions (see core/permissions.py).
+# Route guards expressed as workspace permissions (see core/permissions.py).
 ROLE_ADMIN = "workspace.manage"
 ROLE_CONTENT = "agents.run"
 ROLE_REVIEW = "content.approve"

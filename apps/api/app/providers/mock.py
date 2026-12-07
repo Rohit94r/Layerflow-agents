@@ -1,6 +1,6 @@
 """Mock provider (MODEL_PROVIDER=mock): deterministic, extractive, schema-valid outputs for every agent task.
 For tests and for UI work on machines without a model. The dashboard labels it 'Mock provider' so nobody
-mistakes its output for model writing."""
+mistakes its output for model writing. Per-task outputs live in app/providers/mock_platform.py."""
 
 from __future__ import annotations
 
@@ -11,9 +11,53 @@ import re
 from typing import Any
 
 from app.providers.base import ModelResult, ProviderHealth
-from app.services.extractive import CONNECTIVES, research_pack, section_paragraphs
-from app.services.seo_rules import fit_meta, fit_title
-from app.services.text import truncate_words, word_count
+from app.services.text import numbers_in, sentences, truncate_words, word_count
+
+CONTRAST = re.compile(r"\b(however|but|although|critics|risk|risks|concern|warned|uncertain|despite|challenge)\b", re.I)
+
+
+def fact_sentences(sources: list[dict[str, Any]], limit: int = 16) -> list[tuple[str, int]]:
+    """Sentences worth citing, numbers first; each tagged with its 1-based source index."""
+    scored: list[tuple[float, str, int]] = []
+    seen: set[str] = set()
+    for s in sources:
+        idx = int(s.get("index", 1))
+        for sent in sentences(s.get("text") or s.get("excerpt") or "")[:40]:
+            wc = word_count(sent)
+            if wc < 8 or wc > 45:
+                continue
+            key = sent.lower()[:80]
+            if key in seen:
+                continue
+            seen.add(key)
+            score = 2.0 if numbers_in(sent) else 0.0
+            score += 0.5 if re.search(r"\b[A-Z][a-z]+ [A-Z][a-z]+", sent) else 0.0
+            score -= 0.01 * len(scored)
+            scored.append((score, sent.strip(), idx))
+    scored.sort(key=lambda x: -x[0])
+    return [(s, i) for _, s, i in scored[:limit]]
+
+
+def research_pack(sources: list[dict[str, Any]], *, title: str) -> dict[str, Any]:
+    """Evidence pack for the researcher agent's `synthesize` task: verbatim sentences, so every number is grounded."""
+    facts = fact_sentences(sources, limit=12)
+    numbers = []
+    for sent, idx in facts:
+        for n in sorted(numbers_in(sent))[:2]:
+            numbers.append({"value": n, "unit": "", "context": truncate_words(sent, 190), "source_index": idx})
+    first = sources[0] if sources else {}
+    summary = " ".join(sentences(first.get("text") or first.get("excerpt") or "")[:2]) or title
+    counter = [s for s, _ in fact_sentences(sources, limit=40) if CONTRAST.search(s)][:3]
+    return {
+        "summary": truncate_words(summary, 600) if word_count(summary) >= 8 else f"{title}. Coverage from {len(sources)} sources.",
+        "key_facts": [{"claim": truncate_words(s, 390), "source_index": i, "confidence": "high"} for s, i in facts] or [
+            {"claim": truncate_words(title, 390), "source_index": 1, "confidence": "low"}
+        ],
+        "numbers": numbers[:12],
+        "context": truncate_words(" ".join(s for s, _ in facts[3:6]), 900),
+        "counterpoints": [truncate_words(c, 300) for c in counter],
+        "open_questions": ["What would change the outcome?", "Which assumption is weakest?"],
+    }
 
 
 class MockProvider:
@@ -44,88 +88,10 @@ class MockProvider:
         text = json.dumps(out)
         return ModelResult(text=text, model=model, provider=self.name, prompt_tokens=len(prompt) // 4, completion_tokens=len(text) // 4, latency_ms=5)
 
-    # ---- tasks ----
     def _dispatch(self, task: str, c: dict[str, Any], prompt: str) -> dict[str, Any]:
-        if task == "classify":
-            return {
-                "category": c.get("rules_category") or "thinking",
-                "confidence": 0.6,
-                "why_it_matters": truncate_words(c.get("summary") or c.get("title") or "Signals a shift in competitive position for operators.", 135)
-                if word_count(c.get("summary") or c.get("title") or "") >= 3
-                else "Signals a shift in competitive position for operators.",
-                "entities": [],
-            }
         if task == "synthesize":
             sources = [{"index": s["index"], "text": s.get("text", "")} for s in c.get("sources", [])]
             return research_pack(sources, title=c.get("topic", ""))
-        if task == "outline":
-            pack = c.get("pack") or {}
-            facts = pack.get("key_facts") or []
-            keys = c.get("playbook") or []
-            title = fit_title(c.get("topic") or "Untitled analysis")
-            if len(title) < 20:
-                title = (title + ": what it means for leaders")[:88]
-            dek = truncate_words(pack.get("summary") or c.get("topic") or "", 210)
-            if len(dek) < 40:
-                dek = (dek + " What the evidence shows, and the decision it creates for senior leaders.")[:215]
-            from app.services.playbooks import get_playbook
-
-            pb = get_playbook(c.get("category") or "brief")
-            sections = []
-            for i, k in enumerate(keys):
-                spec = pb.section(k)
-                ids = [f["id"] for j, f in enumerate(facts) if j % max(1, len(keys)) == i] or ([facts[i % len(facts)]["id"]] if facts else [])
-                sections.append({"key": k, "heading": spec.heading if spec else k, "point": f"Make the {spec.heading if spec else k} point from the evidence.", "facts": ids[:3]})
-            return {"title": title, "dek": dek, "angle": "", "sections": sections}
-        if task == "section" and "pack" in c:
-            from app.services.playbooks import get_playbook
-
-            pack = c.get("pack") or {}
-            facts = pack.get("key_facts") or []
-            keys = get_playbook(c.get("category") or "brief").section_keys
-            index = keys.index(c["key"]) if c.get("key") in keys else 0
-            wanted = set(c.get("facts") or [])
-            mine = [f for f in facts if f["id"] in wanted] or (facts[index % len(facts) : index % len(facts) + 1] if facts else [])
-            words = int(c.get("words") or 120)
-            paras, used = section_paragraphs(c.get("key", ""), mine[: max(1, math.ceil(words / 40))], words, seed=str(c.get("heading")), index=index)
-            return {"paragraphs": paras, "bullets": [], "pull_quote": None, "facts_used": used}
-        if task == "takeaway":
-            return {"takeaway": "The decision for leaders is whether to commit capital to this shift now or wait for clearer evidence, knowing that waiting also has a cost."}
-        if task == "section" and "section" in c:
-            sec = c.get("section") or {}
-            return {"paragraphs": sec.get("paragraphs") or ["No change."], "bullets": sec.get("bullets") or [], "pull_quote": sec.get("pull_quote"), "changes": ["Kept wording (mock editor)"]}
-        if task == "meta":
-            title = c.get("title") or ""
-            kw = (c.get("keywords") or ["analysis"])[0]
-            tt = [fit_title(f"{kw.title()}: {title}"), fit_title(f"{title} — Analysis")]
-            dek = c.get("dek") or title
-            meta = fit_meta(f"{dek} {c.get('takeaway', '')}")
-            return {"title_tags": tt, "meta_descriptions": [meta], "primary_keyword": kw, "secondary_keywords": (c.get("keywords") or [])[1:5]}
-        if task == "rubric":
-            gates = c.get("gates") or {}
-            return {
-                "factuality": 5 if gates.get("grounding", True) else 2,
-                "structure": 4 if gates.get("structure", True) else 2,
-                "executive_value": 4,
-                "originality": 4,
-                "voice": 4 if gates.get("banned_phrases", True) else 2,
-                "readability": 4,
-                "exec_questions_answered": ["decision", "second_order"],
-                "issues": [],
-                "summary": "Mock critic: scores mirror the deterministic gates.",
-            }
-        if task == "post":
-            art = c.get("article") or {}
-            title = art.get("title") or "A new analysis"
-            body_bits = CONNECTIVES["default"][-8:]
-            body = " ".join([art.get("takeaway") or "", *body_bits])
-            return {
-                "hook": truncate_words(f"{title}.", 200),
-                "body": truncate_words(body, 980),
-                "leaders_line": "What this means for leaders: the timing of the decision matters as much as the decision itself.",
-                "cta": "The full analysis is on The Executive Narrative.",
-                "hashtags": ["Leadership", "Strategy"],
-            }
         if task == "smoke":
             return {"ok": True, "reply": "pong"}
         from app.providers.mock_platform import PLATFORM_TASKS
@@ -146,4 +112,5 @@ class MockProvider:
         return out
 
     async def health(self) -> ProviderHealth:
-        return ProviderHealth(ok=True, provider=self.name, base_url=self.base_url, models=["mock-writer", "mock-fast", "mock-embed"], detail="Mock provider — deterministic extractive output, not a language model", latency_ms=0)
+        return ProviderHealth(ok=True, provider=self.name, base_url=self.base_url, models=["mock-writer", "mock-fast", "mock-embed"],
+                              detail="Mock provider — deterministic extractive output, not a language model", latency_ms=0)

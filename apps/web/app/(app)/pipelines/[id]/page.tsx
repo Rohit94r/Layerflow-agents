@@ -394,7 +394,7 @@ export default function PipelineBuilderPage() {
             {isNew ? "Create workflow" : "Save"}
           </Button>
           {!isNew ? (
-            <Button variant="primary" icon={<Play className="size-3.5" />} loading={run.isPending} onClick={() => run.mutate(undefined)} disabledReason={dirty ? "Save your changes first" : !enabled ? "Workflow is turned off" : perms.reason("agents.run")}>
+            <Button variant="primary" icon={<Play className="size-3.5" />} loading={run.isPending} onClick={() => run.mutate(undefined)} disabledReason={dirty ? "Save your changes first" : perms.reason("agents.run")}>
               Run now
             </Button>
           ) : null}

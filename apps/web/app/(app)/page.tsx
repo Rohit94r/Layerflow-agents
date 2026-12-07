@@ -23,6 +23,16 @@ function greeting() {
 
 const TASKS: (QuickTask & { icon: typeof Globe; blurb: string; color: string; href?: string })[] = [
   {
+    id: "room",
+    title: "Install a room",
+    blurb: "SEO Room or Lead Room: a ready-made team",
+    icon: Send,
+    color: "var(--cat-deliver)",
+    href: "/rooms",
+    keys: [],
+    ask: { label: "", placeholder: "" },
+  },
+  {
     id: "collect",
     title: "Collect data from a website",
     blurb: "Turn any list on a site into a clean table",

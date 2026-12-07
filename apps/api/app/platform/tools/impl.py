@@ -58,7 +58,7 @@ async def web_search(rctx, query: str, engine: str = "google_news", region: str 
                      limit: int = 8) -> list[dict[str, Any]]:
     """News search through Google News RSS (published for syndication). DuckDuckGo Lite is used only when its
     robots.txt allows our user agent; a refusal falls back to Google News instead of being bypassed."""
-    from app.platform.kinds.news_monitor import google_news_url
+    from app.platform.agents.news_monitor import google_news_url
     from app.services.feeds import parse_rss
 
     if engine == "duckduckgo":
@@ -103,7 +103,7 @@ async def image_discover(rctx, url: str) -> dict[str, Any] | None:
 
 @tool("seo.analyze")
 async def seo_analyze(rctx, html: str, url: str, status: int = 200) -> dict[str, Any]:
-    from app.platform.kinds.site_auditor import analyze_page
+    from app.platform.agents.site_auditor import analyze_page
 
     return analyze_page(html, url, status)
 
@@ -257,42 +257,6 @@ async def links_collect(rctx, html: str, url: str, same_site: bool = True, inclu
     return [(u, t) for u, t in page_links(parse_html(html), url, same_site=same_site) if keep_url(u, include or [], exclude or [])]
 
 
-PDF_ACCEPT = ("application/pdf", "application/x-pdf", "application/octet-stream", "binary/octet-stream")
-
-
-@tool("doc.read")
-async def doc_read(rctx, url: str, max_pages: int = 20) -> dict[str, Any]:
-    """PDFs only through this tool: the fetcher's default accept list stays HTML/feeds/JSON. The size cap applies."""
-    import asyncio
-    import io
-
-    res = await rctx.fetcher.get(url, respect_robots=True, use_cache=False, accept=PDF_ACCEPT)
-    data = res.content
-    if not data.startswith(b"%PDF"):
-        raise ValueError(f"{url} is not a PDF file")
-
-    def parse() -> dict[str, Any]:
-        from pypdf import PdfReader
-        from pypdf.errors import PdfReadError
-
-        try:
-            reader = PdfReader(io.BytesIO(data))
-            if reader.is_encrypted and not reader.decrypt(""):
-                raise ValueError("The PDF is password-protected")
-            pages = reader.pages
-            texts = [(pages[i].extract_text() or "").strip() for i in range(min(len(pages), max_pages))]
-            meta = reader.metadata or {}
-            return {"text": "\n\n".join(t for t in texts if t), "pages": len(pages), "pages_read": len(texts),
-                    "title": (meta.get("/Title") or "").strip() or None, "author": (meta.get("/Author") or "").strip() or None}
-        except PdfReadError as exc:
-            raise ValueError(f"Could not read the PDF: {exc}") from exc
-
-    out = await asyncio.to_thread(parse)
-    out["bytes"] = len(data)
-    out["url"] = res.final_url or url
-    return out
-
-
 @tool("image.search")
 async def image_search(rctx, provider: str, query: str, limit: int = 10) -> list[dict[str, Any]]:
     import json
@@ -334,3 +298,98 @@ async def suggest_keywords(rctx, query: str, language: str = "en", region: str =
         except (FetchError, ValueError, TypeError):
             continue
     return []
+
+
+# ---------------------------------------------------------------- lead room
+async def _workspace_connection(rctx, connection_id: str, kind: str):
+    import uuid as _uuid
+
+    from app.core.db import session_factory
+    from app.models import Connection
+
+    try:
+        cid = _uuid.UUID(str(connection_id))
+    except ValueError as exc:
+        raise ValueError(f"'{connection_id}' is not a connection id") from exc
+    async with session_factory()() as db:
+        conn = await db.get(Connection, cid)
+    if conn is None or conn.tenant_id != rctx.tenant.id or conn.kind != kind:
+        raise ValueError(f"Connection {connection_id} is not a {kind} connection of this workspace")
+    return conn
+
+
+@tool("web.search_api")
+async def web_search_api(rctx, connection_id: str, query: str, limit: int = 10) -> list[dict[str, Any]]:
+    from app.platform.connections import DeliveryError
+    from app.platform.search_api import search_web
+
+    conn = await _workspace_connection(rctx, connection_id, "search_api")
+    try:
+        return await search_web(conn, query, rctx.fetcher, limit=limit)
+    except DeliveryError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+@tool("seo.gsc")
+async def seo_gsc(rctx, connection_id: str, start: str, end: str, dimensions: list[str], row_limit: int = 1000) -> list[dict[str, Any]]:
+    """Google Search Console Search Analytics rows for a date range (read-only)."""
+    from app.platform.connections import DeliveryError
+    from app.platform.search_console import query
+
+    conn = await _workspace_connection(rctx, connection_id, "search_console")
+    try:
+        return await query(conn, rctx.fetcher, start=start, end=end, dimensions=dimensions, row_limit=row_limit)
+    except DeliveryError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+@tool("web.serp")
+async def web_serp(rctx, connection_id: str, query: str, limit: int = 10) -> dict[str, Any]:
+    """Search results plus People Also Ask questions and related searches (for SEO briefs)."""
+    from app.platform.connections import DeliveryError
+    from app.platform.search_api import search_serp
+
+    conn = await _workspace_connection(rctx, connection_id, "search_api")
+    try:
+        return await search_serp(conn, query, rctx.fetcher, limit=limit)
+    except DeliveryError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+@tool("outreach.draft")
+async def outreach_draft(rctx, *, email: str, subject: str, body: str, campaign: str, step: int, connection_id: str | None,
+                         lead: dict[str, Any], review: bool = True) -> dict[str, Any]:
+    """Create the OutreachMessage (status pending_review, or scheduled when the campaign skips review). Idempotent per
+    (campaign, step, email); suppressed addresses are skipped. Test runs write nothing."""
+    import uuid as _uuid
+
+    from sqlalchemy import select
+
+    from app.core.db import session_factory
+    from app.models import Connection, OutreachMessage, Tenant
+    from app.platform.outreach import is_suppressed, normalize_email, schedule_send
+
+    email = normalize_email(email)
+    if not rctx.persist:
+        return {"status": "dry_run", "message_id": None}
+    async with session_factory()() as db:
+        if await is_suppressed(db, rctx.tenant.id, email):
+            return {"status": "suppressed", "message_id": None}
+        existing = (await db.execute(select(OutreachMessage).where(
+            OutreachMessage.tenant_id == rctx.tenant.id, OutreachMessage.campaign == campaign, OutreachMessage.step == step,
+            OutreachMessage.lead_email == email))).scalar_one_or_none()
+        if existing is not None:
+            return {"status": "exists", "message_id": str(existing.id)}
+        conn_id = None
+        if connection_id:
+            conn = await db.get(Connection, _uuid.UUID(str(connection_id)))
+            conn_id = conn.id if conn is not None and conn.tenant_id == rctx.tenant.id and conn.kind == "email_smtp" else None
+        msg = OutreachMessage(tenant_id=rctx.tenant.id, run_id=rctx.run_id, connection_id=conn_id, campaign=campaign, step=step,
+                              lead_email=email, lead_name=lead.get("name") or lead.get("contact_name"), company=lead.get("company"),
+                              website=lead.get("website"), subject=subject, body=body, lead=lead, status="pending_review")
+        db.add(msg)
+        await db.flush()
+        if not review:
+            await schedule_send(db, await db.get(Tenant, rctx.tenant.id), msg)
+        await db.commit()
+        return {"status": msg.status, "message_id": str(msg.id)}

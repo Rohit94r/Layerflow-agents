@@ -23,7 +23,6 @@ class Tenant(Base):
     industry: Mapped[str] = mapped_column(String(32), nullable=False, default="other")
     brand_color: Mapped[str] = mapped_column(String(16), nullable=False, default="#2563eb")
     modules: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
-    blueprint: Mapped[str | None] = mapped_column(String(64))
     plan: Mapped[str] = mapped_column(String(16), nullable=False, default="free")
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active")  # active | suspended
     website: Mapped[str | None] = mapped_column(Text)
@@ -85,20 +84,3 @@ class KVState(Base):
     key: Mapped[str] = mapped_column(String(128), nullable=False)
     value: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
-
-
-class PromptVersion(Base):
-    """Prompt edits from Settings. Files in prompts/ are version 1.x; edits are saved as new rows, never in place."""
-
-    __tablename__ = "prompt_versions"
-    __table_args__ = (UniqueConstraint("tenant_id", "key", "version"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
-    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    key: Mapped[str] = mapped_column(String(128), nullable=False)
-    version: Mapped[str] = mapped_column(String(32), nullable=False)
-    body: Mapped[str] = mapped_column(Text, nullable=False)
-    note: Mapped[str | None] = mapped_column(Text)
-    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)

@@ -17,6 +17,7 @@ from app.models import (
     Pipeline,
     PipelineRun,
     Tenant,
+    User,
 )
 from app.platform.connections import CONNECTION_KINDS, read_secrets, status_of
 from app.platform.content import primary_format, variant_body
@@ -25,6 +26,31 @@ from app.platform.markdown import to_html
 
 def iso(dt: datetime | None) -> str | None:
     return dt.isoformat() if dt else None
+
+
+def user_out(u: User) -> dict[str, Any]:
+    return {
+        "id": str(u.id),
+        "email": u.email,
+        "name": u.name or u.email.split("@")[0],
+        "role": u.role,
+        "is_platform_admin": bool(u.is_platform_admin),
+    }
+
+
+def tenant_out(t: Tenant) -> dict[str, Any]:
+    return {
+        "id": str(t.id),
+        "slug": t.slug,
+        "name": t.name,
+        "domain": t.domain,
+        "timezone": t.timezone,
+        "site_url": (t.settings or {}).get("brand", {}).get("site_url"),
+        "industry": t.industry or "other",
+        "brand_color": t.brand_color or "#2563eb",
+        "modules": list(t.modules or []),
+        "publishing_slots": list(((t.settings or {}).get("publishing") or {}).get("slots") or []),
+    }
 
 
 EMPTY_STATS = {"agents": 0, "pipelines": 0, "runs_24h": 0, "failed_24h": 0, "content_7d": 0, "published_7d": 0, "records": 0}
@@ -46,7 +72,7 @@ def workspace_out(t: Tenant, stats: dict[str, int] | None = None) -> dict[str, A
         **workspace_lite_out(t),
         "domain": t.domain,
         "timezone": t.timezone,
-        "blueprint": t.blueprint,
+        "publishing_slots": list(((t.settings or {}).get("publishing") or {}).get("slots") or []),
         "status": t.status or "active",
         "plan": t.plan or "free",
         "website": t.website,
@@ -198,6 +224,8 @@ def content_out(c: ContentItem, pipeline_name: str | None = None) -> dict[str, A
         "created_at": iso(c.created_at),
         "updated_at": iso(c.updated_at),
         "published_at": iso(c.published_at),
+        "scheduled_at": iso(c.scheduled_at),
+        "publish_to": list(c.publish_to or []),
     }
 
 

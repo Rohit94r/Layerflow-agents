@@ -15,7 +15,7 @@ from app.models import AuditLog, ExecutionEvent, User
 from app.platform.progress import ITEMS_PER_RUN_CAP, XP
 
 EVENT_TYPES = ("run.finished", "run.failed", "run.awaiting_approval", "run.cancelled", "step.finished", "step.failed", "tool.result")
-AUDIT_PREFIXES = ("agent.", "content.", "publish.", "dataset.", "connection.", "member.", "workspace.", "package.", "blueprint.", "run.approved",
+AUDIT_PREFIXES = ("agent.", "content.", "publish.", "dataset.", "connection.", "member.", "workspace.", "room.", "run.approved",
                   "run.rejected", "pipeline.created")
 CATEGORIES = ("run", "agent", "content", "publish", "data", "connection", "team", "system")
 
@@ -101,7 +101,7 @@ def from_audit(a: AuditLog, actor: str | None) -> dict[str, Any] | None:
     if act == "workspace.updated" and ("plan" in d or "status" in d):
         title = f"Plan changed to {d['plan']}" if "plan" in d else f"Workspace {d.get('status')}"
         return {**base, "category": "system", "level": "info", "title": title}
-    if act.startswith(("package.", "blueprint.", "workspace.", "pipeline.")):
+    if act.startswith(("room.", "workspace.", "pipeline.")):
         return {**base, "category": "system", "level": "info", "title": msg or act.replace(".", " ")}
     return None
 

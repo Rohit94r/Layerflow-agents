@@ -1,6 +1,6 @@
 """Website / channel connections: kind catalog (form fields), encrypted secrets, delivery and health checks.
 
-Secrets are one Fernet-encrypted JSON blob per connection (same key management as the newsroom's
+Secrets are one Fernet-encrypted JSON blob per connection (same key management as the rest of the platform's
 integration secrets). All outbound calls go through the shared Fetcher's SSRF guard. Channels without
 usable API access (X, LinkedIn without a token) are recorded as `manual`: the post is prepared for copy-paste,
 which is honest about what happened."""
@@ -58,7 +58,18 @@ SETUP_STEPS: dict[str, list[str]] = {
                 "Optional: give the webhook a name and avatar so posts are easy to recognise."],
     "email_smtp": ["Get your mail provider's SMTP details (Gmail: smtp.gmail.com, port 587, with an app password).",
                    "Enter the host, port, username, password and the From address.",
-                   "Add default recipients separated by commas.", "Press Test: LayerFlow signs in without sending anything."],
+                   "Optional: a From name (\"Priya from Acme\") and a Reply-to address for outreach replies.",
+                   "For alerts and digests, add default recipients separated by commas.",
+                   "Press Test: LayerFlow signs in without sending anything."],
+    "search_api": ["Pick a provider: Brave Search API (free tier), Serper.dev (Google results) or Google Programmable Search.",
+                   "Create an API key in the provider's dashboard (Google also needs a Search engine ID, 'cx').",
+                   "Paste the key here and press Test: one search is run.",
+                   "The Lead Finder uses it to find company websites for your search phrases."],
+    "search_console": ["In Google Cloud Console create (or pick) a project, enable the 'Google Search Console API' and create a service account.",
+                       "Create a JSON key for that service account and paste the whole file here.",
+                       "In Google Search Console open Settings → Users and permissions → Add user: add the service account's e-mail (client_email) "
+                       "with Restricted permission.",
+                       "Enter the property exactly as Search Console lists it (sc-domain:client.com or https://client.com/) and press Test."],
     "rest_api": ["Find your CRM's or system's API base URL (for Google Sheets: deploy an Apps Script web app).",
                  "If the API needs a key, enter the header name (usually Authorization) and its value.",
                  "Add any other hosts the API redirects to under 'Extra allowed hosts'.",
@@ -148,9 +159,9 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
             auto_publish=True,
             fields=[
                 F("author_urn", "Author URN", "text", placeholder="urn:li:organization:123456",
-                  help="Organization or member URN. Empty = the newsroom's LinkedIn integration."),
+                  help="Organization or member URN. Without it (or a token) posts are marked manual."),
                 F("access_token", "Access token", "text", secret=True,
-                  help="Optional. Without a token (here or in Settings → Integrations) posts are marked manual."),
+                  help="Optional. Without a token posts are marked manual (copy-ready in Content)."),
                 _format_field("linkedin_post"),
             ],
             docs="docs/integrations/channels.md",
@@ -217,7 +228,7 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
         ConnectionKindInfo(
             kind="email_smtp",
             name="Email (SMTP)",
-            description="Sends email through your SMTP server (digests, alerts, follow-ups).",
+            description="Sends email through your SMTP server: Lead Room outreach, digests and alerts.",
             icon="Mail",
             auto_publish=True,
             fields=[
@@ -225,8 +236,10 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                 F("port", "Port", "text", default="587"),
                 F("username", "Username", "text", required=True),
                 F("password", "Password", "text", required=True, secret=True),
-                F("from_email", "From address", "text", required=True, placeholder="alerts@client.com"),
-                F("to_emails", "Default recipients", "text", required=True, placeholder="team@client.com, owner@client.com"),
+                F("from_email", "From address", "text", required=True, placeholder="hello@client.com"),
+                F("from_name", "From name", "text", default="", placeholder="Priya from Acme"),
+                F("reply_to", "Reply-to address", "text", default="", placeholder="sales@client.com"),
+                F("to_emails", "Default recipients (alerts and digests)", "text", default="", placeholder="team@client.com, owner@client.com"),
                 F("security", "Security", "select", default="starttls",
                   options=[{"value": "starttls", "label": "STARTTLS (587)"}, {"value": "ssl", "label": "SSL/TLS (465)"}]),
             ],
@@ -248,6 +261,38 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                 F("health_path", "Health check path", "text", default="", placeholder="/health"),
             ],
             docs="docs/integrations/channels.md",
+        ),
+        ConnectionKindInfo(
+            kind="search_api",
+            name="Web search API",
+            description="Official web search API (Brave, Serper.dev or Google Programmable Search) used by the Lead Room's Lead "
+            "Finder to find company websites. Search engines are never scraped.",
+            icon="Search",
+            auto_publish=False,
+            fields=[
+                F("provider", "Provider", "select", default="brave",
+                  options=[{"value": "brave", "label": "Brave Search API"}, {"value": "serper", "label": "Serper.dev (Google)"},
+                           {"value": "google_cse", "label": "Google Programmable Search"}]),
+                F("api_key", "API key", "text", required=True, secret=True),
+                F("cx", "Search engine ID (Google only)", "text", default=""),
+                F("country", "Country code", "text", default="in", placeholder="in"),
+            ],
+            docs="docs/rooms/lead-room.md",
+        ),
+        ConnectionKindInfo(
+            kind="search_console",
+            name="Google Search Console",
+            description="Read-only access to the client's real search data (queries, positions, clicks, impressions) through a Google "
+            "service account. Powers the SEO Room's Rank Tracker: what is winning, what is losing, and which keywords are one push from page 1.",
+            icon="LineChart",
+            auto_publish=False,
+            fields=[
+                F("site", "Search Console property", "text", required=True, placeholder="sc-domain:client.com  or  https://client.com/",
+                  help="Exactly as it appears in Search Console (a Domain property starts with sc-domain:)."),
+                F("service_account_json", "Service account key (JSON)", "textarea", required=True, secret=True,
+                  help="Paste the whole JSON key file. It is stored encrypted and used read-only."),
+            ],
+            docs="docs/rooms/seo-room.md",
         ),
     )
 }
@@ -485,12 +530,11 @@ async def deliver(
 
 
 async def _linkedin(db: AsyncSession, tenant: Tenant, conn: Connection, content: ContentItem, text: str, pub: dict[str, Any]) -> None:
-    from app.adapters import linkedin as li
-    from app.services.integrations import get_secret, integration_config
+    from app.platform import linkedin as li
 
     secrets = read_secrets(conn)
-    token = secrets.get("access_token") or await get_secret(db, tenant.id, "linkedin_access_token")
-    author = (conn.config or {}).get("author_urn") or integration_config(tenant)["linkedin"].get("org_urn")
+    token = secrets.get("access_token")
+    author = (conn.config or {}).get("author_urn")
     if not token or not author:
         pub["status"] = "manual"
         return
@@ -537,10 +581,9 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
             data = _check(resp, "Telegram")
             return done(True, f"Bot @{(data.get('result') or {}).get('username', '?')} is ready; make sure it can post in {cfg['chat_id']}")
         if conn.kind == "linkedin":
-            from app.adapters import linkedin as li
-            from app.services.integrations import get_secret
+            from app.platform import linkedin as li
 
-            token = secrets.get("access_token") or await get_secret(db, tenant.id, "linkedin_access_token")
+            token = secrets.get("access_token")
             if not token:
                 return done(False, "No access token: posts will be prepared for manual copy")
             try:
@@ -561,6 +604,15 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
         if conn.kind == "email_smtp":
             await _smtp(conn, secrets, None, None, None, check_only=True, fetcher=fetcher)
             return done(True, f"Signed in to {cfg['host']}")
+        if conn.kind == "search_api":
+            from app.platform.search_api import search_web
+
+            results = await search_web(conn, "site directory test", fetcher, limit=3)
+            return done(True, f"Search works: {len(results)} result(s) for a test query")
+        if conn.kind == "search_console":
+            from app.platform.search_console import check
+
+            return done(True, await check(conn, fetcher))
         if conn.kind == "rest_api":
             url = rest_url(conn, cfg.get("health_path") or "")
             resp = await _send(fetcher, "GET", url, headers=_rest_headers(conn, secrets))
@@ -596,15 +648,20 @@ async def send_message(conn: Connection, text: str, *, subject: str | None, fetc
             "Content-Type": "application/json", "X-LayerFlow-Event": "message", "X-LayerFlow-Signature": signature(secrets["secret"], raw)})
         _check(resp, "Webhook")
     elif conn.kind == "email_smtp":
-        await _smtp(conn, secrets, subject or "LayerFlow", text, to, fetcher=fetcher)
+        if not (to or str(cfg.get("to_emails") or "").strip()):
+            raise DeliveryError(f"{conn.name} has no default recipients: add them to the connection to receive alerts")
+        await _smtp(conn, secrets, subject or get_settings().platform_name, text, to, fetcher=fetcher,
+                    from_name=cfg.get("from_name") or None, reply_to=cfg.get("reply_to") or None)
     else:
         raise DeliveryError(f"{CONNECTION_KINDS[conn.kind].name} connections cannot send messages")
     return {"ok": True, "kind": conn.kind}
 
 
 async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, text: str | None, to: list[str] | None, *,
-                fetcher: Fetcher, check_only: bool = False) -> None:
-    """SMTP in a thread (smtplib is blocking). The host passes the same public-address check as HTTP targets."""
+                fetcher: Fetcher, check_only: bool = False, headers: dict[str, str] | None = None,
+                from_name: str | None = None, reply_to: str | None = None) -> str | None:
+    """SMTP in a thread (smtplib is blocking). The host passes the same public-address check as HTTP targets.
+    Returns the Message-ID of the sent email (used to thread outreach follow-ups)."""
     import asyncio
     import smtplib
     import ssl
@@ -620,6 +677,11 @@ async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, 
     port = int(cfg.get("port") or (465 if cfg.get("security") == "ssl" else 587))
     recipients = to or [r.strip() for r in str(cfg.get("to_emails") or "").split(",") if r.strip()]
 
+    from email.utils import formataddr, make_msgid
+
+    domain = str(cfg["from_email"]).rsplit("@", 1)[-1] or None
+    message_id = make_msgid(domain=domain)
+
     def run() -> None:
         ctx = ssl.create_default_context()
         server = smtplib.SMTP_SSL(host, port, timeout=20, context=ctx) if cfg.get("security") == "ssl" else smtplib.SMTP(host, port, timeout=20)
@@ -629,7 +691,13 @@ async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, 
             server.login(cfg["username"], secrets["password"])
             if not check_only:
                 msg = EmailMessage()
-                msg["Subject"], msg["From"], msg["To"] = subject, cfg["from_email"], ", ".join(recipients)
+                msg["Subject"], msg["To"] = subject, ", ".join(recipients)
+                msg["From"] = formataddr((from_name, cfg["from_email"])) if from_name else cfg["from_email"]
+                msg["Message-ID"] = message_id
+                if reply_to:
+                    msg["Reply-To"] = reply_to
+                for key, value in (headers or {}).items():
+                    msg[key] = value
                 msg.set_content(text or "")
                 server.send_message(msg)
         finally:
@@ -649,6 +717,19 @@ async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, 
     except OSError as exc:
         raise DeliveryError(f"Could not reach the SMTP server {host}:{port} ({exc.__class__.__name__}); check host, port and security",
                             retryable=True) from exc
+    return None if check_only else message_id
+
+
+async def send_email(conn: Connection, *, to: str, subject: str, text: str, fetcher: Fetcher, headers: dict[str, str] | None = None,
+                     from_name: str | None = None, reply_to: str | None = None) -> str | None:
+    """One email to one recipient through an `email_smtp` connection (Lead Room outreach). Returns its Message-ID."""
+    if conn.kind != "email_smtp":
+        raise DeliveryError(f"{conn.name} is not an email (SMTP) connection")
+    missing = [m for m in missing_fields(conn) if m != "to_emails"]
+    if missing:
+        raise DeliveryError(f"{conn.name} is missing: {', '.join(missing)}")
+    return await _smtp(conn, read_secrets(conn), subject, text, [to], fetcher=fetcher, headers=headers, from_name=from_name,
+                       reply_to=reply_to)
 
 
 def rest_url(conn: Connection, path: str) -> str:

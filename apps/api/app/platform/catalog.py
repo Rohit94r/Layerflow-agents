@@ -169,6 +169,8 @@ AGENT_KINDS: dict[str, AgentKindInfo] = {
                 F("instructions", "Extra instructions", "textarea", default="",
                   placeholder="Always end with a 'What to watch' line."),
                 F("include_source_link", "Credit the source", "boolean", default=True),
+                F("seo_keyword", "Write for the item's search keyword (SEO)", "boolean", default=False,
+                  help="Targets item.data.keyword (or the title) in the title, opening and a subheading."),
             ],
         ),
         AgentKindInfo(
@@ -255,6 +257,8 @@ AGENT_KINDS: dict[str, AgentKindInfo] = {
             config_schema=[
                 F("connections", "Publish to", "connections", default=[],
                   help="Pick one or more connections. Set them up under Connections."),
+                F("timing", "When approved", "select", default="now",
+                  options=[{"value": "now", "label": "Publish right away"}, {"value": "next_slot", "label": "Schedule into the next free slot"}]),
             ],
         ),
         AgentKindInfo(
@@ -439,26 +443,6 @@ AGENT_KINDS: dict[str, AgentKindInfo] = {
             ],
         ),
         AgentKindInfo(
-            kind="change_detector",
-            name="Change Detector",
-            description="Compares incoming items with a dataset by key and reports what is new or changed, field by field "
-            "(fees, prices, dates). Can write the changes back.",
-            category="data",
-            icon="GitCompare",
-            uses_model=False,
-            default_model=None,
-            inputs="Items with data (e.g. from a scraper)",
-            outputs="New / changed items with field diffs",
-            config_schema=[
-                F("dataset", "Compare with dataset", "dataset", required=True),
-                F("compare_fields", "Fields to compare", "string_list", default=[], help="Empty = every dataset field."),
-                F("emit", "Pass on", "select", default="new_and_changed",
-                  options=[{"value": "new_and_changed", "label": "New and changed"}, {"value": "new", "label": "Only new"},
-                           {"value": "changed", "label": "Only changed"}, {"value": "all", "label": "Everything (with status)"}]),
-                F("update_dataset", "Write changes to the dataset", "boolean", default=False),
-            ],
-        ),
-        AgentKindInfo(
             kind="http_action",
             name="API Action",
             description="Calls an allowlisted REST API connection (CRM, Google Sheets via Apps Script, your backend) with a JSON "
@@ -490,7 +474,7 @@ AGENT_KINDS: dict[str, AgentKindInfo] = {
             inputs="Any items",
             outputs="The same items",
             config_schema=[
-                F("connections", "Send to", "connections", required=True, default=[]),
+                F("connections", "Send to", "connections", default=[], help="Empty = in-app notifications only."),
                 F("mode", "Mode", "select", default="digest",
                   options=[{"value": "digest", "label": "One digest"}, {"value": "per_item", "label": "One message per item"}]),
                 F("title", "Title / subject", "text", default="", placeholder="New leads today"),
@@ -540,24 +524,6 @@ AGENT_KINDS: dict[str, AgentKindInfo] = {
             ],
         ),
         AgentKindInfo(
-            kind="document_reader",
-            name="PDF & Document Reader",
-            description="Opens PDFs from links, extracts the text page by page and pulls out the fields you ask for.",
-            category="collect",
-            icon="FileText",
-            uses_model=True,
-            default_model="fast",
-            inputs="PDF links (here or from an earlier step)",
-            outputs="One item per document with text and fields",
-            config_schema=[
-                F("sources", "Document links", "sources", default=[], help="PDF URLs. Links from earlier steps are read too."),
-                F("read_item_links", "Read links from earlier steps", "boolean", default=True),
-                F("extract_fields", "Fields to pull out", "extract_fields", default=[], help="e.g. total_fees, last_date, eligibility"),
-                F("max_pages", "Pages per document", "number", default=20, min=1, max=500),
-                F("max_documents", "Documents per run", "number", default=20, min=1, max=200),
-            ],
-        ),
-        AgentKindInfo(
             kind="page_watcher",
             name="Page Change Watcher",
             description="Checks pages (or one part of a page) and reports only what changed since the last check, with before "
@@ -601,25 +567,174 @@ AGENT_KINDS: dict[str, AgentKindInfo] = {
             ],
         ),
         AgentKindInfo(
-            kind="comparer",
-            name="Comparison Builder",
-            description="Matches the same product, college, plan or service across sources (fuzzy names), builds a side-by-side "
-            "table and marks the best value per field.",
-            category="data",
-            icon="Columns3",
+            kind="lead_finder",
+            name="Lead Finder",
+            description="Finds companies for your search phrases (through a web search API connection) or from websites you list, "
+            "then reads each company's own homepage and contact page for its public email, phone and social profiles.",
+            category="collect",
+            icon="Radar",
             uses_model=False,
             default_model=None,
-            inputs="Items from several sources, and/or a dataset",
-            outputs="One item per matched thing, plus a comparison table (saved as content)",
+            inputs="Nothing (search phrases / websites in settings), or website links from an earlier step",
+            outputs="One lead per company: company, website, email, phone, socials, description",
             config_schema=[
-                F("match_field", "Match on", "text", required=True, default="title", placeholder="data.name",
-                  help="The field holding the name: title, or data.<field>."),
-                F("compare_fields", "Fields to compare", "string_list", required=True, default=[], placeholder="data.price:lower",
-                  help="One per line. Add :higher or :lower to mark the best value, e.g. data.rating:higher."),
-                F("fuzzy_threshold", "Name match strictness (0–100)", "number", default=85, min=50, max=100),
-                F("dataset", "Also compare a dataset", "dataset", default=None),
-                F("save_content", "Save the table as content", "boolean", default=True),
-                F("title", "Title", "text", default="Comparison {{date}}"),
+                F("queries", "Search phrases", "string_list", default=[], placeholder="dental clinics in Pune",
+                  help="One per line. Describe the businesses you want, with a place if it matters."),
+                F("search_connection", "Web search API connection", "connections", default=[],
+                  help="A 'Web search API' connection (Brave, Serper.dev or Google). Needed for search phrases."),
+                F("websites", "Seed websites", "string_list", default=[], placeholder="https://example-clinic.in",
+                  help="Optional: company websites to check directly, one per line."),
+                F("results_per_query", "Results per phrase", "number", default=10, min=1, max=20),
+                F("max_leads", "Max leads per run", "number", default=25, min=1, max=200),
+                F("require_email", "Only keep companies with a public email", "boolean", default=True),
+                F("exclude_domains", "Never include these domains", "string_list", default=[],
+                  help="Your own site, existing customers, competitors. Directories and social networks are always excluded."),
+            ],
+        ),
+        AgentKindInfo(
+            kind="serp_analyst",
+            name="SERP Analyst",
+            description="Studies what already ranks for each keyword: reads the top results, the questions people ask and related "
+            "searches, measures the competing pages (length, headings) and builds a content brief with intent, target length, "
+            "outline, FAQ and an angle. The writer then follows the brief.",
+            category="quality",
+            icon="ChartNoAxesCombined",
+            uses_model=True,
+            default_model="writer",
+            inputs="Keywords (from the Keyword Picker or any step)",
+            outputs="The same items with a content brief and the competitor pages as sources",
+            config_schema=[
+                F("search_connection", "Web search API connection", "connections", default=[], required=True,
+                  help="A 'Web search API' connection (Serper.dev gives the most: results, People Also Ask, related searches)."),
+                F("top_pages", "Competitor pages to read", "number", default=5, min=1, max=10),
+            ],
+        ),
+        AgentKindInfo(
+            kind="internal_linker",
+            name="Internal Linker",
+            description="Links each new article to your other pages like an SEO editor would: your key pages (services, products) and "
+            "articles you already published. It only wraps words that are already in the text, never links the same page twice and never "
+            "links an article to itself.",
+            category="quality",
+            icon="Link2",
+            uses_model=False,
+            default_model=None,
+            inputs="Written articles",
+            outputs="The same articles with internal links added (listed in the item data)",
+            config_schema=[
+                F("key_pages", "Key pages (JSON)", "textarea", default="[]",
+                  placeholder='[{"url": "https://client.com/dental-implants", "anchors": ["dental implants", "implant dentist"]}]',
+                  help="Pages you most want to rank. Each needs its url and the phrases it may be linked from."),
+                F("max_links", "Links per article", "number", default=5, min=1, max=15),
+            ],
+        ),
+        AgentKindInfo(
+            kind="rank_tracker",
+            name="Rank Tracker",
+            description="Your daily 'what is good, what is bad' from real Google Search Console data: clicks, impressions and position "
+            "versus the previous period, queries moving up or down, pages losing traffic, top-5 queries nobody clicks, and keywords stuck "
+            "on page 2 that are added to your keyword backlog so the next articles target them.",
+            category="quality",
+            icon="TrendingUp",
+            uses_model=False,
+            default_model=None,
+            inputs="Nothing (reads Search Console)",
+            outputs="One performance report with winners, losers, opportunities and refresh candidates",
+            config_schema=[
+                F("connection", "Google Search Console connection", "connections", default=[], required=True,
+                  help="A 'Google Search Console' connection (service account added as a user of the property)."),
+                F("dataset", "Keyword backlog to add opportunities to", "dataset", default=None,
+                  help="Optional. New page-2 queries are added here as 'new' keywords."),
+                F("add_opportunities", "Add page-2 queries to the backlog", "boolean", default=True),
+                F("max_new_keywords", "Max new keywords per run", "number", default=15, min=1, max=100),
+                F("days", "Period (days)", "number", default=28, min=7, max=90),
+                F("min_impressions", "Ignore queries below this many impressions", "number", default=20, min=1, max=10000),
+                F("brand_terms", "Brand terms to ignore", "string_list", default=[], placeholder="acme dental",
+                  help="Searches for your own name say nothing about SEO. Queries containing these are left out."),
+            ],
+        ),
+        AgentKindInfo(
+            kind="outreach_writer",
+            name="Outreach Writer",
+            description="Writes one short, personalised email per lead and puts it in the Outreach review queue. Nothing is "
+            "sent until a person approves it; unsubscribed and already-contacted leads are skipped.",
+            category="create",
+            icon="MailPlus",
+            uses_model=True,
+            default_model="writer",
+            inputs="Leads with data.email (and ideally a description and qualifier reason)",
+            outputs="The same leads with the drafted email in data.outreach",
+            config_schema=[
+                F("offer", "What you offer", "textarea", required=True, default="",
+                  placeholder="We build fast, SEO-ready websites for clinics, with online booking.",
+                  help="Plain facts only: the emails never claim more than this."),
+                F("sender_name", "Sender name", "text", default="", placeholder="Priya Sharma"),
+                F("sender_company", "Sender company", "text", default="", placeholder="Acme Digital"),
+                F("call_to_action", "Call to action", "text", default="Would a 15-minute call next week be useful?"),
+                F("connection", "Send from (email connection)", "connections", default=[],
+                  help="An Email (SMTP) connection. Approved emails are sent from it."),
+                F("campaign", "Campaign name", "text", default="outreach", help="Groups emails and follow-ups."),
+                F("step", "Step", "number", default=1, min=1, max=5, help="1 = first email; 2+ = follow-ups."),
+                TONE_FIELD,
+                F("max_words", "Max words", "number", default=120, min=40, max=250),
+                F("min_score", "Minimum lead score", "number", default=0, min=0, max=100,
+                  help="Skip leads the qualifier scored below this (0 = no minimum)."),
+                F("review", "A person approves every email before it is sent", "boolean", default=True,
+                  help="Strongly recommended. When off, emails are queued straight away (still capped and paced)."),
+            ],
+        ),
+        AgentKindInfo(
+            kind="followup_picker",
+            name="Follow-up Picker",
+            description="Starts a follow-up workflow: picks leads whose campaign email was sent some days ago and who have not "
+            "replied or unsubscribed, with the previous email attached for the Outreach Writer.",
+            category="collect",
+            icon="Reply",
+            uses_model=False,
+            default_model=None,
+            inputs="Nothing (reads the Outreach history)",
+            outputs="Leads due a follow-up",
+            config_schema=[
+                F("campaign", "Campaign name", "text", default="outreach"),
+                F("from_step", "After step", "number", default=1, min=1, max=4),
+                F("wait_days", "Wait (days) after the last email", "number", default=4, min=1, max=60),
+                F("max_items", "Max leads per run", "number", default=50, min=1, max=500),
+            ],
+        ),
+        AgentKindInfo(
+            kind="dataset_picker",
+            name="Dataset Picker",
+            description="Takes the next records from a dataset that are still marked 'new' (for example the SEO Room's keyword "
+            "backlog), passes them on and marks them 'used', so every run works on something different.",
+            category="data",
+            icon="ListChecks",
+            uses_model=False,
+            default_model=None,
+            inputs="Nothing (reads the dataset)",
+            outputs="One item per picked record (title = the record's key or chosen field)",
+            config_schema=[
+                F("dataset", "Dataset", "dataset", required=True),
+                F("count", "Records per run", "number", default=2, min=1, max=100),
+                F("status_field", "Status field", "text", default="status"),
+                F("pick_value", "Pick records whose status is", "text", default="new"),
+                F("mark_as", "Then mark them as", "text", default="used", help="Leave empty to leave records unchanged."),
+                F("title_field", "Use this field as the title", "text", default="", help="Empty = the dataset's key field."),
+            ],
+        ),
+        AgentKindInfo(
+            kind="content_monitor",
+            name="Published Content Monitor",
+            description="Every day, re-checks the posts this room published at their live URLs (status, title, meta, H1, "
+            "canonical, structured data, noindex, thin content) and reports what is fine and what needs attention.",
+            category="quality",
+            icon="Activity",
+            uses_model=False,
+            default_model=None,
+            inputs="Nothing (reads published content), or extra URLs from an earlier step",
+            outputs="One report item with a score and the problems per post",
+            config_schema=[
+                F("days", "Posts published in the last (days)", "number", default=30, min=1, max=365),
+                F("max_pages", "Max posts to check", "number", default=50, min=1, max=500),
             ],
         ),
         AgentKindInfo(
@@ -759,7 +874,7 @@ def validate_config(kind: str, config: dict[str, Any] | None, *, partial: bool =
         raise ConfigError([f"Unknown agent kind '{kind}'"])
     config = dict(config or {})
     for key in JSON_SETTINGS.get(kind, ()):
-        # JSON-in-a-textarea settings may arrive already parsed (API clients, blueprints).
+        # JSON-in-a-textarea settings may arrive already parsed (API clients, rooms).
         if isinstance(config.get(key), list | dict):
             config[key] = json.dumps(config[key], ensure_ascii=False)
     fields = {f["key"]: f for f in info.config_schema}
@@ -833,8 +948,17 @@ def _check_http(out: dict[str, Any], problems: list[str]) -> None:
         problems.append(f"body_template: not valid JSON ({exc})")
 
 
-_EXTRA_CHECKS = {"data_transform": _check_transform, "http_action": _check_http}
-JSON_SETTINGS = {"data_transform": ("filters", "rename_fields", "set_fields", "assign_rules")}
+def _check_linker(out: dict[str, Any], problems: list[str]) -> None:
+    pages = _json_setting(out, "key_pages", list, problems) or []
+    for i, page in enumerate(pages, 1):
+        if not isinstance(page, dict) or not str(page.get("url", "")).startswith(("http://", "https://")):
+            problems.append(f"key_pages #{i}: needs a full url (https://…)")
+        elif not isinstance(page.get("anchors"), list) or not all(isinstance(a, str) and a.strip() for a in page["anchors"]) or not page["anchors"]:
+            problems.append(f"key_pages #{i}: needs anchors, a list of phrases to link from")
+
+
+_EXTRA_CHECKS = {"data_transform": _check_transform, "http_action": _check_http, "internal_linker": _check_linker}
+JSON_SETTINGS = {"data_transform": ("filters", "rename_fields", "set_fields", "assign_rules"), "internal_linker": ("key_pages",)}
 
 
 def _copy(value: Any) -> Any:

@@ -45,8 +45,8 @@ LEVELS = [(0, "Getting started"), (100, "Explorer"), (300, "Builder"), (700, "Au
 MINUTES_PER_ITEM = {
     "web_scraper": 2, "news_monitor": 3, "persona_rewriter": 20, "multi_format": 25, "seo_optimizer": 8, "quality_gate": 4,
     "data_transform": 0.5, "auto_publisher": 5, "dataset_builder": 2, "comparison_assistant": 3, "custom_llm": 5, "researcher": 30,
-    "fact_checker": 10, "site_auditor": 3, "image_finder": 4, "change_detector": 1, "http_action": 2, "notifier": 2, "report_builder": 30,
-    "link_collector": 0.3, "document_reader": 10, "page_watcher": 3, "keyword_researcher": 0.5, "comparer": 6,
+    "fact_checker": 10, "site_auditor": 3, "image_finder": 4, "http_action": 2, "notifier": 2, "report_builder": 30,
+    "link_collector": 0.3, "page_watcher": 3, "keyword_researcher": 0.5, "lead_finder": 2, "serp_analyst": 20, "rank_tracker": 3, "internal_linker": 0.5, "outreach_writer": 25, "followup_picker": 0.2, "content_monitor": 2, "dataset_picker": 0.2,
 }
 
 

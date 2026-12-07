@@ -2,7 +2,7 @@
 
 > **Fast path:** `sudo bash scripts/vps/install.sh` does sections 1–2 for you — see [../setup/vps-hostinger-kvm8.md](../setup/vps-hostinger-kvm8.md). This runbook is the manual reference.
 
-Operational guide for running LayerFlow (all client workspaces, including the TEN newsroom): first deploy, updates, local development, split model hosting, backups, alerts and troubleshooting.
+Operational guide for running LayerFlow (all client workspaces and their rooms): first deploy, updates, local development, split model hosting, backups, alerts and troubleshooting.
 
 Services (see `docker-compose.yml`):
 
@@ -40,7 +40,7 @@ Target: Ubuntu 22.04/24.04, 8 GB RAM recommended (production target: Hostinger K
    ```bash
    cp .env.example .env
    # Fill at minimum: APP_SECRET_KEY, APP_BASE_URL, POSTGRES_PASSWORD (and DATABASE_URL to match),
-   # TOKEN_ENCRYPTION_KEY, FETCH_USER_AGENT (with a real contact email), TEN_SITE_URL.
+   # TOKEN_ENCRYPTION_KEY, FETCH_USER_AGENT (with a real contact email), DOMAIN.
    # Optional: ADMIN_EMAIL / ADMIN_PASSWORD to create the first owner on bootstrap.
    chmod 600 .env
    ```
@@ -53,7 +53,7 @@ Target: Ubuntu 22.04/24.04, 8 GB RAM recommended (production target: Hostinger K
    ```bash
    docker compose up -d
    ```
-   On start, the `api` container runs `alembic upgrade head` and then `python -m app.cli bootstrap` automatically. Bootstrap is idempotent: it creates the `ten` tenant from `config/tenants/ten.json`, seeds sources from `config/sources/feeds.yaml`, and creates the owner account if `ADMIN_EMAIL` / `ADMIN_PASSWORD` are set.
+   On start, the `api` container runs `alembic upgrade head` and then `python -m app.cli bootstrap` automatically. Bootstrap is idempotent: it creates your home workspace (`TENANT_DEFAULT`, default `main`) and the first platform admin if `ADMIN_EMAIL` / `ADMIN_PASSWORD` are set and no users exist.
 6. **Pull the models** (first time only; stored in the `ollama_models` volume).
    ```bash
    docker compose exec ollama ollama pull qwen2.5:7b-instruct
@@ -71,12 +71,14 @@ Target: Ubuntu 22.04/24.04, 8 GB RAM recommended (production target: Hostinger K
    curl -s https://<domain>/api/v1/health | python3 -m json.tool
    ```
    Expect database `ok`, model provider reachable with the configured models present, a recent worker heartbeat, and free disk.
-9. **Smoke test from the dashboard.** Log in → News Feed → **Refresh** → confirm items appear within a few minutes. Promote one item → watch it move through the stages in Content Studio → confirm it reaches the Review Queue.
+9. **Create a client and smoke test.**
+   ```bash
+   docker compose exec api python -m app.cli create-client --name "Client" --domain client.com --rooms seo,leads \
+     --owner-email owner@client.com --owner-password 'a-long-passphrase'
+   ```
+   Open the client in the dashboard → **Rooms** shows both rooms installed → follow each setup checklist → Workflows → *SEO · Keyword research* → **Run now** → the run succeeds and the Keywords dataset fills.
 10. **Schedule backups** (section 6) and run `scripts/restore_check.sh` once.
-11. **Benchmark the model** on the real hardware and record the numbers in ../setup/models.md:
-    ```bash
-    docker compose exec api python /srv/layerflow/scripts/bench_model.py
-    ```
+11. **Benchmark the model** on the real hardware: `docker compose exec api python /srv/layerflow/scripts/bench_model.py`
 
 ---
 
@@ -130,13 +132,13 @@ pnpm install
 pnpm run dev      # http://localhost:3000 — Next rewrites /api/* to http://localhost:8000
 ```
 
-**Working without a model.** Set `MODEL_PROVIDER=mock` to use the deterministic mock provider. Every run is then labelled **Mock provider** in the top bar and on generated content, so mock output can never be mistaken for real model output. Use it for UI work and tests only; never for a demo or for content that will be reviewed.
+**Working without a model.** Set `MODEL_PROVIDER=mock` to use the deterministic mock provider. Every run is then labelled **Mock provider** in the top bar and on generated content, so mock output can never be mistaken for real model output. Use it for UI work and tests only; never for content that will be reviewed.
 
 **Tests**
 
 ```bash
-cd apps/api && .venv/Scripts/python -m pytest          # unit, contract, integration (mock model), adapter
-python scripts/eval_agents.py --suite pipeline         # golden set through the REAL model (not CI-gated)
+cd apps/api && .venv/bin/python -m pytest              # all tests, offline (mock model, fake network)
+TEST_DATABASE_URL=postgresql+asyncpg://user@localhost/throwaway .venv/bin/python -m pytest   # same suite on Postgres
 ```
 
 ---
@@ -165,7 +167,7 @@ Never expose port 11434 to the public internet. An SSH tunnel (`ssh -N -L 11434:
 
 ## 5. Configuration reference
 
-All variables are documented in `.env.example` (plan Appendix A). Key ones:
+All variables are documented in `.env.example`. Key ones:
 
 | Variable | Purpose |
 | --- | --- |
@@ -177,12 +179,13 @@ All variables are documented in `.env.example` (plan Appendix A). Key ones:
 | `MODEL_WRITER` / `MODEL_FAST` / `MODEL_EMBED` | Default models; per-agent overrides in Settings → Models |
 | `MODEL_TIMEOUT_S` / `MODEL_CONCURRENCY` | Keep concurrency at 1 on CPU |
 | `FETCH_USER_AGENT` | Must include a real contact address |
-| `PUBLISH_TARGET` | `export` until site access exists; then `ten_static`, `wordpress` or `webhook` |
-| `TEN_SFTP_*`, `TEN_PUBLIC_ROOT`, `TEN_SITE_URL` | `ten_static` adapter |
-| `LINKEDIN_*`, `TOKEN_ENCRYPTION_KEY` | Optional LinkedIn publishing; tokens encrypted at rest |
+| `TOKEN_ENCRYPTION_KEY` | Encrypts connection secrets (SMTP passwords, API keys) at rest — back it up |
+| `OUTREACH_DAILY_CAP` | Server-wide ceiling on emails per workspace per day (workspaces set lower caps) |
+| `PUBLIC_API_URL` | Base URL for unsubscribe links (defaults to `APP_BASE_URL`) |
+| `TENANT_DEFAULT` / `PLATFORM_NAME` | Your own workspace slug and the platform's display name |
 | `BACKUP_DIR`, `ALERT_WEBHOOK_URL`, `LOG_LEVEL` | Operations |
 
-The dashboard (Settings → Integrations) shows each integration as **configured** or **missing** — never the secret value.
+The dashboard (Integrations) never shows a stored secret value back.
 
 ---
 

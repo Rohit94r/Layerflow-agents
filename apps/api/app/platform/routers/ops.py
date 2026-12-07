@@ -24,9 +24,9 @@ from app.core.security import hash_password
 from app.models import Agent, AuditLog, ExecutionEvent, Membership, Notification, PipelineRun, Tenant, User
 from app.platform.events import event_out
 from app.platform.plans import check_members, usage
+from app.platform.routers.common import owned
 from app.platform.schemas import InviteIn, MemberPatch
 from app.platform.serializers import iso, member_out
-from app.routers.common import owned
 
 router = APIRouter(tags=["ops"])
 HEARTBEAT_S = 15.0

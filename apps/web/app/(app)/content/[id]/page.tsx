@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
+  CalendarClock,
   Check,
   Clapperboard,
   ExternalLink,
@@ -29,7 +30,7 @@ import {
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
-import { Banner, Button, Card, Checkbox, cn, Dialog, Field, PageHeader, QueryView, Skeleton, Tabs, Textarea } from "@/components/ui";
+import { Banner, Button, Card, Checkbox, cn, Dialog, Field, Input, PageHeader, QueryView, Skeleton, Tabs, Textarea } from "@/components/ui";
 import { ImageGallery, LicenseBadge } from "@/components/platform/image-gallery";
 import { CopyButton, Empty, Markdown, StatusPill, usePermissions } from "@/components/platform/kit";
 import { del, get, patch, post } from "@/lib/api";
@@ -83,6 +84,40 @@ export default function ContentDetailPage() {
 
 /* ====================================================================== */
 
+/** "yyyy-MM-ddTHH:mm" (datetime-local, local time) to an ISO string with the local UTC offset. */
+function localToIso(v: string): string {
+  return new Date(v).toISOString();
+}
+
+function ScheduleDialog({ item, open, onClose }: { item: ContentItem; open: boolean; onClose: () => void }) {
+  const [at, setAt] = useState("");
+  const schedule = useAction((body: { at?: string }) => post<ContentItem>(`/content/${item.id}/schedule`, body), {
+    success: (r) => (r.scheduled_at ? `Scheduled for ${dateTime(r.scheduled_at)}` : "Scheduled"),
+    invalidate: [["content"]],
+    onSuccess: onClose,
+  });
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Schedule publishing"
+      description="Leave the time empty to use the next free publishing slot."
+      footer={
+        <Button variant="primary" icon={<CalendarClock className="size-3.5" />} loading={schedule.isPending} onClick={() => schedule.mutate(at ? { at: localToIso(at) } : {})}>
+          {at ? "Schedule at this time" : "Schedule (next slot)"}
+        </Button>
+      }
+    >
+      <div className="space-y-3">
+        <Field label="Publish at (optional)" hint="Your local time. Slots are set in Settings → Workspace.">
+          <Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
+        </Field>
+        {item.status === "draft" ? <p className="text-[12.5px] text-muted">Scheduling also approves this draft.</p> : null}
+      </div>
+    </Dialog>
+  );
+}
+
 function ContentDetail({ item }: { item: ContentItem }) {
   const router = useRouter();
   const qc = useQueryClient();
@@ -91,6 +126,7 @@ function ContentDetail({ item }: { item: ContentItem }) {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
 
   const formats = useMemo(() => {
     const seen = new Set<ContentFormat>();
@@ -102,6 +138,7 @@ function ContentDetail({ item }: { item: ContentItem }) {
   const active: TabKey | null = tab && tabKeys.includes(tab) ? tab : (tabKeys[0] ?? null);
 
   const approve = useAction(() => post<ContentItem>(`/content/${item.id}/approve`), { success: "Approved", invalidate: [["content"]] });
+  const unschedule = useAction(() => post<ContentItem>(`/content/${item.id}/unschedule`), { success: "Back to approved", invalidate: [["content"]] });
   const remove = useAction(() => del<void>(`/content/${item.id}`), {
     success: "Content deleted",
     onSuccess: () => {
@@ -119,6 +156,23 @@ function ContentDetail({ item }: { item: ContentItem }) {
       </Button>,
     );
   }
+  if (s === "scheduled") {
+    actions.push(
+      <Button key="reject" onClick={() => setRejectOpen(true)} disabledReason={denied}>
+        Reject
+      </Button>,
+      <Button key="unschedule" loading={unschedule.isPending} onClick={() => unschedule.mutate(undefined)} disabledReason={denied}>
+        Unschedule
+      </Button>,
+    );
+  }
+  if (s === "draft" || s === "approved" || s === "scheduled") {
+    actions.push(
+      <Button key="schedule" variant={s === "draft" ? "secondary" : "primary"} icon={<CalendarClock className="size-3.5" />} onClick={() => setScheduleOpen(true)} disabledReason={denied}>
+        {s === "scheduled" ? "Reschedule…" : "Schedule…"}
+      </Button>,
+    );
+  }
   if (s === "approved") {
     actions.push(
       <Button key="reject" onClick={() => setRejectOpen(true)} disabledReason={denied}>
@@ -133,7 +187,7 @@ function ContentDetail({ item }: { item: ContentItem }) {
       </Button>,
     );
   }
-  if (s === "approved" || s === "published" || s === "failed") {
+  if (s === "approved" || s === "scheduled" || s === "published" || s === "failed") {
     actions.push(
       <Button key="publish" variant={s === "published" ? "secondary" : "primary"} icon={<Send className="size-3.5" />} onClick={() => setPublishOpen(true)} disabledReason={denied}>
         {s === "published" ? "Publish again…" : "Publish to…"}
@@ -175,7 +229,7 @@ function ContentDetail({ item }: { item: ContentItem }) {
         title={<span className="block max-w-3xl">{item.title}</span>}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <StatusPill status={s} label={s === "draft" ? "Needs approval" : undefined} />
+            <StatusPill status={s} label={s === "draft" ? "Needs approval" : s === "scheduled" && item.scheduled_at ? `Scheduled · ${dateTime(item.scheduled_at, "d MMM, HH:mm")}` : undefined} />
             {meta.map((m, i) => (
               <span key={i} className="inline-flex items-center gap-2 text-muted">
                 <span aria-hidden>·</span>
@@ -199,6 +253,13 @@ function ContentDetail({ item }: { item: ContentItem }) {
           {item.run_id ? "Approving resumes the workflow run, so its publisher step delivers this content." : "Approve it to make it ready for publishing."}
         </Banner>
       ) : null}
+
+      {s === "scheduled" && item.scheduled_at ? (
+        <Banner tone="info" title={`Publishing ${dateTime(item.scheduled_at)}`} className="mb-6">
+          It goes out automatically at that time (your local time). Unschedule to hold it back.
+        </Banner>
+      ) : null}
+      <ScheduleDialog item={item} open={scheduleOpen} onClose={() => setScheduleOpen(false)} />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
@@ -705,6 +766,12 @@ function SidePanel({ item }: { item: ContentItem }) {
             <dd className="text-ink">{dateTime(item.created_at)}</dd>
             <dt className="text-muted">Updated</dt>
             <dd className="text-ink">{ago(item.updated_at)}</dd>
+            {item.scheduled_at ? (
+              <>
+                <dt className="text-muted">Scheduled</dt>
+                <dd className="text-ink">{dateTime(item.scheduled_at)}</dd>
+              </>
+            ) : null}
             {item.published_at ? (
               <>
                 <dt className="text-muted">Published</dt>

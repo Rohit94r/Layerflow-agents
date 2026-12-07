@@ -49,6 +49,11 @@ class OllamaProvider:
         }
         if num_ctx:
             body["options"]["num_ctx"] = num_ctx
+        # Qwen3 is a reasoning model: with thinking on it can consume num_predict before
+        # writing the answer, which breaks short JSON/extraction agent steps. The agents
+        # need the final answer, not the reasoning trace.
+        if "qwen3" in model.lower():
+            body["think"] = False
         if schema is not None:
             body["format"] = schema or "json"
         started = time.perf_counter()

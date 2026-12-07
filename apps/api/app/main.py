@@ -6,24 +6,26 @@ import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
-from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
 from app.core.db import dispose_engine, get_engine
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, request_id_var
-from app.platform.routers import agents as p_agents
-from app.platform.routers import connections as p_connections
-from app.platform.routers import content as p_content
-from app.platform.routers import datasets as p_datasets
-from app.platform.routers import ops as p_ops
-from app.platform.routers import pipelines as p_pipelines
-from app.platform.routers import public as p_public
-from app.platform.routers import workspaces as p_workspaces
-from app.routers import articles, auth, dashboard, feed, jobs, publications, seo, settings, social
+from app.platform.routers import (
+    agents,
+    auth,
+    connections,
+    content,
+    datasets,
+    health,
+    ops,
+    outreach,
+    pipelines,
+    public,
+    workspaces,
+)
 
 PUBLIC_PREFIX = "/api/public/"
 PUBLIC_CORS = {
@@ -72,8 +74,7 @@ def create_app() -> FastAPI:
         response.headers["x-request-id"] = rid
         response.headers.setdefault("x-content-type-options", "nosniff")
         response.headers.setdefault("referrer-policy", "same-origin")
-        if not request.url.path.startswith("/site/"):
-            response.headers.setdefault("x-frame-options", "DENY")
+        response.headers.setdefault("x-frame-options", "DENY")
         if request.url.path.startswith("/api/") and request.url.path != "/api/v1/health":
             log.info(
                 "%s %s %s", request.method, request.url.path, response.status_code,
@@ -82,16 +83,10 @@ def create_app() -> FastAPI:
         return response
 
     prefix = "/api/v1"
-    for r in (auth.router, dashboard.router, feed.router, articles.router, seo.router, publications.router, social.router, settings.router, jobs.router):
+    for r in (health.router, auth.router, workspaces.router, agents.router, pipelines.router, content.router, datasets.router,
+              connections.router, outreach.router, ops.router):
         app.include_router(r, prefix=prefix)
-    for r in (p_workspaces.router, p_agents.router, p_pipelines.router, p_content.router, p_datasets.router, p_connections.router, p_ops.router):
-        app.include_router(r, prefix=prefix)
-    app.include_router(p_public.router)
-
-    # Local staging site for the ten_static adapter (no SFTP host configured): /site/<tenant>/<route>/<slug>/
-    site_root = Path(s.site_root)
-    site_root.mkdir(parents=True, exist_ok=True)
-    app.mount("/site", StaticFiles(directory=str(site_root), html=True), name="site")
+    app.include_router(public.router)  # /api/public/v1: API-key access for client websites
     return app
 
 

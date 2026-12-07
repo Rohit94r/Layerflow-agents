@@ -33,11 +33,11 @@ from app.platform.catalog_agents import entitled
 from app.platform.events import event_out
 from app.platform.flow import FlowItem
 from app.platform.plans import check_agents, limits_of
+from app.platform.routers.common import owned
 from app.platform.runtime import run_agent_inline, start_run
 from app.platform.schemas import ActivateIn, AgentPatch, AgentTestRequest, AgentWrite, RunRequest
 from app.platform.serializers import agent_out, iso, run_out
 from app.platform.tools import KIND_TOOLS, TOOLS
-from app.routers.common import owned
 
 router = APIRouter(tags=["agents"])
 

@@ -15,12 +15,10 @@ os.environ.update(
         "APP_ENV": "test",
         "DATABASE_URL": f"sqlite+aiosqlite:///{(_TMP / 'boot.db').as_posix()}",
         "MODEL_PROVIDER": "mock",
-        "SITE_ROOT": str(_TMP / "site"),
         "ARTIFACTS_DIR": str(_TMP / "artifacts"),
         "FETCH_CACHE_DIR": str(_TMP / "cache"),
         "APP_BASE_URL": "http://testserver",
         "DISABLE_AUTH": "false",
-        "TEN_SITE_URL": "https://theexecutivenarrative.com",
         "RATE_LIMIT_MUTATIONS_PER_MIN": "1000",
         "RATE_LIMIT_READS_PER_MIN": "5000",
         "FETCH_MIN_INTERVAL_S": "0",
@@ -40,13 +38,12 @@ reset_settings_cache()
 from app.core import db as dbmod  # noqa: E402
 from app.core.ratelimit import limiter  # noqa: E402
 from app.core.security import CSRF_COOKIE, hash_password  # noqa: E402
-from app.models import Source, Tenant, User  # noqa: E402
+from app.models import Tenant, User  # noqa: E402
 from app.providers.mock import MockProvider  # noqa: E402
 from app.providers.registry import set_provider  # noqa: E402
 from app.services.fetcher import Fetcher  # noqa: E402
-from app.services.tenant_settings import deep_merge  # noqa: E402
 
-ADMIN_EMAIL = "owner@ten.example"
+ADMIN_EMAIL = "owner@main.example"
 ADMIN_PASSWORD = "correct-horse-battery"
 
 ARTICLE_1 = """
@@ -147,7 +144,7 @@ def mock_web(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text=ARTICLE_2, headers={"content-type": "text/html; charset=utf-8"})
     if host == "paywall.example.com":
         return httpx.Response(200, text="<html><body><p>Subscribe to continue reading.</p></body></html>", headers={"content-type": "text/html"})
-    if host == "theexecutivenarrative.com":
+    if host == "acme-site.example":
         if path == "/sitemap.xml":
             return httpx.Response(200, text=SITEMAP_BROKEN, headers={"content-type": "application/xml"})
         if path in ("/", ""):
@@ -202,9 +199,13 @@ def _reset_limits():
 
 @pytest_asyncio.fixture
 async def db_engine(tmp_path):
-    url = f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
+    """SQLite per test by default. TEST_DATABASE_URL=postgresql+asyncpg://… runs the suite on Postgres (the production
+    database); its tables are dropped and recreated for every test, so point it at a throwaway database."""
+    url = os.environ.get("TEST_DATABASE_URL") or f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
     engine = dbmod.init_engine(url)
     async with engine.begin() as conn:
+        if not url.startswith("sqlite"):
+            await conn.run_sync(dbmod.Base.metadata.drop_all)
         await conn.run_sync(dbmod.Base.metadata.create_all)
     set_provider(MockProvider())
     yield engine
@@ -213,17 +214,14 @@ async def db_engine(tmp_path):
 
 @pytest_asyncio.fixture
 async def tenant(db_engine):
-    seed = json.loads((Path(__file__).resolve().parents[3] / "config" / "tenants" / "ten.json").read_text(encoding="utf-8"))
+    """The platform's home workspace ("main") with an owner and a reviewer."""
     async with dbmod.session_factory()() as db:
-        settings = deep_merge(seed["settings"], {"discovery": {"enrich_top_k": 3, "interval_minutes": 0}})
-        t = Tenant(slug="ten", name=seed["name"], domain=seed["domain"], timezone=seed["timezone"], settings=settings, plan="enterprise")
+        t = Tenant(slug="main", name="Acme Agency", domain="acme-site.example", timezone="Asia/Kolkata", settings={},
+                   plan="enterprise", modules=["pipelines", "datasets"])
         db.add(t)
         await db.flush()
         db.add(User(tenant_id=t.id, email=ADMIN_EMAIL, name="Owner", role="owner", password_hash=hash_password(ADMIN_PASSWORD)))
-        db.add(User(tenant_id=t.id, email="reviewer@ten.example", name="Reviewer", role="reviewer", password_hash=hash_password(ADMIN_PASSWORD)))
-        db.add(Source(tenant_id=t.id, kind="rss", name="Example Business", url="https://feeds.example.com/rss.xml", weight=1.2, region="global"))
-        db.add(Source(tenant_id=t.id, kind="gdelt", name="GDELT", url="https://api.gdeltproject.org/api/v2/doc/doc?query=x&format=json", weight=0.8))
-        db.add(Source(tenant_id=t.id, kind="rss", name="Broken feed", url="https://feeds.example.com/broken.xml", weight=0.5))
+        db.add(User(tenant_id=t.id, email="reviewer@main.example", name="Reviewer", role="reviewer", password_hash=hash_password(ADMIN_PASSWORD)))
         await db.commit()
         await db.refresh(t)
         return t

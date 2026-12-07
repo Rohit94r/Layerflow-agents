@@ -3,9 +3,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { errorMessage, get } from "./api";
-import { isDemoMode } from "./demo/mode";
 import { useToast } from "./toast";
-import type { Health, Me, Playbook } from "./types";
+import type { Health, Me } from "./types";
 
 export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/auth/me"), staleTime: 60_000, retry: false });
@@ -13,22 +12,6 @@ export function useMe() {
 
 export function useHealth() {
   return useQuery({ queryKey: ["health"], queryFn: () => get<Health>("/health"), refetchInterval: 30_000, retry: false });
-}
-
-export function usePlaybooks() {
-  return useQuery({
-    queryKey: ["playbooks"],
-    queryFn: () => get<{ items: Playbook[] }>("/playbooks"),
-    staleTime: Infinity,
-    select: (d) => d.items,
-  });
-}
-
-export function usePlaybookMap() {
-  const { data } = usePlaybooks();
-  const map: Record<string, Playbook> = {};
-  for (const p of data ?? []) map[p.key] = p;
-  return map;
 }
 
 /** Mutation with pending state, toast on success/failure and query invalidation. */
@@ -88,9 +71,3 @@ export function useHotkey(key: string, handler: (e: KeyboardEvent) => void, enab
   }, [key, handler, enabled]);
 }
 
-/** Demo mode flag that is safe for SSR/hydration (false on the server and the first client render). */
-export function useIsDemo(): boolean {
-  const [demo, setDemo] = useState(false);
-  useEffect(() => setDemo(isDemoMode()), []);
-  return demo;
-}

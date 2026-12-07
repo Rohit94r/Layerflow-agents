@@ -1,0 +1,14 @@
+/Users/rohitjadhav/projects/Layerflow-agents/AGENTS.md
+/Users/rohitjadhav/projects/Layerflow-agents/README.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/README.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/STRUCTURE.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/integrations/channels.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/ops/runbook.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/platform/API.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/product/PLATFORM.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/product/agents.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/rooms/lead-room.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/rooms/seo-room.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/setup/local-dev.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/setup/models.md
+/Users/rohitjadhav/projects/Layerflow-agents/docs/setup/vps-hostinger-kvm8.md

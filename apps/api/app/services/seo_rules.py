@@ -1,14 +1,11 @@
-"""SEO rules enforced in code (plan §13.3) + JSON-LD / Open Graph builders. The model only proposes phrasing."""
+"""SEO rules enforced in code (title, meta, H1, keywords, JSON-LD checks). The model only proposes phrasing."""
 
 from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import datetime
 from typing import Any
 
-from app.services.playbooks import get_playbook
-from app.services.slug import validate_slug
 from app.services.text import STOPWORDS, ascii_fold, truncate_words, words
 
 TITLE_MIN, TITLE_MAX = 30, 60
@@ -31,7 +28,7 @@ REQUIRED_FIELDS = (
 )
 
 
-def validate_title_tag(title: str, *, h1: str | None = None, brand: str = "TEN", taken: set[str] | None = None) -> list[str]:
+def validate_title_tag(title: str, *, h1: str | None = None, brand: str = "", taken: set[str] | None = None) -> list[str]:
     issues = []
     n = len(title or "")
     if n < TITLE_MIN or n > TITLE_MAX:
@@ -112,66 +109,6 @@ def extract_keywords(title: str, body: str, *, top: int = 6) -> list[str]:
     return picked
 
 
-def search_intent(category: str, title: str) -> str:
-    t = title.lower()
-    if re.search(r"\b(vs\.?|versus|should|which|or)\b", t) or category == "decisions":
-        return "decision"
-    if re.search(r"\b(price|pricing|buy|best|review|cost)\b", t):
-        return "commercial"
-    return get_playbook(category).search_intent or "informational"
-
-
-def canonical_for(site_url: str, category: str, slug: str) -> str:
-    return f"{site_url.rstrip('/')}{get_playbook(category).route}/{slug}"
-
-
-def build_json_ld(
-    *,
-    headline: str,
-    description: str,
-    url: str,
-    category: str,
-    site_url: str,
-    brand_name: str,
-    logo_url: str,
-    image_url: str | None,
-    author_name: str,
-    published_at: datetime | None,
-    modified_at: datetime | None,
-    keywords: list[str],
-) -> list[dict[str, Any]]:
-    pb = get_playbook(category)
-    published = (published_at.isoformat() if published_at else None)
-    article = {
-        "@context": "https://schema.org",
-        "@type": "Article",
-        "headline": headline[:110],
-        "description": description,
-        "mainEntityOfPage": {"@type": "WebPage", "@id": url},
-        "url": url,
-        "articleSection": pb.label,
-        "keywords": ", ".join(keywords),
-        "author": {"@type": "Person" if author_name and "editorial" not in author_name.lower() else "Organization", "name": author_name},
-        "publisher": {"@type": "Organization", "name": brand_name, "logo": {"@type": "ImageObject", "url": logo_url}},
-        "isAccessibleForFree": True,
-    }
-    if published:
-        article["datePublished"] = published
-        article["dateModified"] = (modified_at or published_at).isoformat()  # type: ignore[union-attr]
-    if image_url:
-        article["image"] = [image_url]
-    breadcrumbs = {
-        "@context": "https://schema.org",
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-            {"@type": "ListItem", "position": 1, "name": brand_name, "item": site_url.rstrip("/") + "/"},
-            {"@type": "ListItem", "position": 2, "name": pb.label, "item": site_url.rstrip("/") + pb.route},
-            {"@type": "ListItem", "position": 3, "name": headline[:110], "item": url},
-        ],
-    }
-    return [article, breadcrumbs]
-
-
 def validate_json_ld(blocks: Any) -> list[str]:
     issues = []
     items = blocks if isinstance(blocks, list) else [blocks]
@@ -187,45 +124,3 @@ def validate_json_ld(blocks: Any) -> list[str]:
     if not (pub.get("logo") or {}).get("url"):
         issues.append("JSON-LD publisher logo missing")
     return issues
-
-
-def completeness(seo: dict[str, Any]) -> tuple[int, list[str]]:
-    missing = []
-    for f in REQUIRED_FIELDS:
-        if f in ("og_title", "og_description"):
-            val = (seo.get("og") or {}).get(f.split("_", 1)[1])
-        else:
-            val = seo.get(f)
-        if not val:
-            missing.append(f)
-    return len(REQUIRED_FIELDS) - len(missing), missing
-
-
-def full_issues(seo: dict[str, Any], *, taken_titles: set[str] | None = None) -> list[dict[str, str]]:
-    issues: list[dict[str, str]] = []
-
-    def add(field: str, msgs: list[str], severity: str = "major") -> None:
-        issues.extend({"field": field, "severity": severity, "message": m} for m in msgs)
-
-    add("title_tag", validate_title_tag(seo.get("title_tag", ""), h1=seo.get("h1"), taken=taken_titles))
-    add("meta_description", validate_meta(seo.get("meta_description", "")))
-    add("slug", validate_slug(seo.get("slug", "")))
-    add("h1", validate_h1(seo.get("h1", "")), "minor")
-    add("json_ld", validate_json_ld(seo.get("json_ld") or []))
-    if keyword_stuffed(seo.get("title_tag", "") + " " + seo.get("meta_description", ""), seo.get("primary_keyword", "")):
-        add("primary_keyword", ["Primary keyword repeated more than twice in title + meta"])
-    bad_links = [l for l in seo.get("internal_links") or [] if not l.get("valid")]
-    if bad_links:
-        add("internal_links", [f"{len(bad_links)} internal link(s) not verified in the site inventory"])
-    if not seo.get("internal_links"):
-        add("internal_links", ["No internal links (crawl the site inventory in SEO → Site audit)"], "minor")
-    _, missing = completeness(seo)
-    if missing:
-        add("completeness", [f"Missing: {', '.join(missing)}"], "critical")
-    return issues
-
-
-def seo_score(seo: dict[str, Any], issues: list[dict[str, str]]) -> int:
-    penalty = {"critical": 25, "major": 10, "minor": 4}
-    total = 100 - sum(penalty.get(i["severity"], 5) for i in issues)
-    return max(0, min(100, total))

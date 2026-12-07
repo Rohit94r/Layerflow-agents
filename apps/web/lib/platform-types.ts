@@ -6,7 +6,7 @@
 /* Workspaces (= clients / tenants)                                    */
 /* ------------------------------------------------------------------ */
 
-export type Module = "newsroom" | "pipelines" | "datasets" | "assistant";
+export type Module = "pipelines" | "datasets" | "assistant";
 
 export interface WorkspaceStats {
   agents: number;
@@ -27,7 +27,6 @@ export interface Workspace {
   domain: string | null;
   timezone: string;
   modules: Module[];
-  blueprint: string | null; // key of the blueprint it was created from
   created_at: string;
   stats: WorkspaceStats;
 }
@@ -51,24 +50,84 @@ export interface WorkspaceCreate {
   brand_color?: string;
   domain?: string | null;
   timezone?: string;
-  blueprint?: string | null; // apply a blueprint on creation
+  rooms?: string[]; // install rooms on creation, e.g. ["seo", "leads"]
 }
 
 /* ------------------------------------------------------------------ */
-/* Blueprints (ready-made agent teams per industry)                    */
+/* Rooms (SEO Room, Lead Room: installable agent teams)                */
 /* ------------------------------------------------------------------ */
 
-export interface Blueprint {
-  key: string; // "news_media_autopilot" | "college_portal" | "executive_newsroom" | "blog_seo_autopilot" | "ecommerce_price_watch"
+export interface Room {
+  key: string; // "seo" | "leads"
   name: string;
   tagline: string;
   description: string;
-  industry: string;
-  icon: string; // lucide icon name, e.g. "Newspaper"
+  icon: string; // lucide icon name: "Search" | "Users"
+  version: string;
+  inputs: ConfigField[];
+  setup: { title: string; detail: string; link: string }[];
   agents: { name: string; kind: AgentKind; description: string }[];
-  pipelines: { name: string; steps: string[]; trigger: string }[];
+  pipelines: { name: string; description: string; steps: string[]; trigger: string; require_approval: boolean }[];
   datasets: string[];
-  modules: Module[];
+  installed: { version: string; at: string; by: string | null; upgrade_available: boolean } | null;
+}
+
+export interface RoomInstallResult {
+  created: { datasets: number; agents: number; pipelines: number };
+  skipped: string[];
+  room: Room;
+}
+
+/* ------------------------------------------------------------------ */
+/* Outreach (Lead Room review queue)                                   */
+/* ------------------------------------------------------------------ */
+
+export type OutreachStatus = "pending_review" | "approved" | "scheduled" | "sending" | "sent" | "failed" | "rejected" | "skipped" | "replied";
+
+export interface OutreachMessage {
+  id: string;
+  campaign: string;
+  step: number;
+  status: OutreachStatus;
+  lead_email: string;
+  lead_name: string | null;
+  company: string | null;
+  website: string | null;
+  subject: string;
+  body: string;
+  lead: Record<string, unknown>; // score, reason, phone, ...
+  connection_id: string | null;
+  run_id: string | null;
+  scheduled_at: string | null;
+  sent_at: string | null;
+  replied_at: string | null;
+  error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OutreachStats {
+  by_status: Record<string, number>;
+  campaigns: { campaign: string; messages: number }[];
+  sent_today: number;
+  daily_cap: number;
+  reply_rate: number | null;
+  suppressed: number;
+}
+
+export interface Suppression {
+  id: string;
+  email: string;
+  reason: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface OutreachSettings {
+  daily_cap: number;
+  min_gap_s: number;
+  postal_address: string;
+  send_window: [number, number];
 }
 
 /* ------------------------------------------------------------------ */
@@ -101,7 +160,16 @@ export type AgentKind =
   | "document_reader" // collect: read PDFs / documents from URLs -> text + extracted fields
   | "page_watcher" // collect: watch pages (or one element) and emit only what changed since last check
   | "keyword_researcher" // quality: keyword ideas from free autosuggest + competitor pages, grouped by intent
-  | "comparer"; // data: match the same thing across sources (fuzzy) -> comparison table + best value per field
+  | "comparer" // data: match the same thing across sources (fuzzy) -> comparison table + best value per field
+  // ---- rooms ----
+  | "lead_finder" // collect: find companies via a search API, score them
+  | "outreach_writer" // create: personal cold emails that wait in Outreach review
+  | "followup_picker" // data: pick leads due a follow-up
+  | "content_monitor" // quality: daily check of published content
+  | "dataset_picker" // data: pick records from a dataset
+  | "serp_analyst" // quality: study what ranks and write the content brief
+  | "internal_linker" // quality: link articles to key pages and earlier articles
+  | "rank_tracker"; // quality: daily Search Console performance + opportunities
 
 export type AgentCategory = "collect" | "create" | "quality" | "deliver" | "data" | "assist";
 
@@ -314,7 +382,7 @@ export type ContentFormat =
   | "short_video_script"
   | "whatsapp_message";
 
-export type ContentStatus = "draft" | "approved" | "published" | "rejected" | "failed";
+export type ContentStatus = "draft" | "approved" | "scheduled" | "published" | "rejected" | "failed";
 
 export interface ContentVariant {
   format: ContentFormat;
@@ -357,6 +425,8 @@ export interface ContentItem {
   created_at: string;
   updated_at: string;
   published_at: string | null;
+  scheduled_at: string | null;
+  publish_to: string[];
 }
 
 export interface Paged<T> {
@@ -459,6 +529,8 @@ export type ConnectionKind =
   | "slack" // incoming webhook URL
   | "discord" // webhook URL
   | "email_smtp" // host, port, user, password, from
+  | "search_api" // web search API (Brave / Serper / Google)
+  | "search_console" // Google Search Console (service account, read-only)
   | "rest_api"; // generic API (CRM, Google Sheets via Apps Script, internal): base_url + auth header; host is allowlisted
 
 export interface ConnectionKindInfo {

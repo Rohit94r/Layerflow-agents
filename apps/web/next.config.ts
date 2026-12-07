@@ -1,5 +1,7 @@
 import type { NextConfig } from "next";
 
+// The dashboard always talks to the real API: /api is proxied to the backend.
+// Local `next dev` uses localhost:8000; Docker/VPS builds set API_INTERNAL_URL.
 const api = process.env.API_INTERNAL_URL || "http://localhost:8000";
 
 const nextConfig: NextConfig = {
@@ -9,7 +11,6 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${api}/api/:path*` },
-      { source: "/site/:path*", destination: `${api}/site/:path*` },
     ];
   },
   async headers() {

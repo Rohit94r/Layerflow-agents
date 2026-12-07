@@ -1,5 +1,5 @@
 """Agent catalogue: platform-owned, ready-to-activate agents, loaded from config/catalog/agents.json (the single
-source of truth, shared with the dashboard demo). Each entry is an engine (agent kind) plus a `preset` that makes
+source of truth). Each entry is an engine (agent kind) plus a `preset` that makes
 it useful out of the box, its tools, integrations and pricing tier. Activating one creates a normal agent in the
 workspace (source "platform") that the customer then configures."""
 
@@ -36,6 +36,7 @@ class CatalogEntry:
     version: str
     docs: str
     preset: dict[str, Any] = field(default_factory=dict)
+    room: str | None = None  # "seo" | "leads" | None (general building block)
 
     @property
     def tier(self) -> str:
@@ -60,7 +61,7 @@ class CatalogEntry:
             "category": self.category, "kind": self.kind, "kind_category": AGENT_KINDS[self.kind].category, "icon": self.icon,
             "capabilities": self.capabilities, "tools": self.tools, "integrations": self.integrations, "required_config": self.required_config,
             "example_workflows": self.example_workflows, "pricing": self.pricing, "availability": self.availability, "version": self.version,
-            "docs": self.docs, "entitled": entitled, "activated_agent_ids": activated,
+            "docs": self.docs, "room": self.room, "entitled": entitled, "activated_agent_ids": activated,
         }
 
 

@@ -90,9 +90,80 @@ def _json(data, status: int = 200) -> httpx.Response:
     return httpx.Response(status, json=data)
 
 
+# ---- Lead Room: a search API answer and the company sites it points to
+SEARCH_SERPER = {"peopleAlsoAsk": [{"question": "How long do dental implants last?"}, {"question": "Are dental implants painful?"}],
+                 "relatedSearches": [{"query": "dental implant cost in pune"}], "organic": [
+    {"link": "https://www.brightsmile-dental.example/services/implants", "title": "BrightSmile Dental", "snippet": "Dental clinic in Pune"},
+    {"link": "https://www.justdial.com/Pune/Dentists", "title": "Dentists in Pune", "snippet": "directory"},
+    {"link": "https://nomail-clinic.example/guide", "title": "NoMail Clinic", "snippet": "no email"},
+    {"link": "https://brightsmile-dental.example/contact", "title": "BrightSmile contact", "snippet": "duplicate company"},
+]}
+def _guide(words: int, h2: list[str]) -> str:
+    body = "".join(f"<h2>{h}</h2><p>{'Dental implants replace missing teeth with titanium posts and a crown. ' * (words // 12 // max(1, len(h2)))}</p>" for h in h2)
+    return f"<html><head><title>Dental implants guide</title></head><body><article><h1>Dental implants</h1>{body}</article></body></html>"
+
+
+LEAD_SITES = {
+    ("brightsmile-dental.example", "/services/implants"): _guide(900, ["What are dental implants?", "Cost of dental implants", "Recovery and aftercare"]),
+    ("nomail-clinic.example", "/guide"): _guide(700, ["What are dental implants?", "Cost of dental implants", "Who is a candidate?"]),
+    ("brightsmile-dental.example", "/"): """<html><head><title>BrightSmile Dental | Pune</title>
+<meta name="description" content="Family dental clinic in Kothrud, Pune offering implants and aligners."></head>
+<body><h1>BrightSmile Dental</h1><p>Painless implants and clear aligners in Kothrud since 2012.</p>
+<a href="/contact">Contact us</a><a href="https://www.instagram.com/brightsmilepune">Instagram</a></body></html>""",
+    ("brightsmile-dental.example", "/contact"): """<html><body><h1>Contact</h1>
+<a href="mailto:hello@brightsmile-dental.example">hello@brightsmile-dental.example</a>
+<a href="tel:+91 98220 12345">Call</a><p>Write to dr.mehta@brightsmile-dental.example</p></body></html>""",
+    ("nomail-clinic.example", "/"): "<html><head><title>NoMail Clinic</title></head><body><p>Call us at the front desk.</p></body></html>",
+}
+
+
+GSC_REQUESTS: list[dict] = []
+
+
+def _gsc_rows(start_date: str) -> list[dict]:
+    """Search Analytics rows: the current window starts ~30 days ago, the previous one ~58 days ago."""
+    from datetime import date, timedelta
+
+    now_window = date.fromisoformat(start_date) >= date.today() - timedelta(days=35)
+    if now_window:
+        return [
+            {"keys": ["dental implants cost", "https://acme-site.example/cost"], "clicks": 10, "impressions": 800, "ctr": 0.0125, "position": 12.4},
+            {"keys": ["root canal pune", "https://acme-site.example/root-canal"], "clicks": 6, "impressions": 400, "ctr": 0.015, "position": 3.1},
+            {"keys": ["teeth whitening", "https://acme-site.example/whitening"], "clicks": 3, "impressions": 300, "ctr": 0.01, "position": 15.0},
+            {"keys": ["brightsmile dental", "https://acme-site.example/"], "clicks": 300, "impressions": 900, "ctr": 0.33, "position": 1.0},
+            {"keys": ["tiny query", "https://acme-site.example/cost"], "clicks": 0, "impressions": 5, "ctr": 0.0, "position": 9.0},
+        ]
+    return [
+        {"keys": ["dental implants cost", "https://acme-site.example/cost"], "clicks": 8, "impressions": 600, "ctr": 0.013, "position": 14.0},
+        {"keys": ["root canal pune", "https://acme-site.example/root-canal"], "clicks": 8, "impressions": 300, "ctr": 0.027, "position": 7.0},
+        {"keys": ["teeth whitening", "https://acme-site.example/whitening"], "clicks": 40, "impressions": 350, "ctr": 0.11, "position": 6.0},
+        {"keys": ["brightsmile dental", "https://acme-site.example/"], "clicks": 290, "impressions": 880, "ctr": 0.33, "position": 1.0},
+    ]
+
+
 def route(request: httpx.Request) -> httpx.Response | None:
     host, path, method = request.url.host, request.url.path, request.method
     query = dict(request.url.params)
+    if host == "oauth2.googleapis.com" and path == "/token" and method == "POST":
+        return _json({"access_token": "ya29.test-token", "expires_in": 3600, "token_type": "Bearer"})
+    if host == "searchconsole.googleapis.com":
+        if request.headers.get("authorization") != "Bearer ya29.test-token":
+            return _json({"error": {"message": "unauthenticated"}}, 401)
+        if path == "/webmasters/v3/sites" and method == "GET":
+            return _json({"siteEntry": [{"siteUrl": "sc-domain:acme-site.example", "permissionLevel": "siteRestrictedUser"}]})
+        if path.endswith("/searchAnalytics/query") and method == "POST":
+            body = json.loads(request.content or b"{}")
+            GSC_REQUESTS.append({"path": path, "body": body})
+            if "sc-domain%3Aacme-site.example" not in str(request.url) and "sc-domain:acme-site.example" not in path:
+                return _json({"error": {"message": "forbidden"}}, 403)
+            return _json({"rows": _gsc_rows(body["startDate"])})
+    if host == "google.serper.dev" and path == "/search":
+        if request.headers.get("x-api-key") != "serper-key":
+            return _json({"message": "Unauthorized"}, 401)
+        return _json(SEARCH_SERPER)
+    bare = host[4:] if host.startswith("www.") else host
+    if (bare, path) in LEAD_SITES:
+        return httpx.Response(200, text=LEAD_SITES[(bare, path)], headers={"content-type": "text/html; charset=utf-8"})
     if host == "shop.example.com":
         if path == "/products":
             return httpx.Response(200, text=PRODUCTS_2 if query.get("page") == "2" else PRODUCTS_1, headers={"content-type": "text/html"})

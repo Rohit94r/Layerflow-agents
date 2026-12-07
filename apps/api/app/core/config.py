@@ -14,10 +14,10 @@ def _default_content_root() -> Path:
     env = os.environ.get("CONTENT_ROOT")
     if env:
         return Path(env)
-    # apps/api/app/core/config.py -> repository root
+    # apps/api/app/core/config.py -> repository root (the folder holding config/catalog/agents.json)
     here = Path(__file__).resolve()
     for parent in here.parents:
-        if (parent / "prompts").is_dir() and (parent / "config").is_dir():
+        if (parent / "config" / "catalog").is_dir():
             return parent
     return here.parents[4]
 
@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_secret_key: str = "dev-insecure-secret-change-me-0000000000"
     app_base_url: str = "http://localhost:3000"
-    tenant_default: str = "ten"
+    platform_name: str = "LayerFlow"  # shown in emails and as the home workspace's name
+    tenant_default: str = "main"  # slug of the platform's home workspace (created by `python -m app.cli bootstrap`)
     log_level: str = "info"
     content_root: Path = Field(default_factory=_default_content_root)
 
@@ -51,8 +52,8 @@ class Settings(BaseSettings):
     openai_compat_base_url: str = ""
     openai_compat_api_key: str = ""
 
-    # Discovery / fetching
-    fetch_user_agent: str = "LayerFlowBot/1.0 (+https://theexecutivenarrative.com; contact@theexecutivenarrative.com)"
+    # Fetching (scrapers, site audits, lead research). Polite by default: robots.txt, per-domain rate limit, cache.
+    fetch_user_agent: str = "LayerFlowBot/1.0 (+https://layerflow.ai/bot)"
     fetch_max_per_domain: int = 1
     fetch_global_concurrency: int = 4
     fetch_timeout_s: float = 15.0
@@ -61,21 +62,7 @@ class Settings(BaseSettings):
     fetch_cache_days: int = 7
     fetch_min_interval_s: float = 1.0
 
-    # Publishing
-    publish_target: str = "export"  # export | ten_static | wordpress | webhook
-    artifacts_dir: Path = Path("./data/artifacts")
-    site_root: Path = Path("./data/site")  # local staging root for ten_static when no SFTP host is set
-    ten_sftp_host: str = ""
-    ten_sftp_port: int = 22
-    ten_sftp_user: str = ""
-    ten_sftp_key_path: str = ""
-    ten_public_root: str = "/public_html"
-    ten_site_url: str = "https://theexecutivenarrative.com"
-    wordpress_url: str = ""
-    wordpress_user: str = ""
-    wordpress_app_password: str = ""
-    webhook_url: str = ""
-    webhook_secret: str = ""
+    artifacts_dir: Path = Path("./data/artifacts")  # disk-usage probe and exported files
 
     # Platform connections (client websites). Outbound calls refuse private/loopback addresses unless this is
     # on, e.g. to reach a Next.js dev server on localhost. Keep it off on shared hosts.
@@ -85,13 +72,14 @@ class Settings(BaseSettings):
     public_api_rate_per_min: int = 120
     public_chat_rate_per_min: int = 20
 
-    # LinkedIn (optional)
-    linkedin_client_id: str = ""
-    linkedin_client_secret: str = ""
-    linkedin_redirect_uri: str = ""
-    linkedin_org_urn: str = ""
+    # Lead Room outreach: hard per-workspace daily cap on emails, whatever a workflow asks for (protects the
+    # client's sending domain). Every email carries an unsubscribe link served from PUBLIC_API_URL.
+    outreach_daily_cap: int = 200
+    public_api_url: str = ""  # e.g. https://agents.example.com ; defaults to APP_BASE_URL
+
+    # Channels
     linkedin_api_version: str = "202606"
-    token_encryption_key: str = ""
+    token_encryption_key: str = ""  # Fernet key for stored connection secrets; derived from APP_SECRET_KEY if empty
 
     # Auth
     # Local-only escape hatch: when true, every request runs as the first active user and
@@ -142,20 +130,8 @@ class Settings(BaseSettings):
         return self.database_url.startswith("sqlite")
 
     @property
-    def prompts_dir(self) -> Path:
-        return self.content_root / "prompts"
-
-    @property
     def config_dir(self) -> Path:
         return self.content_root / "config"
-
-    @property
-    def templates_dir(self) -> Path:
-        return self.content_root / "templates"
-
-    @property
-    def evals_dir(self) -> Path:
-        return self.content_root / "evals"
 
 
 @lru_cache

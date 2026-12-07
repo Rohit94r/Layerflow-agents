@@ -9,7 +9,7 @@ import { Button, cn, PageHeader, QueryView, Skeleton } from "@/components/ui";
 import { ContentThumb } from "@/components/platform/image-gallery";
 import { Empty, FilterChips, SearchInput, StatusPill } from "@/components/platform/kit";
 import { get } from "@/lib/api";
-import { ago } from "@/lib/format";
+import { ago, dateTime } from "@/lib/format";
 import { useDebounced } from "@/lib/hooks";
 import type { ContentFormat, ContentItem, ContentStatus, Paged } from "@/lib/platform-types";
 
@@ -32,6 +32,7 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "draft", label: "Needs approval" },
   { value: "approved", label: "Approved" },
+  { value: "scheduled", label: "Scheduled" },
   { value: "published", label: "Published" },
   { value: "rejected", label: "Rejected" },
   { value: "failed", label: "Failed" },
@@ -201,7 +202,7 @@ function ContentRow({ item }: { item: ContentItem }) {
               <span className="text-muted">/100</span>
             </span>
           ) : null}
-          <StatusPill status={item.status} label={item.status === "draft" ? "Needs approval" : undefined} />
+          <StatusPill status={item.status} label={item.status === "draft" ? "Needs approval" : item.status === "scheduled" && item.scheduled_at ? `Scheduled · ${dateTime(item.scheduled_at, "d MMM, HH:mm")}` : undefined} />
           <span className="hidden w-20 text-right text-[12px] text-muted sm:inline">{ago(item.created_at)}</span>
         </div>
       </Link>
