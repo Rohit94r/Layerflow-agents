@@ -15,7 +15,7 @@ import s from "@/components/room/room.module.css";
 import { TeamFloor } from "@/components/room/team-floor";
 import { Banner, Button, Card, CardHeader, ErrorState, SkeletonRows } from "@/components/ui";
 import { useActivateTeam, useRoomLive, useTeam } from "@/lib/aentazo-api";
-import type { RoomLive, TeamDetail, TeamWorkflowSummary } from "@/lib/aentazo-types";
+import type { AutoSetupOut, RoomLive, TeamDetail, TeamWorkflowSummary } from "@/lib/aentazo-types";
 import { errorMessage, post } from "@/lib/api";
 import { ago } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
@@ -36,7 +36,14 @@ function waitingDetail(live: RoomLive | undefined): string | null {
 function WorkflowCard({ teamKey, w }: { teamKey: string; w: TeamWorkflowSummary }) {
   const router = useRouter();
   const perms = usePermissions();
-  const run = useAction(() => post<PipelineRun>(`/pipelines/${w.pipeline_id}/run`, {}), {
+  // Set the room up from the connected website first (a no-op once it is configured), then start the run.
+  const run = useAction(async () => {
+    const setup = await post<AutoSetupOut>(`/teams/${teamKey}/auto-setup`, {});
+    if (setup.status === "failed" || setup.status === "partial" || setup.status === "no_website") {
+      throw new Error(setup.message);
+    }
+    return post<PipelineRun>(`/pipelines/${w.pipeline_id}/run`, {});
+  }, {
     success: `${w.name} started — watch the room`,
     invalidate: [["teams"]],
     onSuccess: (r) => router.replace(`/teams/${teamKey}?run=${r.id}`),
@@ -69,7 +76,7 @@ function WorkflowCard({ teamKey, w }: { teamKey: string; w: TeamWorkflowSummary 
             disabledReason={!w.pipeline_id ? "Workflow missing — activate the room again" : perms.reason("agents.run")}
             onClick={() => run.mutate(undefined)}
           >
-            Run now
+            {run.isPending ? "Reading your website…" : "Run now"}
           </Button>
         </div>
       </div>
@@ -143,7 +150,12 @@ function NotActivated({ team }: { team: TeamDetail }) {
 /** Errors that mean "this room has nothing to work on yet", not "something broke": the fix is onboarding. */
 const NEEDS_SETUP = /no keywords to plan|add seed|no (cities|courses|topics|sites?|urls?)|nothing to (plan|crawl|audit)|site_url|website (is )?(not set|required)/i;
 
-function RunProblem({ run }: { run: NonNullable<RoomLive["run"]> }) {
+function RunProblem({ run, teamKey }: { run: NonNullable<RoomLive["run"]>; teamKey: string }) {
+  const toast = useToast();
+  const auto = useAction(() => post<AutoSetupOut>(`/teams/${teamKey}/auto-setup?force=true`, {}), {
+    invalidate: [["teams"], ["agents"]],
+    onSuccess: (r) => (r.status === "configured" ? toast.success("Room set up", r.message) : toast.error("Setup incomplete", r.message)),
+  });
   if (run.status !== "failed" || !run.error) return null;
   const setup = NEEDS_SETUP.test(run.error);
   return (
@@ -152,11 +164,9 @@ function RunProblem({ run }: { run: NonNullable<RoomLive["run"]> }) {
       title={setup ? "This room needs its setup before it can work" : "The last run stopped"}
       action={
         setup ? (
-          <Link href="/onboarding">
-            <Button size="sm" variant="primary" icon={<ArrowRight className="size-3.5" aria-hidden />}>
-              Onboard a website
-            </Button>
-          </Link>
+          <Button size="sm" variant="primary" loading={auto.isPending} onClick={() => auto.mutate(undefined)}>
+            Set up from my website
+          </Button>
         ) : (
           <Link href={`/runs/${run.id}`}>
             <Button size="sm" variant="secondary">Open the run log</Button>
@@ -167,7 +177,9 @@ function RunProblem({ run }: { run: NonNullable<RoomLive["run"]> }) {
       <p>{run.error}</p>
       {setup ? (
         <p className="mt-1">
-          Onboarding reads your website and fills in the cities, courses and seed keywords for you. Then run this workflow again.
+          This reads the website you connected and fills in the cities, courses and seed keywords from what it actually says.
+          Then run the workflow again. If your site does not state them, add them by hand under{" "}
+          <Link href="/onboarding" className="underline">Onboard a website</Link>.
         </p>
       ) : null}
     </Banner>
@@ -214,7 +226,7 @@ function TeamRoom() {
         <NotActivated team={team} />
       ) : (
         <>
-          {run ? <RunProblem run={run} /> : null}
+          {run ? <RunProblem teamKey={teamKey} run={run} /> : null}
           {run && run.status === "awaiting_approval" ? <ApprovalBanner runId={run.id} runName={run.pipeline_name} detail={waitingDetail(live.data)} /> : null}
           {runId && run && run.id === runId ? (
             <p className="text-[12px] text-muted">

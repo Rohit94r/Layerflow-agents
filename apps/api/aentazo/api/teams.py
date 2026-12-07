@@ -371,18 +371,13 @@ def _clean_url(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}".rstrip("/")
 
 
-@router.post("/onboarding/discover")
-async def onboarding_discover(body: DiscoverBody, principal: Principal = Depends(require("agents.manage")),
-                              db: AsyncSession = Depends(get_db)):
-    """Run the Client Onboarding agent once on the website (a dry run: nothing is saved). It proposes only what it
-    found on the site, each value with the page it came from."""
+async def _discover(db: AsyncSession, tenant: Tenant, url: str) -> dict[str, Any]:
+    """Run the Client Onboarding agent once on the website (a dry run: nothing is saved)."""
     from aentazo.platform.runtime import run_agent_inline
 
     if "onboarding" not in AGENT_KINDS:
         raise ApiError(503, "agent_unavailable", "The onboarding agent is not registered on this server")
-    url = _clean_url(body.url)
-    tenant = await db.get(Tenant, principal.tenant_id)
-    agent = (await _agents_by_kind(db, principal.tenant_id)).get("onboarding")
+    agent = (await _agents_by_kind(db, tenant.id)).get("onboarding")
     if agent is None:
         info = AGENT_KINDS["onboarding"]
         # Transient (never added to the session): the onboarding dry run needs no saved agent.
@@ -402,6 +397,15 @@ async def onboarding_discover(body: DiscoverBody, principal: Principal = Depends
     if proposal is None and not error:
         error = "The onboarding agent read the site but produced no proposal"
     return {"ok": proposal is not None, "error": error, "proposal": proposal, "logs": result.get("logs") or []}
+
+
+@router.post("/onboarding/discover")
+async def onboarding_discover(body: DiscoverBody, principal: Principal = Depends(require("agents.manage")),
+                              db: AsyncSession = Depends(get_db)):
+    """Run the Client Onboarding agent once on the website (a dry run: nothing is saved). It proposes only what it
+    found on the site, each value with the page it came from."""
+    tenant = await db.get(Tenant, principal.tenant_id)
+    return await _discover(db, tenant, _clean_url(body.url))
 
 
 SEO_ONBOARDING_KEYS = {
@@ -468,3 +472,72 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
           entity_id=tenant.id, detail={"message": f"Onboarding applied for {website}: rooms {', '.join(body.teams)}"})
     await db.commit()
     return {"reports": reports}
+
+
+# ---------------------------------------------------------------- automatic setup from the connected website
+SETUP_NEEDS = {"keyword_locale": ("cities", "courses", "seed_templates"), "lead_scorer": ("service_cities",)}
+
+
+async def workspace_website(db: AsyncSession, tenant: Tenant) -> str | None:
+    """The workspace's website: the saved one, else the site of a connection (its public site URL, or the origin of
+    the receiver URL it publishes to)."""
+    if tenant.website:
+        return _clean_url(tenant.website)
+    from aentazo.models import Connection
+
+    rows = (await db.execute(select(Connection).where(Connection.tenant_id == tenant.id).order_by(Connection.created_at))).scalars().all()
+    for conn in rows:
+        cfg = conn.config or {}
+        for key in ("site_url", "base_url", "endpoint_url", "url", "webhook_url", "admin_url"):
+            if cfg.get(key):
+                try:
+                    return _clean_url(str(cfg[key]))
+                except ApiError:
+                    continue
+    return None
+
+
+def _setup_gaps(reg: Registry, team: Team, agents: dict[str, Agent]) -> list[str]:
+    gaps = []
+    for kind, keys in SETUP_NEEDS.items():
+        if kind not in team.agents and kind not in _team_kinds(reg, team):
+            continue
+        agent = agents.get(kind)
+        cfg = (agent.config if agent else None) or {}
+        gaps += [f"{kind}.{k}" for k in keys if not cfg.get(k)]
+    return gaps
+
+
+@router.post("/teams/{key}/auto-setup")
+async def auto_setup(key: str, force: bool = False, principal: Principal = Depends(require("agents.manage")),
+                     db: AsyncSession = Depends(get_db)):
+    """Set a room up from the workspace's own website: find the site (saved website or a connection), read it with
+    the onboarding agent, then activate the room with what the site actually shows. Does nothing when the room is
+    already configured (unless force). Never invents values: what is not on the site stays empty and is reported."""
+    reg = get_registry()
+    team = _team_or_404(reg, key)
+    tenant = await db.get(Tenant, principal.tenant_id)
+    agents = await _agents_by_kind(db, tenant.id)
+    if team.key in activated_teams(tenant) and not _setup_gaps(reg, team, agents) and not force:
+        return {"status": "ready", "message": "This room is already set up.", "website": tenant.website}
+    website = await workspace_website(db, tenant)
+    if not website:
+        return {"status": "no_website", "website": None,
+                "message": "No website is connected yet. Add a connection with your site URL, or enter it under Onboard a website."}
+    found = await _discover(db, tenant, website)
+    proposal = found.get("proposal") or {}
+    if not found["ok"]:
+        return {"status": "failed", "website": website, "message": found.get("error") or "Could not read the website", "logs": found.get("logs")}
+    body = ApplyBody(website=website, cities=proposal.get("cities") or [], courses=proposal.get("courses") or [],
+                     seed_templates=proposal.get("seed_templates") or [], feeds=proposal.get("feeds") or [], teams=[team.key])
+    await onboarding_apply(body, principal, db)
+    agents = await _agents_by_kind(db, tenant.id)
+    gaps = _setup_gaps(reg, team, agents)
+    found_counts = {"pages_read": proposal.get("pages_read", 0), "cities": len(body.cities), "courses": len(body.courses),
+                    "templates": len(body.seed_templates), "feeds": len(body.feeds)}
+    if gaps:
+        return {"status": "partial", "website": website, "found": found_counts, "missing": gaps,
+                "message": f"Read {found_counts['pages_read']} page(s) of {website} but the site does not state "
+                           f"{', '.join(g.split('.')[1] for g in gaps)}. Add them under Onboard a website."}
+    return {"status": "configured", "website": website, "found": found_counts,
+            "message": f"Read {found_counts['pages_read']} page(s) of {website} and set the room up from them."}

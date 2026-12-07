@@ -95,3 +95,47 @@ async def test_lead_room_and_onboarding_apply(authed):
     updated = (await authed.get(f"{API}/agents/{scorer['id']}")).json()
     assert updated["version"] == 2, "an existing agent gets the onboarding settings as a new, reversible version"
     assert (await authed.post(f"{API}/onboarding/apply", json={"website": "x", "teams": ["seo"]})).status_code == 422
+
+
+async def test_auto_setup_reads_the_connected_website(authed, monkeypatch):
+    """No onboarding form: the room is set up from the website of a connection, and nothing is invented."""
+    from aentazo.api import teams as teams_api
+
+    r = await authed.post(f"{API}/teams/seo/auto-setup", json={})
+    assert r.json()["status"] == "no_website"
+
+    conn = await authed.post(f"{API}/connections", json={"name": "Blog", "kind": "nextjs", "config": {
+        "endpoint_url": "https://blog.example.com/api/aentazo", "signing_secret": "s3cret-value-123"}})
+    assert conn.status_code in (200, 201), conn.text
+
+    seen: list[str] = []
+
+    async def fake(db, tenant, url):
+        seen.append(url)
+        return {"ok": True, "error": None, "logs": [], "proposal": {
+            "pages_read": 4, "cities": ["pune", "mumbai"], "courses": ["btech"],
+            "seed_templates": ["best {course} colleges in {city}"], "feeds": []}}
+
+    monkeypatch.setattr(teams_api, "_discover", fake)
+    out = (await authed.post(f"{API}/teams/seo/auto-setup", json={})).json()
+    assert out["status"] == "configured", out
+    assert seen == ["https://blog.example.com"], "the site is the origin of the connection's receiver URL"
+    kw = next(a for a in (await authed.get(f"{API}/teams/seo")).json()["agents"] if a["key"] == "keyword_locale")
+    cfg = (await authed.get(f"{API}/agents/{kw['agent_id']}")).json()["config"]
+    assert cfg["cities"] == ["pune", "mumbai"] and cfg["courses"] == ["btech"] and cfg["seed_templates"]
+    again = (await authed.post(f"{API}/teams/seo/auto-setup", json={})).json()
+    assert again["status"] == "ready" and len(seen) == 1, "a configured room is not re-read"
+
+
+async def test_auto_setup_reports_what_the_site_does_not_state(authed, monkeypatch):
+    from aentazo.api import teams as teams_api
+
+    await authed.post(f"{API}/connections", json={"name": "Blog", "kind": "nextjs", "config": {
+        "endpoint_url": "https://blog.example.com/api/aentazo", "signing_secret": "s3cret-value-123"}})
+
+    async def thin(db, tenant, url):
+        return {"ok": True, "error": None, "logs": [], "proposal": {"pages_read": 1, "cities": [], "courses": [], "seed_templates": [], "feeds": []}}
+
+    monkeypatch.setattr(teams_api, "_discover", thin)
+    out = (await authed.post(f"{API}/teams/seo/auto-setup", json={})).json()
+    assert out["status"] == "partial" and "keyword_locale.cities" in out["missing"]

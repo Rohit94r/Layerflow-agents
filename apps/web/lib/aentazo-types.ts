@@ -331,3 +331,12 @@ export interface OnboardingApplyIn {
 export interface OnboardingApplyOut {
   reports: InstallReport[];
 }
+
+/** POST /teams/{key}/auto-setup: a room configured from the workspace's own website. */
+export interface AutoSetupOut {
+  status: "ready" | "configured" | "partial" | "no_website" | "failed";
+  message: string;
+  website?: string | null;
+  found?: { pages_read: number; cities: number; courses: number; templates: number; feeds: number };
+  missing?: string[];
+}
