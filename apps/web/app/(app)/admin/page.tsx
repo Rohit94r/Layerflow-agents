@@ -313,7 +313,7 @@ function SubscriptionsTab() {
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
           <div>
             <p className="text-[13.5px] font-semibold text-ink">Subscriptions</p>
-            <p className="text-[12px] text-muted">Grant a plan by hand: free access for your own accounts, or record a cash payment. No card checkout is involved.</p>
+            <p className="text-[12px] text-muted">Grant a plan by hand: free access for your own accounts, or record a cash payment.</p>
           </div>
           <SearchInput value={search} onChange={setSearch} placeholder="Search workspace or owner…" className="w-64" />
         </div>
@@ -425,7 +425,7 @@ function GrantDialog({ row, plans, onClose }: { row: SubRow; plans: Subs["plans"
               <Select value={source} onChange={(e) => setSource(e.target.value as Source)} className="h-10">
                 <option value="complimentary">Complimentary: free access, no payment</option>
                 <option value="cash">Cash: customer paid me directly</option>
-                <option value="paid">Paid: other manual payment (UPI, bank transfer)</option>
+                <option value="paid">Paid: other payment you received</option>
               </Select>
             </Field>
             {paid ? (
