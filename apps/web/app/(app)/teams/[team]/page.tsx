@@ -13,7 +13,7 @@ import { Character } from "@/components/room/character";
 import { EventTicker } from "@/components/room/event-ticker";
 import s from "@/components/room/room.module.css";
 import { TeamFloor } from "@/components/room/team-floor";
-import { Button, Card, CardHeader, ErrorState, SkeletonRows } from "@/components/ui";
+import { Banner, Button, Card, CardHeader, ErrorState, SkeletonRows } from "@/components/ui";
 import { useActivateTeam, useRoomLive, useTeam } from "@/lib/aentazo-api";
 import type { RoomLive, TeamDetail, TeamWorkflowSummary } from "@/lib/aentazo-types";
 import { errorMessage, post } from "@/lib/api";
@@ -140,6 +140,40 @@ function NotActivated({ team }: { team: TeamDetail }) {
   );
 }
 
+/** Errors that mean "this room has nothing to work on yet", not "something broke": the fix is onboarding. */
+const NEEDS_SETUP = /no keywords to plan|add seed|no (cities|courses|topics|sites?|urls?)|nothing to (plan|crawl|audit)|site_url|website (is )?(not set|required)/i;
+
+function RunProblem({ run }: { run: NonNullable<RoomLive["run"]> }) {
+  if (run.status !== "failed" || !run.error) return null;
+  const setup = NEEDS_SETUP.test(run.error);
+  return (
+    <Banner
+      tone={setup ? "warn" : "bad"}
+      title={setup ? "This room needs its setup before it can work" : "The last run stopped"}
+      action={
+        setup ? (
+          <Link href="/onboarding">
+            <Button size="sm" variant="primary" icon={<ArrowRight className="size-3.5" aria-hidden />}>
+              Onboard a website
+            </Button>
+          </Link>
+        ) : (
+          <Link href={`/runs/${run.id}`}>
+            <Button size="sm" variant="secondary">Open the run log</Button>
+          </Link>
+        )
+      }
+    >
+      <p>{run.error}</p>
+      {setup ? (
+        <p className="mt-1">
+          Onboarding reads your website and fills in the cities, courses and seed keywords for you. Then run this workflow again.
+        </p>
+      ) : null}
+    </Banner>
+  );
+}
+
 function TeamRoom() {
   const params = useParams<{ team: string }>();
   const teamKey = params.team;
@@ -180,6 +214,7 @@ function TeamRoom() {
         <NotActivated team={team} />
       ) : (
         <>
+          {run ? <RunProblem run={run} /> : null}
           {run && run.status === "awaiting_approval" ? <ApprovalBanner runId={run.id} runName={run.pipeline_name} detail={waitingDetail(live.data)} /> : null}
           {runId && run && run.id === runId ? (
             <p className="text-[12px] text-muted">

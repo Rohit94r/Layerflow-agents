@@ -12,6 +12,14 @@ const nextConfig: NextConfig = {
       { source: "/site/:path*", destination: `${api}/site/:path*` },
     ];
   },
+  // The rooms live under /teams. Keep the older /rooms links (bookmarks, emails, the previous dashboard) working.
+  async redirects() {
+    return [
+      { source: "/rooms", destination: "/teams", permanent: true },
+      { source: "/rooms/:team", destination: "/teams/:team", permanent: true },
+      { source: "/rooms/:team/:agent", destination: "/teams/:team/:agent", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {
