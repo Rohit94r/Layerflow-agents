@@ -144,6 +144,7 @@ function buildNav(opts: { admin: boolean; assistant: boolean }): NavEntry[] {
       label: "Platform",
       icon: Shield,
       items: [
+        { href: "/admin", label: "Admin console", icon: Shield },
         { href: "/platform", label: "Overview", icon: LayoutGrid },
         { href: "/clients", label: "Clients", icon: Building2 },
         { href: "/platform/health", label: "Health", icon: HeartPulse },

@@ -14,6 +14,7 @@ from app.core.db import dispose_engine, get_engine
 from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging, request_id_var
 from app.platform.routers import (
+    admin,
     agents,
     auth,
     connections,
@@ -83,7 +84,7 @@ def create_app() -> FastAPI:
         return response
 
     prefix = "/api/v1"
-    for r in (health.router, auth.router, workspaces.router, agents.router, pipelines.router, content.router, datasets.router,
+    for r in (health.router, auth.router, admin.router, workspaces.router, agents.router, pipelines.router, content.router, datasets.router,
               connections.router, outreach.router, ops.router):
         app.include_router(r, prefix=prefix)
     app.include_router(public.router)  # /api/public/v1: API-key access for client websites

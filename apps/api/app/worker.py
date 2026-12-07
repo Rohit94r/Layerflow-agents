@@ -185,6 +185,11 @@ class Worker:
                     async with session_factory()() as db:
                         if await tick_scheduled_content(db):
                             await db.commit()
+                    from app.platform.routers.admin import expire_subscriptions
+
+                    async with session_factory()() as db:
+                        if await expire_subscriptions(db):
+                            await db.commit()
                 if due("model", timedelta(minutes=5)):
                     await self._check_model()
                 if due("disk", timedelta(hours=1)):
