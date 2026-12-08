@@ -28,6 +28,7 @@ compositions:
   site_crawler:
     - sitemap_read
     - page_fetch
+    - {use: geo_audit, on_error: skip}
     - "@self"
   keyword_locale:
     - {use: local_facts, on_error: skip}
@@ -45,10 +46,13 @@ compositions:
     - "@self"
   blog_writer:
     - {use: evidence_build, locked: true}
+    - {use: brief_build, on_error: skip}
     - outline_build
     - {use: title_generate, on_error: skip}
     - section_write
+    - {use: draft_polish, on_error: skip}
     - {use: claim_verify, locked: true}
+    - {use: citability_check, on_error: skip}
     - "@self"
   image_agent:
     - image_search
@@ -165,6 +169,18 @@ datasets:
       - {key: impressions, label: Impressions, type: number}
       - {key: ctr, label: CTR (%), type: number}
       - {key: position, label: Avg position, type: number}
+  - slug: seo-geo-audit
+    name: AI-search readiness
+    key_field: key
+    description: Which AI crawlers your robots.txt lets in and how ready each page is for answer engines (ChatGPT, Claude, Perplexity, Google AI).
+    fields:
+      - {key: key, label: Key, type: text}
+      - {key: kind, label: Type, type: text}
+      - {key: name, label: Page or crawler, type: text}
+      - {key: status, label: Status, type: text}
+      - {key: score, label: Score, type: number}
+      - {key: details, label: Details, type: text}
+      - {key: recommendation, label: What to do, type: text}
   - slug: seo-live-checks
     name: SEO live verification
     key_field: url
@@ -180,7 +196,7 @@ datasets:
 
 # Agent settings filled in at activation ("@slug" = the id of the dataset above, or of a workspace dataset).
 defaults:
-  site_crawler: {audit_dataset: "@seo-audit"}
+  site_crawler: {audit_dataset: "@seo-audit", geo_dataset: "@seo-geo-audit"}
   keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan", local_dataset: "@seo-local-facts"}
   topic_finder: {page_plan_dataset: "@seo-page-plan", ideas_dataset: "@seo-topic-ideas", gsc_dataset: "@seo-gsc-opportunities"}
   internal_linking: {page_plan_dataset: "@seo-page-plan"}

@@ -186,6 +186,15 @@ def _problems(o: OutlineOut, keyword: str, known: set[str]) -> list[str]:
     return problems
 
 
+def brief_lines(item: FlowItem) -> list[str]:
+    """What the Content Brief Builder decided, as prompt lines (empty when there is no brief)."""
+    b = item.data.get("brief")
+    if not isinstance(b, dict):
+        return []
+    return [f"ARTICLE TYPE: {b.get('article_type')} (intent: {b.get('intent')}). Suggested section pattern: " + "; ".join(b.get("section_pattern") or []),
+            "Put the keyword in the H1 and the first 100 words only; do not repeat it in every heading."]
+
+
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     async def one(item: FlowItem) -> FlowItem:
         evidence = evidence_of(item)
@@ -196,6 +205,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             f"CITY: {item.data.get('city') or 'none'} · COURSE: {item.data.get('course') or 'none'}",
             f"LOCAL DATA AVAILABLE: {'yes' if has_local_data(item) else 'no (do not plan a city section)'}",
             f"AUDIENCE: {call.setting('audience', 'readers comparing their options')} · TONE: {call.setting('tone', 'professional')}",
+            *(brief_lines(item)),
             "EVIDENCE (the only facts you may plan around):",
             *[f"[{e['id']}] {truncate_words(str(e['text']), 300)}" for e in evidence[:30]],
             "",

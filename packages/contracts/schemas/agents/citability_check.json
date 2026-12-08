@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/citability_check.json",
+  "title": "Answer-Engine Checker",
+  "input": {"description": "Items with formats.article.", "type": "object"},
+  "output": {"description": "The same items with data.citability and a low_citability flag under the floor.", "type": "object"}
+}

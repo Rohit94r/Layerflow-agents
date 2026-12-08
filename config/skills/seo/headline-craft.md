@@ -1,10 +1,10 @@
 ---
-title: Headlines that earn the click honestly
-description: Title rules for blog headlines and title tags.
+title: Headlines and title tags that earn the click honestly
+description: Title, H1 and meta description rules.
 agents: [blog_writer]
 ---
-- Contain the target keyword naturally, ideally near the start. 35-65 characters so it is not cut off in results.
-- Promise only what the article delivers. No clickbait, no ALL CAPS, no "!!", no invented numbers: use a number only if the evidence has it.
-- Vary the angle across options: how-to, comparison, evidence-led ("what the figures show"), checklist.
-- Prefer concrete over vague: "BTech Fees in Pune: 2026 Figures by College" beats "Everything You Need to Know".
-- The H1 and the title tag may differ slightly, but they must describe the same page.
+- Title tag 50-60 characters, primary keyword near the front; the H1 may be a little longer (max 70) but must describe the same page.
+- Meta description 130-150 characters, active voice, states the benefit and ends with a clear next step; no quotes (they truncate).
+- Promise only what the article delivers. No clickbait, no ALL CAPS, no "!!", no numbers that are not in the evidence.
+- Vary the angle across options: how-to, comparison, evidence-led ("what the figures show"), checklist. Concrete beats vague: "BTech Fees in Pune: 2026 Figures" beats "Everything You Need to Know".
+- Do not repeat the keyword in every heading; the title, H1, slug, description and first 100 words are enough.

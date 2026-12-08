@@ -47,8 +47,8 @@ async def test_site_crawler_audits_every_page_with_url_and_evidence(tenant):
     assert "duplicate_content" in by_url[f"{SITE}/btech-colleges-in-pune"].data["issues"]
 
     assert check_output(get_registry().get("site_crawler"), out) == []
-    assert [r["status"] for r in rctx.step["substeps"]] == ["succeeded", "succeeded", "succeeded"]
-    assert [r["path"] for r in rctx.step["substeps"]] == ["1.1", "1.2", "1.3"]
+    assert [r["status"] for r in rctx.step["substeps"]] == ["succeeded"] * 4
+    assert [r["path"] for r in rctx.step["substeps"]] == ["1.1", "1.2", "1.3", "1.4"]
     assert "Site audit" in rctx.outputs["report"]
 
     rows = await dataset_rows(audit_ds)

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/geo_audit.json",
+  "title": "AI-Search Readiness Auditor",
+  "input": {"description": "Crawled page items (HTML in scratch).", "type": "object"},
+  "output": {"description": "The same items; side effect: rows in the GEO audit dataset.", "type": "object"}
+}

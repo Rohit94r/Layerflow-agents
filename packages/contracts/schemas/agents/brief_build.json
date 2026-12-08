@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/brief_build.json",
+  "title": "Content Brief Builder",
+  "input": {"description": "Topic items (data.keyword, evidence, local_data).", "type": "object"},
+  "output": {"description": "The same items with data.brief and data.article_type.", "type": "object"}
+}

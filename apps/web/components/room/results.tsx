@@ -51,13 +51,25 @@ function Articles({ items }: { items: ResultsArticle[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[14px] font-semibold text-ink">{a.title}</span>
               <Badge tone={a.status === "published" ? "ok" : a.status === "rejected" ? "bad" : "neutral"}>{a.status}</Badge>
-              <span className="text-[12px] text-muted">{a.words} words · {a.images} image(s){a.quality_score != null ? ` · quality ${a.quality_score}` : ""}</span>
+              <span className="text-[12px] text-muted">{a.words} words · {a.images} image(s){a.quality_score != null ? ` · quality ${a.quality_score}` : ""}{a.citability != null ? ` · answer-engine ${a.citability}/100` : ""}{a.article_type ? ` · ${a.article_type}` : ""}</span>
             </div>
             <p className="mt-1 text-[12.5px] text-ink-2">{a.meta_description || a.summary}</p>
           </button>
           {open === a.id ? (
             <div className="mt-3 space-y-2 rounded-lg border border-line bg-surface-2 p-3.5">
               <p className="text-[12px] text-muted">Title tag: <span className="text-ink-2">{a.title_tag || "—"}</span> · Tags: {a.tags.join(", ") || "—"}</p>
+              {a.editorial.information_gain?.length ? <p className="text-[12px] text-muted">Adds: <span className="text-ink-2">{a.editorial.information_gain.join(" · ")}</span></p> : null}
+              {a.editorial.title_options?.length ? (
+                <div className="text-[12px] text-muted">
+                  Headline options:
+                  <ul className="mt-1 list-inside list-disc text-ink-2">
+                    {a.editorial.title_options.map((o) => (
+                      <li key={o.title} className={o.score < 0 ? "line-through opacity-60" : ""}>{o.title} <span className="text-muted">({o.score < 0 ? "rejected" : `${o.score}/100`})</span></li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {a.editorial.citability?.missing?.length ? <p className="text-[12px] text-amber-700">Weak for AI answers: {a.editorial.citability.missing.join("; ")}</p> : null}
               {a.quality_flags.length ? <p className="text-[12px] text-amber-700">Quality flags: {a.quality_flags.join(", ")}</p> : null}
               {a.live_url ? <p className="text-[12px]">Live: <a className="underline" href={a.live_url} target="_blank" rel="noreferrer">{a.live_url}</a></p> : null}
               <Markdown text={a.body || a.summary} />

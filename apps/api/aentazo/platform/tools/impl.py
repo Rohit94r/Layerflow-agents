@@ -17,8 +17,10 @@ from aentazo.services.fetcher import FetchError, FetchResult
 
 # ---------------------------------------------------------------- web
 @tool("web.fetch")
-async def web_fetch(rctx, url: str, robots: bool = True) -> FetchResult:
-    return await rctx.fetcher.get(url, respect_robots=robots, use_cache=False)
+async def web_fetch(rctx, url: str, robots: bool = True, plain_text: bool = False) -> FetchResult:
+    """`plain_text` also accepts text/plain (robots.txt, llms.txt); everything else keeps the page-type allowlist."""
+    kw = {"accept": ("text/plain", "text/html", "text/markdown")} if plain_text else {}
+    return await rctx.fetcher.get(url, respect_robots=robots, use_cache=False, **kw)
 
 
 @tool("rss.read")

@@ -35,6 +35,14 @@ async def test_blog_writer_team_writes_an_evidence_backed_article(tenant):
     # no template residue
     assert placeholders(f"{item.title}\n{md}") == [] and "placeholder_text" not in item.flags
     assert item.data["blog"]["problems"] == []
+    # the editorial agents ran in order and left their decisions on the article
+    assert item.data["brief"]["article_type"] == "best-of" and item.data["brief"]["has_information_gain"]
+    assert item.data["title_options"][0]["title"] == item.title or item.title == h1
+    assert 0 <= item.data["citability"]["score"] <= 100
+    from aentazo.platform.content import editorial_notes
+
+    notes = editorial_notes(item)
+    assert notes["article_type"] == "best-of" and notes["title_options"] and "score" in notes["citability"]
     assert set(item.data["blog"]["evidence_ids_used"]) <= {e["id"] for e in item.data["evidence"]}
 
     # the run log shows the real team: nested rows in composition order, the claim check locked on

@@ -174,6 +174,9 @@ def activated_teams(tenant: Tenant) -> dict[str, Any]:
     return dict((tenant.settings or {}).get("aentazo_teams") or {})
 
 
+BUILTIN_NOTE = "Built-in playbook update"
+
+
 def _playbook(path: Path) -> dict[str, Any] | None:
     """One built-in playbook file: a small front matter (title, description, agents) and the procedure as the body."""
     text = path.read_text(encoding="utf-8")
@@ -211,4 +214,12 @@ async def seed_playbooks(db: AsyncSession, tenant: Tenant, team_key: str, user_i
         except BrainError as exc:
             if exc.code != "skill_exists":
                 raise
+            row = await brain_skills.get(db, tenant.id, pb["name"])
+            if row.status == "archived" or row.body == pb["body"]:
+                continue
+            latest = (await brain_skills.versions(db, tenant.id, pb["name"]))[0]
+            if row.version == 1 or latest.note == BUILTIN_NOTE:  # never edited by the owner: ship the improved playbook
+                await brain_skills.patch(db, tenant.id, pb["name"], body=pb["body"], title=pb["title"], description=pb["description"],
+                                         agents=pb["agents"], note=BUILTIN_NOTE, created_by=user_id)
+                added.append(pb["name"])
     return added

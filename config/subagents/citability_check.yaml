@@ -1,0 +1,24 @@
+key: citability_check
+name: Answer-Engine Checker
+team: seo
+kind: subagent
+group: optimise
+order: 15
+description: >-
+  Scores how quotable the finished article is for AI answers and readers: answer first, clear headings, attributed figures, dates, short paragraphs. Report only; flags low scores, never rewrites or blocks.
+plain_language: Checks whether AI search and readers can quote the article.
+doing: Checking citability
+avatar: {color: "#4f46e5", accessory: antenna}
+base: news_monitor
+runner: aentazo.subagents.optimise.citability_check.run
+contract: packages/contracts/schemas/agents/citability_check.json
+model: none
+tools_allowlist: []
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 1, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 1, retryable: [network]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

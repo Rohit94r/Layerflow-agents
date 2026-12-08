@@ -1,0 +1,24 @@
+key: draft_polish
+name: Draft Polisher
+team: seo
+kind: subagent
+group: create
+order: 12
+description: >-
+  Last-mile edit of the written article: removes invisible watermark-style characters and swaps AI-typical filler for plain words. 1:1 swaps only; nothing is paraphrased and numbers are never touched.
+plain_language: Cleans the draft so it reads like a person wrote it, without changing any fact.
+doing: Polishing the draft
+avatar: {color: "#0d9488", accessory: glasses}
+base: persona_rewriter
+runner: aentazo.subagents.create.draft_polish.run
+contract: packages/contracts/schemas/agents/draft_polish.json
+model: none
+tools_allowlist: []
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 1, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 1, retryable: [network]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

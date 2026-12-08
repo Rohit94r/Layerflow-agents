@@ -1,0 +1,24 @@
+key: geo_audit
+name: AI-Search Readiness Auditor
+team: seo
+kind: subagent
+group: collect
+order: 22
+description: >-
+  Checks the site for answer engines: which AI crawlers robots.txt lets in (each judged by its own bot), whether the main text is in the raw HTML, author and date signals, structured data and a readiness score per page. Saved for Excel.
+plain_language: Finds out if ChatGPT, Claude, Perplexity and Google can read and cite your site.
+doing: Auditing AI-search readiness
+avatar: {color: "#0891b2", accessory: visor}
+base: news_monitor
+runner: aentazo.subagents.collect.geo_audit.run
+contract: packages/contracts/schemas/agents/geo_audit.json
+model: none
+tools_allowlist: [web.fetch, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 20, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 1, retryable: [network]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

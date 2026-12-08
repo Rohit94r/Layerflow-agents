@@ -50,7 +50,7 @@ TOOLS: dict[str, ToolInfo] = {
     t.key: t
     for t in (
         ToolInfo("web.fetch", "Fetch a web page", "GET a public URL through the polite fetcher (SSRF guard, robots.txt, rate limits, size cap).",
-                 "web", ["network:public"], _obj(url=S, robots=B), _obj(status=N, url=S, bytes=N), timeout_s=45, retries=1),
+                 "web", ["network:public"], _obj(url=S, robots=B, plain_text=B), _obj(status=N, url=S, bytes=N), timeout_s=45, retries=1),
         ToolInfo("web.search", "Search the web", "News search via Google News RSS; DuckDuckGo Lite HTML only where robots.txt allows.",
                  "web", ["network:public"], _obj(query=S, engine=S, limit=N), _obj(results=ARR), timeout_s=45, retries=1),
         ToolInfo("rss.read", "Read a feed", "Fetch and parse an RSS/Atom feed.", "web", ["network:public"], _obj(url=S), _obj(items=ARR),

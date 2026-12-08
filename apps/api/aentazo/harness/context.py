@@ -128,7 +128,7 @@ class AgentCall:
         try:
             async with session_factory()() as db:
                 memory = await snapshot(db, self.tenant.id, ["workspace", f"room:{p.team}", f"agent:{p.key}"])
-                skills = skills_prompt_block(await skills_for_agent(db, self.tenant.id, p.key))
+                skills = skills_prompt_block(await skills_for_agent(db, self.tenant.id, p.key), cap=6000)
         except (OperationalError, ProgrammingError):
             return ""
         return "\n\n".join(x for x in (memory, skills) if x)

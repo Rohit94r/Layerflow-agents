@@ -30,6 +30,7 @@ config:
     placeholder: "https://www.example.com"
     help: "Start of the crawl. Empty = the workspace domain."
   - {key: max_pages, label: Max pages per crawl, type: number, default: 50, min: 1, max: 500}
+  - {key: geo_dataset, label: AI-search readiness dataset, type: dataset, default: "", help: "Crawler access and page readiness (seo-geo-audit)."}
   - {key: audit_dataset, label: Audit dataset, type: dataset, default: "", help: "One record per page (seo-audit)."}
 sample_input: {url: "https://www.example.com"}
 version: 1.0.0

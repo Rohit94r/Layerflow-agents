@@ -54,6 +54,24 @@ async def taken_slugs(db: AsyncSession, tenant_id: uuid.UUID, base: str) -> set[
     return set(rows.scalars())
 
 
+def editorial_notes(item: Any) -> dict[str, Any]:
+    """What the SEO room's editorial agents decided for this article (brief, headline options, citability, polish), kept with
+    the content so Results and the Excel export can show it."""
+    d = item.data or {}
+    out: dict[str, Any] = {}
+    if isinstance(d.get("brief"), dict):
+        b = d["brief"]
+        out.update(article_type=b.get("article_type"), intent=b.get("intent"), information_gain=b.get("information_gain") or [],
+                   internal_link_ideas=[x.get("title") for x in b.get("internal_links") or []][:5])
+    if isinstance(d.get("title_options"), list):
+        out["title_options"] = [{k: o.get(k) for k in ("title", "score", "angle")} for o in d["title_options"][:8] if isinstance(o, dict)]
+    if isinstance(d.get("citability"), dict):
+        out["citability"] = {"score": d["citability"].get("score"), "missing": d["citability"].get("missing") or []}
+    if isinstance(d.get("polish"), dict):
+        out["polish"] = d["polish"]
+    return out
+
+
 async def sync_content(rctx, item: FlowItem, *, persona: str | None = None) -> None:
     """Save `item` as content through the tool registry (`content.save`). No-op in test (dry-run) mode."""
     if not rctx.persist:
@@ -122,4 +140,7 @@ async def save_content(rctx, item: FlowItem, *, persona: str | None = None) -> N
                 row.slug = unique_slug(item.data["seo"]["slug"], taken)
         if isinstance(item.data.get("quality"), dict):
             row.quality = item.data["quality"]
+        editorial = editorial_notes(item)
+        if editorial:
+            row.seo = {**(row.seo or {}), "editorial": editorial}
         await db.commit()

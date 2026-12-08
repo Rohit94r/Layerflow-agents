@@ -587,6 +587,9 @@ def _article_row(c: Any) -> dict[str, Any]:
             "tags": list(c.tags or []), "images": len(c.images or []), "quality_score": (c.quality or {}).get("score"),
             "quality_flags": list((c.quality or {}).get("flags") or []), "source_url": c.source_url, "live_url": live,
             "words": len((variant_body(c, fmt) or "").split()), "body": variant_body(c, fmt) or "",
+            "editorial": (c.seo or {}).get("editorial") or {},
+            "article_type": ((c.seo or {}).get("editorial") or {}).get("article_type") or "",
+            "citability": (((c.seo or {}).get("editorial") or {}).get("citability") or {}).get("score"),
             "created_at": iso(c.created_at), "published_at": iso(c.published_at)}
 
 
@@ -673,9 +676,9 @@ async def team_export(key: str, principal: Principal = Depends(current_principal
         sheet(t["name"], [c["label"] for c in t["columns"]], [[r[c["key"]] for c in t["columns"]] for r in t["rows"]])
     if data["team"] == "seo":
         cols = ["title", "status", "slug", "title_tag", "meta_description", "tags", "words", "images", "quality_score", "quality_flags",
-                "live_url", "source_url", "created_at", "published_at", "body"]
+                "article_type", "citability", "live_url", "source_url", "created_at", "published_at", "body"]
         sheet("Articles", [c.replace("_", " ").title() for c in cols], [[a[c] for c in cols] for a in data["articles"]],
-              [38, 12, 28, 38, 50, 24, 8, 8, 10, 24, 36, 36, 22, 22, 90])
+              [38, 12, 28, 38, 50, 24, 8, 8, 10, 24, 14, 11, 36, 36, 22, 22, 90])
     sheet("Agent reports", ["Agent", "Status", "Items", "Seconds", "Report"],
           [[r["agent"], r["status"], r["items_out"], round((r["duration_ms"] or 0) / 1000, 1), r["report"] or r["error"] or ""] for r in data["reports"]],
           [28, 12, 8, 9, 120])

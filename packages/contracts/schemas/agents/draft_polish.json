@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/draft_polish.json",
+  "title": "Draft Polisher",
+  "input": {"description": "Items with formats.article.", "type": "object"},
+  "output": {"description": "The same items with a cleaned article and data.polish (counts).", "type": "object"}
+}

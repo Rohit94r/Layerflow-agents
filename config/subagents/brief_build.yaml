@@ -1,0 +1,24 @@
+key: brief_build
+name: Content Brief Builder
+team: seo
+kind: subagent
+group: create
+order: 9
+description: >-
+  Builds the brief before anyone writes: search intent, article type and section pattern, where the keyword belongs, title and description targets, what new value the article can add (only from real first-party data and figures), E-E-A-T requirements and real internal links. Rules only, nothing invented.
+plain_language: Plans each article like a senior SEO editor before writing starts.
+doing: Writing the content brief
+avatar: {color: "#7c3aed", accessory: visor}
+base: persona_rewriter
+runner: aentazo.subagents.create.brief_build.run
+contract: packages/contracts/schemas/agents/brief_build.json
+model: none
+tools_allowlist: [content.list]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 5, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 1, retryable: [network]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

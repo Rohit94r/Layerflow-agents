@@ -168,3 +168,26 @@ async def test_seo_room_agents_get_their_playbooks_once(authed):
     by_name = {s["name"]: s for s in items}
     assert by_name["headline-craft"]["agents"] == ["blog_writer"] and by_name["headline-craft"]["status"] == "active"
     assert (await activate(authed, "seo"))["skills"] == []
+
+
+async def test_builtin_playbooks_update_unless_the_owner_edited_them(authed):
+    from sqlalchemy import select
+
+    from aentazo.brain.models import BrainSkill
+    from aentazo.core.db import session_factory
+
+    await activate(authed, "seo")
+
+    async def row(db, name):
+        return (await db.execute(select(BrainSkill).where(BrainSkill.name == name))).scalar_one()
+
+    async with session_factory()() as db:
+        (await row(db, "headline-craft")).body = "an older built-in text"
+        mine = await row(db, "on-page-basics")
+        mine.body, mine.version = "the owner's own procedure", 2  # edited by the owner (version bumped, no built-in note)
+        await db.commit()
+    report = await activate(authed, "seo")
+    assert "headline-craft" in report["skills"] and "on-page-basics" not in report["skills"]
+    async with session_factory()() as db:
+        assert "50-60 characters" in (await row(db, "headline-craft")).body
+        assert (await row(db, "on-page-basics")).body == "the owner's own procedure"

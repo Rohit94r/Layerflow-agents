@@ -131,7 +131,10 @@ def mock_web(request: httpx.Request) -> httpx.Response:
     host = request.url.host
     path = request.url.path
     if path == "/robots.txt":
-        return httpx.Response(200, text="User-agent: *\nDisallow: /private\n", headers={"content-type": "text/plain"})
+        from tests.fixtures import route as fixture_route
+
+        own = fixture_route(request) if host == "geo.example.com" else None  # this fixture site publishes its own robots.txt
+        return own if own is not None else httpx.Response(200, text="User-agent: *\nDisallow: /private\n", headers={"content-type": "text/plain"})
     if host == "feeds.example.com" and path == "/rss.xml":
         return httpx.Response(200, text=RSS.replace("{now}", format_datetime(utcnow())), headers={"content-type": "application/rss+xml"})
     if host == "feeds.example.com" and path == "/broken.xml":

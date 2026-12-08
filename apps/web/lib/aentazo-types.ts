@@ -352,7 +352,8 @@ export interface ResultsTable {
 export interface ResultsArticle {
   id: string; title: string; slug: string; status: string; summary: string; title_tag: string; meta_description: string;
   tags: string[]; images: number; quality_score: number | null; quality_flags: string[]; source_url: string | null;
-  live_url: string | null; words: number; body: string; created_at: string | null; published_at: string | null;
+  live_url: string | null; words: number; body: string; article_type: string; citability: number | null;
+  editorial: { information_gain?: string[]; internal_link_ideas?: string[]; title_options?: { title: string; score: number; angle: string }[]; citability?: { score: number; missing: string[] }; polish?: Record<string, number> }; created_at: string | null; published_at: string | null;
 }
 export interface ResultsReport {
   agent: string | null; kind: string | null; status: string | null; duration_ms: number | null; items_out: number | null;
