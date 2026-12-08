@@ -9,6 +9,7 @@ from __future__ import annotations
 import secrets
 import uuid
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
@@ -165,8 +166,49 @@ async def activate_team(
     settings["aentazo_teams"] = teams
     tenant.settings = settings
     tenant.modules = list(dict.fromkeys([*(tenant.modules or []), "teams"]))
+    report["skills"] = await seed_playbooks(db, tenant, team.key, user_id)
     return report
 
 
 def activated_teams(tenant: Tenant) -> dict[str, Any]:
     return dict((tenant.settings or {}).get("aentazo_teams") or {})
+
+
+def _playbook(path: Path) -> dict[str, Any] | None:
+    """One built-in playbook file: a small front matter (title, description, agents) and the procedure as the body."""
+    text = path.read_text(encoding="utf-8")
+    if not text.startswith("---"):
+        return None
+    _, fm, body = text.split("---", 2)
+    meta: dict[str, Any] = {}
+    for line in fm.strip().splitlines():
+        k, _, v = line.partition(":")
+        v = v.strip()
+        meta[k.strip()] = [x.strip() for x in v.strip("[]").split(",") if x.strip()] if v.startswith("[") else v
+    return {"name": path.stem, "title": meta.get("title", path.stem), "description": meta.get("description", ""),
+            "agents": meta.get("agents") or [], "body": body.strip()}
+
+
+async def seed_playbooks(db: AsyncSession, tenant: Tenant, team_key: str, user_id: uuid.UUID | None) -> list[str]:
+    """Give the room's agents their built-in playbooks (config/skills/<team>/*.md) as workspace brain skills. Existing
+    skills are never overwritten, so anything the owner edited or archived stays as they left it."""
+    from aentazo.brain import skills as brain_skills
+    from aentazo.brain.memory import BrainError
+    from aentazo.core.config import get_settings
+
+    folder = get_settings().config_dir / "skills" / team_key
+    if not folder.is_dir():
+        return []
+    added = []
+    for path in sorted(folder.glob("*.md")):
+        pb = _playbook(path)
+        if pb is None:
+            continue
+        try:
+            await brain_skills.create(db, tenant.id, name=pb["name"], title=pb["title"], body=pb["body"], description=pb["description"],
+                                      agents=pb["agents"], source="user", created_by=user_id)
+            added.append(pb["name"])
+        except BrainError as exc:
+            if exc.code != "skill_exists":
+                raise
+    return added

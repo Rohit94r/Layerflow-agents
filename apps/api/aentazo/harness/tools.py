@@ -52,6 +52,9 @@ NEW_TOOLS = (
              side_effects=True),
     ToolInfo("gsc.import", "Import Search Console data", "Parse a Google Search Console performance CSV export into rows.", "seo",
              ["data:write"], _obj(csv_text=S), _obj(rows=ARR), timeout_s=30),
+    ToolInfo("gsc.query", "Read Search Console", "Real queries and pages from the connected Google Search Console property (read-only, last 28 days).",
+             "seo", ["network:public"], _obj(dimensions=ARR, days=N, rows=N), _obj(rows=ARR), requires_connection=["google_search_console"],
+             timeout_s=60, retries=1),
     ToolInfo("content.list", "List workspace content", "Titles, slugs, status, SEO and text of the workspace's content (read-only), "
              "for de-duplication, internal links and reports.", "data", ["content:read"], _obj(status=S, limit=N, q=S),
              _obj(items=ARR), timeout_s=30),
@@ -328,3 +331,25 @@ async def gsc_import(rctx, csv_text: str) -> list[dict[str, Any]]:
             rec["id"] = uuid.uuid5(uuid.NAMESPACE_URL, str(rec.get("page") or rec.get("query"))).hex[:12]
             out.append(rec)
     return out
+
+
+# ---------------------------------------------------------------- gsc.query
+@tool("gsc.query")
+async def gsc_query(rctx, dimensions: list[str] | None = None, days: int = 28, rows: int = 1000) -> dict[str, Any]:
+    """{connected, property, rows:[{query?, page?, clicks, impressions, ctr, position}]}. `connected` is false (not an
+    error) when the workspace has not connected Search Console, so agents can say so instead of failing."""
+    from sqlalchemy import select
+
+    from aentazo.core.db import session_factory
+    from aentazo.models import Connection
+    from aentazo.platform import gsc
+
+    dims = [d for d in (dimensions or ["query", "page"]) if d in ("query", "page", "country", "device", "date")] or ["query"]
+    async with session_factory()() as db:
+        conn = (await db.execute(select(Connection).where(Connection.tenant_id == rctx.tenant.id, Connection.kind == gsc.KIND)
+                                 .order_by(Connection.created_at).limit(1))).scalar_one_or_none()
+    if conn is None or not (conn.config or {}).get("property"):
+        return {"connected": False, "property": None, "rows": []}
+    token = await gsc.access_token(rctx.fetcher, conn)
+    out = await gsc.search_analytics(rctx.fetcher, token, conn.config["property"], dimensions=dims, days=int(days), rows=int(rows))
+    return {"connected": True, "property": conn.config["property"], "rows": out}

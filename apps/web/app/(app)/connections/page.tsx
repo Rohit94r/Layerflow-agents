@@ -14,6 +14,7 @@ import {
   Newspaper,
   Plug,
   Plus,
+  Search,
   Send,
   Settings2,
   Trash2,
@@ -49,6 +50,7 @@ const FRIENDLY_NAME: Record<ConnectionKind, string> = {
   discord: "Discord",
   email_smtp: "Email",
   rest_api: "Any API",
+  google_search_console: "Google Search Console",
 };
 
 const friendlyName = (kind: ConnectionKind, info?: ConnectionKindInfo | null) => FRIENDLY_NAME[kind] ?? info?.name ?? kind;
@@ -78,6 +80,7 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   MessageCircle,
   Mail,
   Braces,
+  Search,
 };
 const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   nextjs: Triangle,
@@ -91,6 +94,7 @@ const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   discord: MessageCircle,
   email_smtp: Mail,
   rest_api: Braces,
+  google_search_console: Search,
 };
 
 function KindIcon({ kind, icon, size = "md" }: { kind: ConnectionKind; icon?: string; size?: "md" | "lg" }) {
@@ -128,6 +132,7 @@ export default function ConnectionsPage() {
   const kinds = useQuery({ queryKey: ["connection-kinds"], queryFn: () => get<{ items: ConnectionKindInfo[] }>("/connection-kinds"), staleTime: 5 * 60_000 });
   const kindMap = new Map((kinds.data?.items ?? []).map((k) => [k.kind, k]));
 
+  const [gscResult] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("gsc")));
   const [drawer, setDrawer] = useState<DrawerState>({ mode: "closed" });
   const [toDelete, setToDelete] = useState<Connection | null>(null);
 
@@ -150,6 +155,15 @@ export default function ConnectionsPage() {
           </Button>
         }
       />
+      {gscResult ? (
+        <Banner tone={gscResult === "connected" || gscResult === "pick" ? "ok" : "warn"} title="Google Search Console">
+          {gscResult === "connected"
+            ? "Google Search Console is connected. The SEO team will now use your real search data."
+            : gscResult === "pick"
+              ? "Google is connected. Open Google Search Console below and choose which property to use."
+              : "Google Search Console could not be connected. Try again, and make sure you sign in with the account that owns the site."}
+        </Banner>
+      ) : null}
 
       {connections.isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -634,7 +648,17 @@ function ConnectionDrawer({
             <Field label="Name" hint="A name you'll recognise, shown in your workflows.">
               <Input value={name} onChange={(e) => change(() => setName(e.target.value))} placeholder={friendly} />
             </Field>
-            {info.fields.map((f) => (
+            {info.kind === "google_search_console" ? (
+              <div className="rounded-xl border border-line bg-soft p-3">
+                <p className="mb-2 text-[12.5px] text-muted">
+                  {conn?.secrets_set.includes("refresh_token") ? "Connected to Google (read-only). Connect again to switch accounts." : "Sign in with the Google account that owns your site in Search Console. We only read your search data."}
+                </p>
+                <a href="/api/v1/integrations/gsc/start" className="inline-flex h-9 items-center rounded-lg bg-ink px-3 text-[13px] font-medium text-white">
+                  {conn?.secrets_set.includes("refresh_token") ? "Reconnect with Google" : "Connect with Google"}
+                </a>
+              </div>
+            ) : null}
+            {info.fields.filter((f) => !f.hidden).map((f) => (
               <ConfigInput key={f.key} field={f} value={values[f.key]} secretSet={Boolean(conn?.secrets_set.includes(f.key))} onChange={(v) => change(() => setValues((s) => ({ ...s, [f.key]: v })))} />
             ))}
             <button type="submit" hidden />

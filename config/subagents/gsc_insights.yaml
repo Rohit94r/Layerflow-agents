@@ -1,0 +1,26 @@
+key: gsc_insights
+name: Search Console Analyst
+team: seo
+kind: subagent
+group: plan
+order: 4
+description: >-
+  Reads your real Google Search Console data (queries, pages, clicks, impressions, position) and finds what to do next:
+  pages one push from page 1, titles that lose clicks, and queries you get seen for but do not answer yet. Counting and
+  thresholds only, no guessing. The best queries become blog topics; everything is saved for review and Excel.
+plain_language: Looks at what people really search to reach you and tells the team what to improve and write next.
+doing: Reading your Search Console data
+avatar: {color: "#2563eb", accessory: glasses}
+base: news_monitor
+runner: aentazo.subagents.plan.gsc_insights.run
+contract: packages/contracts/schemas/agents/gsc_insights.json
+model: none
+tools_allowlist: [gsc.query, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 10, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 2, retryable: [network, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

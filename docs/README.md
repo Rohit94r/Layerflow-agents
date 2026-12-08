@@ -23,7 +23,7 @@ Every document lives in this folder. The root `README.md` and `AGENTS.md` only p
 ## Connecting client websites
 [integrations/README.md](integrations/README.md) · [Next.js](integrations/nextjs.md) · [WordPress](integrations/wordpress.md) ·
 [Embed widget](integrations/embed-widget.md) · [Webhooks](integrations/webhook.md) · [SDKs, external runs & MCP](integrations/sdk.md) ·
-[Channels](integrations/channels.md)
+[Channels](integrations/channels.md) · [Search Console](integrations/search-console.md)
 
 ## Decisions (ADRs)
 [001 Agent registry + one harness](decisions/ADR-001-config-driven-agent-registry.md) ·

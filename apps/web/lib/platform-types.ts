@@ -113,6 +113,7 @@ export interface ConfigField {
   placeholder?: string;
   options?: { value: string; label: string }[];
   secret?: boolean; // write-only (connections)
+  hidden?: boolean; // filled by the server (e.g. OAuth token), never shown in the form
   min?: number;
   max?: number;
 }
@@ -444,6 +445,7 @@ export type ConnectionKind =
   | "slack" // incoming webhook URL
   | "discord" // webhook URL
   | "email_smtp" // host, port, user, password, from
+  | "google_search_console" // read-only OAuth: connect with Google
   | "rest_api"; // generic API (CRM, Google Sheets via Apps Script, internal): base_url + auth header; host is allowlisted
 
 export interface ConnectionKindInfo {

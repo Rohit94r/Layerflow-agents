@@ -71,7 +71,7 @@ def derive(pages: list[tuple[str, str]], site_tokens: set[str], limit: int) -> l
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
-    if any(is_plan_item(i) for i in items) and not call.setting("ideas_always", False):
+    if any(is_plan_item(i) and not i.data.get("from_gsc") for i in items) and not call.setting("ideas_always", False):
         await call.log("A page plan exists; topic ideas are not needed this run")
         return items
     if not call.site_url():

@@ -36,6 +36,7 @@ compositions:
     - {use: competitor_terms, enabled: false, on_error: skip}
     - "@self"
   topic_finder:
+    - {use: gsc_insights, on_error: skip}
     - {use: topic_ideas, on_error: skip}
     - {use: rss_read, on_error: skip}
     - {use: url_collect, on_error: skip}
@@ -149,6 +150,21 @@ datasets:
       - {key: priority, label: Priority, type: number}
       - {key: source, label: Found by, type: text}
       - {key: website, label: Website, type: url}
+  - slug: seo-gsc-opportunities
+    name: Search Console opportunities
+    key_field: key
+    description: What to improve or write next, from your real Search Console queries (page-1 pushes, low-CTR titles, content gaps).
+    fields:
+      - {key: key, label: Key, type: text}
+      - {key: query, label: Query, type: text}
+      - {key: page, label: Page, type: url}
+      - {key: opportunity, label: Opportunity, type: text}
+      - {key: action, label: What to do, type: text}
+      - {key: priority, label: Priority, type: number}
+      - {key: clicks, label: Clicks, type: number}
+      - {key: impressions, label: Impressions, type: number}
+      - {key: ctr, label: CTR (%), type: number}
+      - {key: position, label: Avg position, type: number}
   - slug: seo-live-checks
     name: SEO live verification
     key_field: url
@@ -166,7 +182,7 @@ datasets:
 defaults:
   site_crawler: {audit_dataset: "@seo-audit"}
   keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan", local_dataset: "@seo-local-facts"}
-  topic_finder: {page_plan_dataset: "@seo-page-plan", ideas_dataset: "@seo-topic-ideas"}
+  topic_finder: {page_plan_dataset: "@seo-page-plan", ideas_dataset: "@seo-topic-ideas", gsc_dataset: "@seo-gsc-opportunities"}
   internal_linking: {page_plan_dataset: "@seo-page-plan"}
   publisher_verifier: {live_checks_dataset: "@seo-live-checks"}
   growth_advisor: {audit_dataset: "@seo-audit", keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan",

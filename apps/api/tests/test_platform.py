@@ -477,7 +477,7 @@ async def test_scheduler_starts_due_pipelines(authed):
 # ---------------------------------------------------------------- connections, manual publish, helpers
 async def test_connection_kinds_secrets_and_manual_publish(authed, worker):
     kinds = {k["kind"]: k for k in (await authed.get(f"{API}/connection-kinds")).json()["items"]}
-    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api"}
+    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api", "google_search_console"}
     assert kinds["x"]["auto_publish"] is False and any(f.get("secret") for f in kinds["wordpress"]["fields"])
 
     wp = (await authed.post(f"{API}/connections", json={"name": "Blog", "kind": "wordpress", "config": {"site_url": "https://blog.example.com"}})).json()

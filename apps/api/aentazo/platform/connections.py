@@ -27,6 +27,10 @@ from aentazo.platform.content import primary_format
 from aentazo.services.fetcher import Fetcher, FetchError
 
 SETUP_STEPS: dict[str, list[str]] = {
+    "google_search_console": ["Press 'Connect with Google' and sign in with the account that owns your site in Search Console.",
+                              "Allow read-only access to Search Console; nothing is ever changed there.",
+                              "Check the property that was filled in (your domain), then press Test.",
+                              "The SEO team will then use your real queries to pick what to improve and what to write."],
     "nextjs": ["Add the Aentazo receiver route (app/api/aentazo/route.ts) to your Next.js app (see the guide).",
                "Create a long random signing secret and put it in the site's environment as AENTAZO_WEBHOOK_SECRET.",
                "Paste the route's full URL and the same secret here, then press Test: you should see 'answered 200'.",
@@ -126,6 +130,19 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                 _format_field("article"),
             ],
             docs="docs/integrations/wordpress.md",
+        ),
+        ConnectionKindInfo(
+            kind="google_search_console",
+            name="Google Search Console",
+            description="Reads your real search data (queries, pages, clicks, position) so the SEO team can find what to improve and what to write next. Read-only.",
+            icon="Search",
+            auto_publish=False,
+            fields=[
+                F("property", "Search Console property", "text", required=True, placeholder="sc-domain:example.com",
+                  help="Filled in for you when you connect; change it if you own several."),
+                F("refresh_token", "Google access", "text", required=True, secret=True, hidden=True),
+            ],
+            docs="docs/integrations/search-console.md",
         ),
         ConnectionKindInfo(
             kind="webhook",
@@ -521,6 +538,14 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
                 "Content-Type": "application/json", "X-Aentazo-Event": "ping", "X-Aentazo-Signature": signature(secret, raw)})
             _check(resp, "Receiver")
             return done(True, f"Receiver answered {resp.status_code} to a signed ping")
+        if conn.kind == "google_search_console":
+            from aentazo.platform import gsc
+
+            token = await gsc.access_token(fetcher, conn)
+            sites = await gsc.list_sites(fetcher, token)
+            if cfg["property"] not in {x["property"] for x in sites}:
+                return done(False, f"Your Google account has no access to {cfg['property']}. You have: {', '.join(x['property'] for x in sites) or 'no properties'}")
+            return done(True, f"Connected to {cfg['property']}")
         if conn.kind == "wordpress":
             resp = await _send(fetcher, "GET", cfg["site_url"].rstrip("/") + "/wp-json/wp/v2/users/me?context=edit",
                                auth=(cfg["username"], secrets["app_password"]))

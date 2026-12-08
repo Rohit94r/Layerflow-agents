@@ -156,3 +156,15 @@ async def test_results_and_excel_export(authed):
     wb = load_workbook(BytesIO(r.content))
     assert {"Summary", "Articles", "Agent reports"} <= set(wb.sheetnames)
     assert (await authed.get(f"{API}/teams/nope/results")).status_code == 404
+
+
+async def test_seo_room_agents_get_their_playbooks_once(authed):
+    """Activating the room gives each agent its built-in SEO playbooks (brain skills); a second activation adds nothing,
+    and a skill the owner archived is not brought back."""
+    first = await activate(authed, "seo")
+    assert {"headline-craft", "evidence-first-writing", "on-page-basics"} <= set(first["skills"])
+    skills = (await authed.get(f"{API}/brain/skills")).json()
+    items = skills["items"] if isinstance(skills, dict) else skills
+    by_name = {s["name"]: s for s in items}
+    assert by_name["headline-craft"]["agents"] == ["blog_writer"] and by_name["headline-craft"]["status"] == "active"
+    assert (await activate(authed, "seo"))["skills"] == []

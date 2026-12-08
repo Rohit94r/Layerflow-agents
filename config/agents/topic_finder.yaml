@@ -43,6 +43,9 @@ config:
   - {key: sources_per_topic, label: Sources per topic, type: number, default: 3, min: 1, max: 10}
   - {key: topics_per_run, label: Topics per run, type: number, default: 5, min: 1, max: 50}
   - {key: page_plan_dataset, label: Page plan dataset, type: dataset, default: ""}
+  - {key: gsc_dataset, label: Search Console opportunities dataset, type: dataset, default: ""}
+  - {key: gsc_min_impressions, label: Minimum impressions to count a query, type: number, default: 50, min: 1, max: 100000}
+  - {key: gsc_topics, label: Topics taken from Search Console per run, type: number, default: 5, min: 0, max: 30}
   - {key: ideas_dataset, label: Topic ideas dataset, type: dataset, default: ""}
   - {key: ideas_per_run, label: Topic ideas per run, type: number, default: 8, min: 1, max: 30}
   - {key: ideas_always, label: Also suggest ideas when a city page plan exists, type: boolean, default: false}

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/gsc_insights.json",
+  "title": "Search Console Analyst",
+  "input": {"description": "Any items (passed through); the data comes from the connected Search Console property.", "type": "object"},
+  "output": {"description": "The input items plus plan items (data.plan_item, from_gsc) for the best queries to write about.", "type": "object"}
+}
