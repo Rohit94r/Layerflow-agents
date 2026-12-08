@@ -586,6 +586,7 @@ def _article_row(c: Any) -> dict[str, Any]:
             "title_tag": seo.get("title_tag") or "", "meta_description": seo.get("meta_description") or "",
             "tags": list(c.tags or []), "images": len(c.images or []), "quality_score": (c.quality or {}).get("score"),
             "quality_flags": list((c.quality or {}).get("flags") or []), "source_url": c.source_url, "live_url": live,
+            "quality_problems": [str(k.get("detail") or k.get("key")) for k in (c.quality or {}).get("checks") or [] if isinstance(k, dict) and not k.get("ok")][:8],
             "words": len((variant_body(c, fmt) or "").split()), "body": variant_body(c, fmt) or "",
             "editorial": (c.seo or {}).get("editorial") or {},
             "article_type": ((c.seo or {}).get("editorial") or {}).get("article_type") or "",
@@ -675,7 +676,7 @@ async def team_export(key: str, principal: Principal = Depends(current_principal
     for t in data["tables"]:
         sheet(t["name"], [c["label"] for c in t["columns"]], [[r[c["key"]] for c in t["columns"]] for r in t["rows"]])
     if data["team"] == "seo":
-        cols = ["title", "status", "slug", "title_tag", "meta_description", "tags", "words", "images", "quality_score", "quality_flags",
+        cols = ["title", "status", "slug", "title_tag", "meta_description", "tags", "words", "images", "quality_score", "quality_problems",
                 "article_type", "citability", "live_url", "source_url", "created_at", "published_at", "body"]
         sheet("Articles", [c.replace("_", " ").title() for c in cols], [[a[c] for c in cols] for a in data["articles"]],
               [38, 12, 28, 38, 50, 24, 8, 8, 10, 24, 14, 11, 36, 36, 22, 22, 90])

@@ -15,7 +15,7 @@ FIELD_LABELS = {
     "placement_rate": "Placement rate (%)", "nirf_rank": "NIRF rank", "courses": "Courses offered", "entrance_exams": "Entrance exams",
     "rating": "Rating", "type": "Type", "established": "Established", "seats": "Seats", "accreditation": "Accreditation",
 }
-SKIP_FIELDS = {"key", "name", "city", "state", "website", "source_url", "aliases", "notes", "sample"}
+SKIP_FIELDS = {"key", "name", "city", "state", "website", "source_url", "aliases", "notes", "sample", "evidence"}
 
 
 def _fmt(value: Any) -> str:

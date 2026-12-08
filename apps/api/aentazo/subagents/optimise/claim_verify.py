@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 from aentazo.harness.context import AgentCall
-from aentazo.seo.checklist import NumberIndex, evidence_corpus, untraced_numbers
+from aentazo.seo.checklist import MD_IMAGE_RE, NumberIndex, evidence_corpus, untraced_numbers
 from aentazo.platform.flow import FlowItem
 from aentazo.services.text import numbers_in, sentences
 
@@ -51,7 +51,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         has_evidence = bool(data.get("evidence") or data.get("local_data") or data.get("sources"))
         corpus = evidence_corpus(item) if (has_evidence or fmt) else ""
         index = NumberIndex.of(corpus)
-        before = sorted(numbers_in(body))
+        before = sorted(numbers_in(MD_IMAGE_RE.sub(" ", body)))
         if not body.strip():
             data["claims"] = {"total": 0, "traced": 0, "removed": [], "untraced": [], "checked_against": "nothing to check"}
             return item

@@ -70,6 +70,7 @@ function Articles({ items }: { items: ResultsArticle[] }) {
                 </div>
               ) : null}
               {a.editorial.citability?.missing?.length ? <p className="text-[12px] text-amber-700">Weak for AI answers: {a.editorial.citability.missing.join("; ")}</p> : null}
+              {a.quality_problems.length ? <p className="text-[12px] text-amber-700">Held back by the quality gate: {a.quality_problems.join("; ")}</p> : null}
               {a.quality_flags.length ? <p className="text-[12px] text-amber-700">Quality flags: {a.quality_flags.join(", ")}</p> : null}
               {a.live_url ? <p className="text-[12px]">Live: <a className="underline" href={a.live_url} target="_blank" rel="noreferrer">{a.live_url}</a></p> : null}
               <Markdown text={a.body || a.summary} />

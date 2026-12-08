@@ -34,3 +34,12 @@ async def test_without_repair_the_item_is_flagged_and_unchanged(tenant):
     async with agent_call(tenant, "claim_verify", primary="quality_fact_gate", config={"claim_repair": False}) as call:
         ok = await run_agent(call, [clean])
     assert ok[0].data["claims"]["untraced"] == [] and "untraced_numbers" not in ok[0].flags
+
+
+def test_image_credits_are_not_claims():
+    """"CC BY-SA 4.0" in an image credit must not count as a number missing from the evidence (it blocked publishing)."""
+    from aentazo.seo.checklist import NumberIndex, untraced_numbers
+
+    md = '![A campus](http://x/media/ab1234.png "Chen \u00b7 CC BY-SA 4.0")\n\nFees are 180000 per year.'
+    assert untraced_numbers(md, NumberIndex.of("Fees are 180000 per year.")) == []
+    assert untraced_numbers(md, NumberIndex.of("nothing")) == ["180000"]

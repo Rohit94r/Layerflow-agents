@@ -187,7 +187,8 @@ class NumberIndex:
 
 def untraced_numbers(text: str, corpus: str | NumberIndex) -> list[str]:
     index = corpus if isinstance(corpus, NumberIndex) else NumberIndex.of(corpus)
-    return sorted(n for n in numbers_in(text or "") if not index.traced(n))
+    # Image credits ("CC BY-SA 4.0", file names) are not claims: only the article's own words are checked.
+    return sorted(n for n in numbers_in(MD_IMAGE_RE.sub(" ", text or "")) if not index.traced(n))
 
 
 # ---------------------------------------------------------------- the checklist
