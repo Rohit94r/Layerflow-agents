@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/image_seo_auditor.json",
+  "title": "Image SEO Auditor",
+  "input": {
+    "description": "Nothing (the own site's pages come from the settings and sitemap) or items with page URLs.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per distinct image with its severity, issues and fixes.",
+    "type": "object",
+    "required": [
+      "url",
+      "severity",
+      "issues"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "minLength": 1
+      },
+      "severity": {
+        "enum": [
+          "critical",
+          "major",
+          "minor",
+          "ok"
+        ]
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "check",
+            "severity",
+            "fix"
+          ]
+        }
+      },
+      "fixes": {
+        "type": "string"
+      },
+      "suggested_alt": {
+        "type": "string"
+      }
+    }
+  }
+}

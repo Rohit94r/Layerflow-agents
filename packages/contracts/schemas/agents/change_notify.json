@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/change_notify.json",
+  "title": "Change Notifier",
+  "input": {
+    "description": "Pages checked by the Change Watcher.",
+    "type": "object"
+  },
+  "output": {
+    "description": "Every input item; announced pages list each notification attempt.",
+    "type": "object",
+    "properties": {
+      "notified": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "connection_id",
+            "ok"
+          ],
+          "properties": {
+            "connection_id": {
+              "type": "string"
+            },
+            "ok": {
+              "type": "boolean"
+            },
+            "error": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

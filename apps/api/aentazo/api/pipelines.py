@@ -59,14 +59,17 @@ async def _steps(db: AsyncSession, tenant_id: uuid.UUID, steps: list[StepWrite])
 
 
 def _apply_trigger(p: Pipeline, trigger: TriggerWrite) -> None:
+    timed = trigger.type in ("schedule", "continuous")
     if trigger.type == "schedule" and not trigger.every_minutes:
         raise ApiError(422, "invalid_trigger", "A schedule trigger needs every_minutes (at least 5)")
     changed = p.trigger_type != trigger.type or p.every_minutes != trigger.every_minutes
     p.trigger_type = trigger.type
-    p.every_minutes = trigger.every_minutes if trigger.type == "schedule" else None
+    p.every_minutes = (trigger.every_minutes or 30) if timed else None
     if not p.webhook_token_enc:
         p.webhook_token_enc = encrypt_secret(secrets.token_urlsafe(24))
-    if trigger.type != "schedule":
+    if trigger.type == "continuous" and changed:
+        p.next_run_at = utcnow()  # autopilot starts on the next scheduler tick
+    elif not timed:
         p.next_run_at = None
     elif changed or p.next_run_at is None:
         p.next_run_at = utcnow() + timedelta(minutes=p.every_minutes or 60)
@@ -130,7 +133,7 @@ async def patch_pipeline(pipeline_id: str, body: PipelinePatch, principal: Princ
     for k in ("name", "description", "require_approval", "enabled"):
         if data.get(k) is not None:
             setattr(p, k, data[k])
-    if p.enabled and p.trigger_type == "schedule" and p.next_run_at is None:
+    if p.enabled and p.trigger_type in ("schedule", "continuous") and p.next_run_at is None:
         p.next_run_at = utcnow() + timedelta(minutes=p.every_minutes or 60)
     if (p.steps, p.trigger_type, p.every_minutes) != before:
         p.version = (p.version or 1) + 1

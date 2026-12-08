@@ -89,7 +89,15 @@ async def activate_team(
             existing_ds[ds.slug] = ds
             report["datasets"].append({"id": str(ds.id), "slug": ds.slug, "name": ds.name, "created": True})
         else:
-            report["skipped"].append(f"dataset {spec['slug']}")
+            # A newer room version may add columns: append the missing ones, never drop or rename the client's.
+            have = {f.get("key") for f in ds.fields or []}
+            extra = [dict(f) for f in spec["fields"] if f["key"] not in have]
+            if extra:
+                ds.fields = [*(ds.fields or []), *extra]
+                report["datasets"].append({"id": str(ds.id), "slug": ds.slug, "name": ds.name, "created": False,
+                                           "fields_added": [f["key"] for f in extra]})
+            else:
+                report["skipped"].append(f"dataset {spec['slug']}")
 
     # ---- agents
     existing = {a.kind: a for a in (await db.execute(select(Agent).where(Agent.tenant_id == tenant.id))).scalars()}
@@ -160,6 +168,8 @@ async def activate_team(
                                trigger={"type": trigger, "every_minutes": pipe.every_minutes}, created_by=user_id))
         report["pipelines"].append({"id": str(pipe.id), "key": w.key, "name": pipe.name, "created": True})
 
+    report["linked"] = await link_datasets(db, tenant, reg, existing_ds, user_id)
+
     settings = dict(tenant.settings or {})
     teams = dict(settings.get("aentazo_teams") or {})
     teams[team.key] = {"at": utcnow().isoformat(), "agents": [a["key"] for a in report["agents"]]}
@@ -168,6 +178,30 @@ async def activate_team(
     tenant.modules = list(dict.fromkeys([*(tenant.modules or []), "teams"]))
     report["skills"] = await seed_playbooks(db, tenant, team.key, user_id)
     return report
+
+
+async def link_datasets(db: AsyncSession, tenant: Tenant, reg: Registry, datasets: dict[str, Dataset],
+                        user_id: uuid.UUID | None) -> list[str]:
+    """Rooms that work together find each other: an agent setting whose team default is '@slug' but is still empty
+    (the dataset did not exist when its room was activated, e.g. the SEO Topic Finder's competitor topics before the
+    Web Scraper Room) is filled now. Only empty settings are touched, so a client's choice is never overwritten."""
+    linked: list[str] = []
+    agents = {a.kind: a for a in (await db.execute(select(Agent).where(Agent.tenant_id == tenant.id))).scalars()}
+    for team in reg.teams.values():
+        for key, defaults in team.defaults.items():
+            agent = agents.get(key)
+            if agent is None:
+                continue
+            fill = {k: str(datasets[v[1:]].id) for k, v in defaults.items()
+                    if isinstance(v, str) and v.startswith("@") and v[1:] in datasets and not (agent.config or {}).get(k)}
+            if not fill:
+                continue
+            agent.config = {**(agent.config or {}), **fill}
+            agent.version = (agent.version or 1) + 1
+            db.add(AgentVersion(tenant_id=tenant.id, agent_id=agent.id, version=agent.version, config=agent.config, model=agent.model,
+                                note="Linked to " + ", ".join(datasets[defaults[k][1:]].name for k in fill), created_by=user_id))
+            linked += [f"{agent.name}.{k}" for k in fill]
+    return linked
 
 
 def activated_teams(tenant: Tenant) -> dict[str, Any]:

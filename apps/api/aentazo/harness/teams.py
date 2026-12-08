@@ -196,8 +196,9 @@ async def run_primary(rctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[
             # is something real to publish / push / patch; the checkpoint below makes the resume exact)
             tools = [t for t in m.tools_allowlist if t in allowed_team and t not in blocked]
             sub_budget = team_budget if m is primary else team_budget.child(m.budgets.as_dict(), f"{primary.name} › {m.name}")
-            rctx.agent = StepAgent(id=lead.id, name=lead.name, kind=m.key, model=model_for(m, primary, lead.model), tools=tools,
-                                   limits=lead.limits)
+            role_model = str(cfg.get(f"model_{m.model}") or "").strip() if m.model in ("fast", "writer") else None
+            rctx.agent = StepAgent(id=lead.id, name=lead.name, kind=m.key, model=role_model or model_for(m, primary, lead.model),
+                                   tools=tools, limits=lead.limits)
             rctx.substep = {"path": row["path"], "key": m.key, "name": m.name}
             call = AgentCall(rctx=rctx, manifest=m, primary=primary, config={**cfg, **s.config}, budget=sub_budget, shared=shared,
                              scratch=scratch, path=row["path"])

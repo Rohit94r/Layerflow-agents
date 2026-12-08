@@ -1,0 +1,38 @@
+key: change_watcher
+name: Change Watcher
+team: scraper
+kind: primary
+order: 30
+description: "Re-reads the pages you watch on a schedule, compares text, headings, title and price-like numbers with the stored snapshot and records what changed. The first run is a baseline. Notifying people is an external effect and asks for approval."
+plain_language: Watches pages and tells you when their prices, headings or text change.
+doing: Checking watched pages for changes
+avatar: {color: "#b45309", accessory: visor}
+base: web_scraper
+runner: aentazo.agents.scraper.change_watcher.run
+contract: packages/contracts/schemas/agents/change_watcher.json
+model: none
+tools_allowlist: [dataset.query, dataset.upsert]
+budgets: {max_model_calls: 2, max_tokens: 4000, max_tool_calls: 1500, timeout_s: 3600, max_items: 1000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {notify: true}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, approval, rules, substeps, schedule]
+effect: none
+config:
+  - {key: start_urls, label: Pages to watch, type: string_list, default: [], placeholder: "https://shop.example.com/product/1"}
+  - {key: source_dataset, label: Or watch the URLs of a dataset, type: dataset, default: ""}
+  - {key: use_sitemap, label: Also watch the sitemap pages, type: boolean, default: false}
+  - {key: site_url, label: Website for the sitemap, type: text, default: ""}
+  - {key: include_patterns, label: Only pages matching, type: string_list, default: []}
+  - {key: exclude_patterns, label: Skip pages matching, type: string_list, default: []}
+  - {key: max_pages, label: Max pages, type: number, default: 200, min: 1, max: 1000}
+  - {key: watch_selector, label: Watch only this part of the page, type: text, default: "", placeholder: ".product-info", help: "CSS selector. Empty = the whole page without navigation and footer."}
+  - {key: ignore_patterns, label: Ignore text matching, type: string_list, default: [], placeholder: "Last updated.*", help: "Regular expressions for lines that always change (dates, counters)."}
+  - {key: min_changed_lines, label: Smallest text change to report, type: number, default: 1, min: 1, max: 100}
+  - {key: snapshots_dataset, label: Snapshots dataset, type: dataset, default: ""}
+  - {key: changes_dataset, label: Changes dataset, type: dataset, default: ""}
+  - {key: notify_connections, label: Notify through, type: connections, default: [], help: "Slack, Telegram, Discord, email or webhook connections."}
+  - {key: notify_max, label: Max messages per run, type: number, default: 10, min: 1, max: 50}
+sample_input: {url: "https://www.example.com/pricing"}
+version: 1.0.0

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/selector_extract.json",
+  "title": "Rule Extractor",
+  "input": {
+    "description": "Fetched pages (HTML in the team's scratch space).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Page items with rule_fields, or one item per matched row element.",
+    "type": "object",
+    "properties": {
+      "rule_fields": {
+        "type": "object"
+      },
+      "field_sources": {
+        "type": "object"
+      },
+      "fields_complete": {
+        "type": "boolean"
+      },
+      "row_index": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  }
+}

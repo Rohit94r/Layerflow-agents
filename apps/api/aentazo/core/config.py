@@ -50,7 +50,13 @@ class Settings(BaseSettings):
     # Optional vision model (e.g. "moondream", "llava") for image alt text; empty = alt text from captions/context.
     model_vision: str = ""
     model_timeout_s: int = 600
-    model_concurrency: int = 1
+    model_concurrency: int = 1  # worker model lanes = runs executing at the same time
+    # Model requests in flight at once across this process (all lanes and parallel steps share it). Match Ollama's
+    # OLLAMA_NUM_PARALLEL. 0 = same as model_concurrency × agent_parallelism.
+    model_max_inflight: int = 0
+    # Independent model calls one agent may make at the same time (article sections, items of a batch).
+    agent_parallelism: int = 2
+    ollama_keep_alive: str = "30m"
     model_num_ctx: int = 8192
     openai_compat_base_url: str = ""
     openai_compat_api_key: str = ""

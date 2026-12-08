@@ -2,8 +2,13 @@
 // Data hooks for the harness API (rooms, agents, keyword map, leads, onboarding). Real data only: every hook reads
 // the backend; nothing is simulated in the browser.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, post } from "./api";
-import type { TeamResults,
+import { get, post, put } from "./api";
+import type {
+  AutopilotIn,
+  FleetOut,
+  QuickSettingsOut,
+  SiteChangesOut,
+  TeamResults,
   AgentDetail,
   InstallReport,
   KeywordMapOut,
@@ -98,5 +103,54 @@ export function useTeamResults(key: string, enabled = true) {
     queryFn: () => get<TeamResults>(`/teams/${key}/results`),
     enabled,
     refetchInterval: 10_000,
+  });
+}
+
+/** What the room added to or changed on the website, newest first. */
+export function useTeamChanges(key: string, enabled = true) {
+  return useQuery({
+    queryKey: ["teams", key, "changes"] as const,
+    queryFn: () => get<SiteChangesOut>(`/teams/${key}/changes`),
+    enabled,
+    refetchInterval: 10_000,
+  });
+}
+
+export function useAutopilot(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AutopilotIn) => post<{ enabled: boolean; workflows: unknown[] }>(`/teams/${key}/autopilot`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: roomKeys.teams });
+      qc.invalidateQueries({ queryKey: ["pipelines"] });
+    },
+  });
+}
+
+export function useStopRoom(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => post<{ stopped: number }>(`/teams/${key}/stop`, {}),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["teams"] }),
+  });
+}
+
+export function useFleet() {
+  return useQuery({ queryKey: ["ops", "fleet"] as const, queryFn: () => get<FleetOut>("/ops/fleet"), refetchInterval: 4_000 });
+}
+
+export function useQuickSettings(key: string) {
+  return useQuery({ queryKey: ["teams", key, "settings"] as const, queryFn: () => get<QuickSettingsOut>(`/teams/${key}/settings`) });
+}
+
+export function useSaveQuickSettings(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (values: Record<string, unknown>) => put<QuickSettingsOut>(`/teams/${key}/settings`, { values }),
+    onSuccess: (r) => {
+      qc.setQueryData(["teams", key, "settings"], r);
+      qc.invalidateQueries({ queryKey: ["agents"] });
+      qc.invalidateQueries({ queryKey: ["registry", "agents"] });
+    },
   });
 }

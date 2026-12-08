@@ -1,0 +1,39 @@
+key: image_seo_auditor
+name: Image SEO Auditor
+team: images
+kind: primary
+order: 20
+description: "Audits the images of your own website: missing or poor alt text, missing width/height, lazy loading, legacy formats, oversized files and non-descriptive file names, each with a severity and a concrete fix. Alt text suggestions come from the existing alt-text writer, only where the rules found a problem."
+plain_language: Checks every picture on your site and tells you exactly what to fix, with a suggested alt text where one is missing.
+doing: Auditing the images of the website
+avatar: {color: "#9333ea", accessory: visor}
+base: image_finder
+runner: aentazo.agents.images.image_seo_auditor.run
+contract: packages/contracts/schemas/agents/image_seo_auditor.json
+model: none
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 60, max_tokens: 60000, max_tool_calls: 1500, timeout_s: 3600, max_items: 1000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: site_url, label: Website, type: text, default: "", placeholder: "https://www.example.com", help: "Empty = the workspace website."}
+  - {key: start_urls, label: Extra pages to audit, type: string_list, default: []}
+  - {key: use_sitemap, label: Audit the sitemap pages, type: boolean, default: true}
+  - {key: source_dataset, label: Pages from dataset, type: dataset, default: ""}
+  - {key: include_patterns, label: Only pages matching, type: string_list, default: []}
+  - {key: exclude_patterns, label: Skip pages matching, type: string_list, default: []}
+  - {key: max_pages, label: Max pages, type: number, default: 50, min: 1, max: 1000}
+  - {key: own_domains, label: Your image domains (CDN), type: string_list, default: [], placeholder: "cdn.example.com"}
+  - {key: max_image_kb, label: Largest acceptable image (KB), type: number, default: 200, min: 10, max: 5000}
+  - {key: max_alt_length, label: Longest acceptable alt text (characters), type: number, default: 125, min: 20, max: 500}
+  - {key: above_fold_images, label: Images treated as above the fold, type: number, default: 2, min: 0, max: 10}
+  - {key: include_css_backgrounds, label: Include inline CSS backgrounds, type: boolean, default: false}
+  - {key: max_probe, label: Max images measured per run, type: number, default: 150, min: 0, max: 1000}
+  - {key: alt_suggestions_max, label: Max alt text suggestions per run, type: number, default: 25, min: 0, max: 100}
+  - {key: audit_dataset, label: Save findings to dataset, type: dataset, default: ""}
+sample_input: {url: "https://www.example.com/"}
+version: 1.0.0

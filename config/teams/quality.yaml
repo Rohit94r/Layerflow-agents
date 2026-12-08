@@ -20,6 +20,24 @@ compositions:
     - "@self"
 
 workflows:
+  - key: site_quality_sweep
+    name: Website quality sweep
+    description: Weekly check of the live website, not just drafts. Every page is audited (status, titles, descriptions, indexability,
+      broken links) and every image is checked (alt text, size, format, dimensions), each finding with its fix.
+    trigger: schedule
+    every_minutes: 10080
+    require_approval: false
+    steps:
+      - site_crawler
+      - image_seo_auditor
+  - key: review_queue
+    name: Review queue digest
+    description: Everything waiting for a human decision, in one summary with the evidence for each item.
+    trigger: schedule
+    every_minutes: 1440
+    require_approval: false
+    steps:
+      - review_assistant
   - key: quality_check
     name: Quality check
     description: Run the quality gate on drafts you send in (API or webhook) and get a pass/fail verdict with reasons.
@@ -27,3 +45,10 @@ workflows:
     require_approval: false
     steps:
       - quality_fact_gate
+
+quick_settings:
+  - {key: min_words, label: Shortest article (words), targets: [quality_fact_gate.min_words]}
+  - {key: max_words, label: Longest article (words), targets: [quality_fact_gate.max_words]}
+  - {key: banned_phrases, label: Words never to use, targets: [quality_fact_gate.banned_phrases]}
+  - {key: require_images, label: Every article needs an image, targets: [quality_fact_gate.require_images]}
+  - {key: use_rubric, label: Also score with the model rubric, targets: [quality_fact_gate.use_rubric]}

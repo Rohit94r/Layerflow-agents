@@ -1,0 +1,99 @@
+# Autopilot, Fleet and "What changed on your website"
+
+How rooms work around the clock, how to see everything that is running, and how to see exactly what the agents
+added to the client's website.
+
+## Autopilot (24/7)
+
+Every room page has an **Autopilot** card, and the **Fleet** page has one switch per room.
+
+| Mode | What it does |
+| --- | --- |
+| Continuous | Runs the room's workflows again a set time **after each run ends** (default 30 minutes). A run that takes 2 hours is followed by a 30-minute rest, never by a second run on top of it. |
+| Fixed schedule | Runs on the clock (every 15 minutes … weekly). A slot is skipped while the previous run is still busy. |
+
+Safety rules that stay on with autopilot:
+
+- Everything that changes the website (publish, code patch, CRM push, notify) still waits for a human approval
+  when the workflow requires one.
+- A continuous workflow pauses on its own while **3 runs wait for approval** (`CONTINUOUS_MAX_WAITING` in
+  `aentazo/platform/scheduler.py`), so an unattended room never buries the reviewer. Approve or reject and it
+  continues.
+- **Stop all runs** on the room cancels every queued run and stops running ones at the next safe point.
+
+API: `POST /api/v1/teams/{room}/autopilot {enabled, mode: continuous|schedule, every_minutes, workflows?}`,
+`POST /api/v1/teams/{room}/stop`. A single workflow can also be set to `continuous` in its trigger editor
+(`PATCH /pipelines/{id}` with `trigger: {type: "continuous", every_minutes}`).
+
+## Why a second run is never empty (SEO room)
+
+The Topic Idea Finder keeps a **backlog** in the *Blog topic ideas* dataset:
+
+1. Every idea it ever suggested is stored with a status: `queued`, `written` or `dropped`.
+2. On each run, ideas that have since been written are marked `written`. Queued ideas go to the writer first.
+3. The model is told every topic that already exists or is queued, so it proposes **new** subjects.
+4. Each run reads a different slice of the site's pages, so new subjects surface.
+5. If a topic has no news from the last 30 days, the source search looks back one year before the topic is skipped
+   (`widen_search` on the Topic / Blog Finder).
+
+To stop a topic forever, set its status to `dropped` in the dataset.
+
+## Fleet (live)
+
+`/fleet` (API `GET /api/v1/ops/fleet`) shows:
+
+- Every queued, working and waiting run across all rooms, with its current step, progress, and a Stop button.
+- Capacity: run lanes (`MODEL_CONCURRENCY`), parallel calls per agent (`AGENT_PARALLELISM`), model requests in
+  flight (`MODEL_MAX_INFLIGHT`), page fetches at once.
+- The model server: which models are loaded in memory right now (Ollama `/api/ps`), model calls and tokens in the
+  last hour, tokens per second.
+- Advice when runs queue because only one lane exists, or when no worker is alive.
+
+## What changed on your website
+
+Every room that writes or publishes has a **What changed on your website** card
+(`GET /api/v1/teams/{room}/changes`). Each article shows where it is and, when it is not live, why:
+
+| State | Meaning |
+| --- | --- |
+| Live · verified | Published and the live page matches what was approved |
+| Live | Published (no live check yet) |
+| Live · differs | Published but the live page differs (the mismatches are listed) |
+| Needs your approval | The run is paused before publishing |
+| Held by quality gate | The quality gate's failed checks are listed |
+| Approved / Post manually | Waiting for a publishing connection, or for a person to post it |
+| Failed / Rejected | The delivery error or the reviewer's reason |
+
+Code patches (pull requests), search-engine pings (IndexNow) and other external effects come from the audit log
+of side-effect tools, with their link and result.
+
+## Agent tuning
+
+Every agent that uses a model has a **Tuning** section (room › agent › Customise):
+
+| Setting | Effect |
+| --- | --- |
+| House rules | Added to the instructions of every model step of that agent; evidence and safety rules still win |
+| Model for writing / quick steps | Any model installed on the model server, per agent |
+| Creativity | Per step (default), precise 0.1, balanced 0.4, creative 0.8 |
+| Model calls at the same time | How many article sections or items the agent writes at once |
+
+All tuning is part of the agent's versioned config: every save is a version you can restore.
+
+## Room settings (simple customisation)
+
+Each room's page has a **Room settings** card with a handful of plain settings (`quick_settings` in
+`config/teams/<room>.yaml`). One setting can set several agents at once. For example, *Longest article* sets both
+the Blog Writer and the Quality & Fact Gate. Saving gives every changed agent one new version, noted
+"Quick settings", that you can restore. Everything else stays on each agent's Customise page (**Advanced**).
+
+API: `GET /api/v1/teams/{room}/settings`, `PUT /api/v1/teams/{room}/settings {values: {key: value}}`. The registry
+refuses a quick setting whose target is not a real agent setting, or whose targets have different types.
+
+## Rooms that work together
+
+When a room is activated, any **empty** dataset setting in another room that points at one of its datasets is
+filled in, and the agent gets a new version noted "Linked to …". For example, activating the Web Scraper Room
+after the SEO Room connects *Competitor topics* to the Topic / Blog Finder. New competitor posts then become
+topic ideas, but only when they are about something your site covers. A value you chose yourself is never
+overwritten.

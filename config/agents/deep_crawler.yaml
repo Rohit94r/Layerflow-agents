@@ -1,0 +1,34 @@
+key: deep_crawler
+name: Deep Crawler
+team: scraper
+kind: primary
+order: 10
+description: "Crawls a website breadth-first from your start URLs and/or its sitemap down to the depth and page limits you set, politely (robots.txt, per-domain rate limits), and records every page: status, title, h1, meta description, word count, links out, where it was found, when, and a content fingerprint."
+plain_language: Walks through a website page by page and keeps a record of every page it finds.
+doing: Crawling the website
+avatar: {color: "#0f766e", accessory: cap}
+base: web_scraper
+runner: aentazo.agents.scraper.deep_crawler.run
+contract: packages/contracts/schemas/agents/deep_crawler.json
+model: none
+tools_allowlist: [web.fetch, sitemap.read, dataset.upsert]
+budgets: {max_model_calls: 2, max_tokens: 4000, max_tool_calls: 4500, timeout_s: 3600, max_items: 2000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, schedule]
+effect: none
+config:
+  - {key: start_urls, label: Start URLs, type: string_list, default: [], placeholder: "https://www.example.com/", help: "Where the crawl begins (depth 0)."}
+  - {key: use_sitemap, label: Also start from the sitemap, type: boolean, default: false}
+  - {key: site_url, label: Website for the sitemap, type: text, default: "", help: "Empty = the first start URL's site, then the workspace website."}
+  - {key: max_depth, label: Link depth, type: number, default: 2, min: 0, max: 5, help: "0 = only the start pages. Pagination does not count as depth."}
+  - {key: max_pages, label: Max pages, type: number, default: 100, min: 1, max: 2000}
+  - {key: same_site, label: Stay on the same website, type: boolean, default: true}
+  - {key: include_patterns, label: Only follow links matching, type: string_list, default: [], placeholder: "/blog/*", help: "Start URLs and pagination are never filtered by this."}
+  - {key: exclude_patterns, label: Never follow links matching, type: string_list, default: [], placeholder: "/login*"}
+  - {key: follow_pagination, label: Follow next-page links, type: boolean, default: true, help: "rel=next, a Next link or ?page=N+1."}
+  - {key: crawl_dataset, label: Save pages to dataset, type: dataset, default: "", help: "One record per page, keyed by URL."}
+sample_input: {url: "https://www.example.com/"}
+version: 1.0.0

@@ -117,7 +117,11 @@ export interface TeamWorkflowSummary {
   key: string;
   name: string;
   description: string;
-  trigger: "manual" | "schedule" | "webhook";
+  trigger: "manual" | "schedule" | "webhook" | "continuous";
+  every_minutes: number | null;
+  next_run_at: string | null;
+  /** On for unattended work (scheduled or continuous, and enabled). */
+  autopilot: boolean;
   pipeline_id: string | null;
   enabled: boolean | null;
   webhook_url: string | null;
@@ -366,4 +370,75 @@ export interface TeamResults {
   tables: ResultsTable[];
   articles: ResultsArticle[];
   counts: Record<string, number>;
+}
+
+/** POST /teams/{key}/autopilot */
+export interface AutopilotIn {
+  enabled: boolean;
+  mode?: "continuous" | "schedule";
+  every_minutes?: number;
+  workflows?: string[];
+}
+
+export type ChangeState =
+  | "draft" | "awaiting_approval" | "held" | "approved" | "manual" | "published" | "verified" | "live_mismatch"
+  | "failed" | "rejected" | "done";
+
+/** One thing the room added to or changed on the website (GET /teams/{key}/changes). */
+export interface SiteChange {
+  id: string;
+  kind: "article" | "code_patch" | "indexnow" | "publish" | "notify" | "crm_push";
+  title: string;
+  state: ChangeState;
+  reason: string | null;
+  url: string | null;
+  target: string | null;
+  run_id: string | null;
+  content_id: string | null;
+  at: string | null;
+  by?: string | null;
+  detail: Record<string, unknown> & {
+    title_tag?: string | null;
+    meta_description?: string | null;
+    slug?: string;
+    words?: number;
+    images?: number;
+    quality?: number | null;
+    destinations?: { name: string | null; status: string | null; url: string | null; error: string | null }[];
+  };
+}
+
+export interface SiteChangesOut {
+  team: string;
+  items: SiteChange[];
+  counts: Partial<Record<ChangeState, number>>;
+}
+
+/** GET /ops/fleet: what is working right now. */
+export interface FleetOut {
+  runs: {
+    id: string; name: string; status: RunStatus; trigger: string; created_at: string | null; started_at: string | null;
+    step: string | null; progress: [number, number]; cancel_requested: boolean;
+  }[];
+  counts: { queued: number; running: number; awaiting_approval: number };
+  workers: { id: string; last_seen: string | null; running: number; model_lanes: number | null; io_lanes: number | null;
+    model_inflight: { limit?: number; inflight?: number } }[];
+  capacity: { model_lanes: number; agent_parallelism: number; model_max_inflight: number | null; fetch_concurrency: number };
+  model: { provider: string; loaded: { name: string; size_mb: number; vram_mb: number; expires_at: string | null }[]; writer: string;
+    fast: string; calls_1h: number; tokens_1h: number; tokens_per_s: number | null };
+  advice: string[];
+}
+
+/** GET/PUT /teams/{key}/settings: the room's few plain settings. */
+export interface QuickSetting extends ConfigField {
+  value: unknown;
+  /** Agents this one value is applied to. */
+  agents: string[];
+}
+
+export interface QuickSettingsOut {
+  team: string;
+  activated?: boolean;
+  changed?: string[];
+  fields: QuickSetting[];
 }

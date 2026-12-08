@@ -21,6 +21,23 @@ compositions:
     - "@self"
 
 workflows:
+  - key: daily_collection
+    name: Daily collection
+    description: Every day, collect the configured sources again and add only what is new (records keep their source URL).
+    trigger: schedule
+    every_minutes: 1440
+    require_approval: false
+    steps:
+      - web_collector
+  - key: source_watch
+    name: Watch sources for changes
+    description: Re-check the pages you collect from twice a day and record what changed (prices, headings, text), with an
+      optional notification after approval.
+    trigger: schedule
+    every_minutes: 720
+    require_approval: true
+    steps:
+      - change_watcher
   - key: web_collection
     name: Web collection
     description: Collect the configured sources and save every record with its source URL.
@@ -28,3 +45,9 @@ workflows:
     require_approval: false
     steps:
       - web_collector
+
+quick_settings:
+  - {key: start_urls, label: Pages to collect from, targets: [web_collector.start_urls]}
+  - {key: search_queries, label: News searches, targets: [web_collector.search_queries]}
+  - {key: extract_fields, label: Fields to pull out of each page, targets: [web_collector.extract_fields]}
+  - {key: max_pages, label: Pages per run, targets: [web_collector.max_pages]}

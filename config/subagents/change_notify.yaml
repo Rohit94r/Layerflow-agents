@@ -1,0 +1,23 @@
+key: change_notify
+name: "Change Notifier"
+team: scraper
+kind: subagent
+group: deliver
+order: 55
+description: "Tells people about changed pages on Slack, Telegram, Discord, email or a webhook: what changed, before and after, and the link. Asks for approval first when the workspace requires it."
+plain_language: "Pings your team when a watched page changes."
+doing: "Telling the team what changed"
+avatar: {color: "#d946ef", accessory: antenna}
+base: web_scraper
+runner: aentazo.subagents.deliver.change_notify.run
+contract: packages/contracts/schemas/agents/change_notify.json
+model: none
+tools_allowlist: [notify.send]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 60, timeout_s: 600, max_items: 2000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network, rate_limited, timeout]}
+approval: {notify: true}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: notify
+version: 1.0.0

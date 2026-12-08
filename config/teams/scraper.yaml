@@ -1,0 +1,170 @@
+# Web Scraper Room: polite, repeatable collection of public web data (robots.txt, per-domain rate limits, budgets).
+# Rules first: selectors and structured data decide; the model only fills what the rules left empty and must quote the page.
+key: scraper
+name: Web Scraper Room
+order: 6
+color: "#0e7490"
+icon: ScanSearch
+tagline: Crawl sites, extract structured rows, watch pages for changes and track competitor content.
+description: >
+  The scraper team crawls the sites you list down to the depth and page limits you set, turns pages into rows with your selector
+  rules and the pages' own structured data, re-checks pages on a schedule and tells you what changed, and reads competitor feeds and
+  sitemaps for new posts. It obeys robots.txt and per-domain rate limits, never logs in, never bypasses a paywall and keeps the
+  source URL of every record.
+
+agents:
+  - deep_crawler
+  - field_extractor
+  - change_watcher
+  - competitor_watch
+
+compositions:
+  deep_crawler:
+    - "@self"
+  field_extractor:
+    - url_source
+    - page_fetch
+    - {use: html_extract, on_error: skip}
+    - selector_extract
+    - {use: ai_extract, on_error: skip}
+    - "@self"
+  change_watcher:
+    - url_source
+    - {use: page_fetch, on_error: skip}
+    - "@self"
+    - change_notify
+  competitor_watch:
+    - "@self"
+
+datasets:
+  - slug: scraper-crawl-pages
+    name: Crawled pages
+    key_field: url
+    description: One record per page the Deep Crawler tried, with its status, title, headings, size and content fingerprint.
+    fields:
+      - {key: url, label: Page, type: url}
+      - {key: depth, label: Depth, type: number}
+      - {key: status, label: HTTP status, type: number}
+      - {key: title, label: Title, type: text}
+      - {key: h1, label: H1, type: text}
+      - {key: meta_description, label: Meta description, type: text}
+      - {key: word_count, label: Words, type: number}
+      - {key: links_out, label: Links out, type: number}
+      - {key: found_on, label: Found on, type: text}
+      - {key: fetched_at, label: Fetched at, type: text}
+      - {key: fingerprint, label: Content fingerprint, type: text}
+      - {key: duplicate_of, label: Same content as, type: url}
+      - {key: canonical, label: Canonical URL, type: url}
+      - {key: error, label: Error, type: text}
+  - slug: scraper-extracted-rows
+    name: Extracted rows
+    key_field: key
+    description: Rows the Structured Extractor read from pages, each with its source URL and where every value came from.
+    fields:
+      - {key: key, label: Key, type: text}
+      - {key: url, label: Page, type: url}
+      - {key: source_url, label: Source, type: url}
+      - {key: title, label: Page title, type: text}
+      - {key: row_index, label: Row on page, type: number}
+      - {key: field_sources, label: Where each value came from, type: text}
+      - {key: missing_fields, label: Fields not found, type: list}
+      - {key: extracted_at, label: Extracted at, type: text}
+  - slug: scraper-watched-pages
+    name: Watched pages (snapshots)
+    key_field: url
+    description: "The last seen state of every watched page (title, headings, prices and a compressed copy of its text for the next comparison)."
+    fields:
+      - {key: url, label: Page, type: url}
+      - {key: title, label: Title, type: text}
+      - {key: status, label: HTTP status, type: number}
+      - {key: fingerprint, label: Content fingerprint, type: text}
+      - {key: word_count, label: Words, type: number}
+      - {key: headings, label: Headings, type: text}
+      - {key: prices, label: Prices, type: text}
+      - {key: first_seen, label: First seen, type: text}
+      - {key: last_checked, label: Last checked, type: text}
+      - {key: last_changed, label: Last changed, type: text}
+      - {key: change_count, label: Changes so far, type: number}
+      - {key: snapshot, label: Snapshot (compressed), type: text}
+  - slug: scraper-page-changes
+    name: Page changes
+    key_field: key
+    description: Every change the Change Watcher found, with what was added and removed and the old and new values.
+    fields:
+      - {key: key, label: Key, type: text}
+      - {key: url, label: Page, type: url}
+      - {key: title, label: Title, type: text}
+      - {key: change_type, label: Type (price / title / headings / content / removed), type: text}
+      - {key: summary, label: What changed, type: text}
+      - {key: added, label: Text added, type: text}
+      - {key: removed, label: Text removed, type: text}
+      - {key: old_value, label: Before, type: text}
+      - {key: new_value, label: Now, type: text}
+      - {key: change_pct, label: Share of the page changed (%), type: number}
+      - {key: changed_lines, label: Text blocks changed, type: number}
+      - {key: changed_at, label: Changed at, type: text}
+  - slug: scraper-competitor-posts
+    name: Competitor posts
+    key_field: url
+    description: Every competitor post seen so far (what "new" is measured against).
+    fields:
+      - {key: url, label: Post, type: url}
+      - {key: title, label: Title, type: text}
+      - {key: published_at, label: Published, type: text}
+      - {key: competitor, label: Competitor, type: text}
+      - {key: source, label: Found in (feed / sitemap), type: text}
+      - {key: title_source, label: Title from (feed / page / url), type: text}
+      - {key: first_seen_at, label: First seen, type: text}
+      - {key: topic, label: Topic, type: text}
+  - slug: scraper-competitor-topics
+    name: Competitor topics
+    key_field: keyword
+    description: Topics your competitors just published about. The SEO room's Topic Finder can use these as search queries.
+    fields:
+      - {key: keyword, label: Topic, type: text}
+      - {key: competitor, label: Competitor, type: text}
+      - {key: source_url, label: Their post, type: url}
+      - {key: published_at, label: Published, type: text}
+      - {key: found_at, label: Found, type: text}
+      - {key: status, label: Status, type: text}
+
+defaults:
+  deep_crawler: {crawl_dataset: "@scraper-crawl-pages"}
+  field_extractor: {records_dataset: "@scraper-extracted-rows", source_dataset: "@scraper-crawl-pages"}
+  change_watcher: {snapshots_dataset: "@scraper-watched-pages", changes_dataset: "@scraper-page-changes"}
+  competitor_watch: {posts_dataset: "@scraper-competitor-posts", topics_dataset: "@scraper-competitor-topics"}
+
+workflows:
+  - key: crawl_and_extract
+    name: Crawl and extract
+    description: Crawl the start URLs (or sitemap), then turn the pages into rows with your selector rules and the pages' own data.
+    trigger: manual
+    require_approval: false
+    steps:
+      - deep_crawler
+      - field_extractor
+  - key: change_watch
+    name: Change watch
+    description: Every 6 hours re-read the watched pages, record what changed and notify (after approval).
+    trigger: schedule
+    every_minutes: 360
+    require_approval: false
+    steps:
+      - change_watcher
+  - key: competitor_watch
+    name: Competitor watch
+    description: Daily read of competitor feeds and sitemaps; new posts become topics for the SEO room.
+    trigger: schedule
+    every_minutes: 1440
+    require_approval: false
+    steps:
+      - competitor_watch
+
+quick_settings:
+  - {key: start_urls, label: Sites to crawl, help: "Start pages. The crawler follows links on the same site.", targets: [deep_crawler.start_urls]}
+  - {key: max_pages, label: Pages per crawl, targets: [deep_crawler.max_pages]}
+  - {key: max_depth, label: How deep to follow links, targets: [deep_crawler.max_depth]}
+  - {key: selectors, label: What to extract (one rule per line, field | CSS selector), targets: [field_extractor.selectors]}
+  - {key: watch_urls, label: Pages to watch for changes, targets: [change_watcher.start_urls]}
+  - {key: competitor_sites, label: Competitor sites to follow, targets: [competitor_watch.competitor_sites]}
+  - {key: notify_connections, label: Tell me about changes via, targets: [change_watcher.notify_connections]}

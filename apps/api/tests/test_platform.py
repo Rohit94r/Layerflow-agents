@@ -524,3 +524,26 @@ def test_markdown_is_safe_and_ghost_token_shape():
     claims = json.loads(base64.urlsafe_b64decode(payload + "=="))
     assert claims == {"iat": 1_700_000_000, "exp": 1_700_000_300, "aud": "/admin/"} and sig
     assert json.loads(base64.urlsafe_b64decode(header + "=="))["kid"] == "abc123"
+
+
+async def test_continuous_autopilot_restarts_after_each_run_and_waits_for_approvals(authed):
+    """Autopilot: runs again `every_minutes` after the previous run ends, never two at once, and stops piling up
+    while 3 runs wait for a human."""
+    from aentazo.models import Pipeline
+    from aentazo.platform.scheduler import CONTINUOUS_MAX_WAITING, tick_pipelines
+
+    a = await create_agent(authed, "SEO", "seo_optimizer")
+    pipe = await create_pipeline(authed, "Always on", [a], approval=False, trigger={"type": "continuous", "every_minutes": 15})
+    assert pipe["trigger"]["type"] == "continuous" and pipe["trigger"]["every_minutes"] == 15
+    async with session_factory()() as db:
+        assert await tick_pipelines(db) == 1, "continuous starts on the next tick"
+        assert await tick_pipelines(db) == 0, "never a second run while one is queued"
+        p = (await db.execute(select(Pipeline))).scalar_one()
+        assert p.next_run_at.replace(tzinfo=UTC) > datetime.now(UTC) + timedelta(minutes=14), "cooldown counts from the busy run"
+        run = (await db.execute(select(PipelineRun))).scalar_one()
+        run.status = "awaiting_approval"
+        for _ in range(CONTINUOUS_MAX_WAITING - 1):
+            db.add(PipelineRun(tenant_id=run.tenant_id, pipeline_id=run.pipeline_id, status="awaiting_approval", trigger="schedule", steps=[]))
+        p.next_run_at = datetime.now(UTC) - timedelta(minutes=1)
+        await db.commit()
+        assert await tick_pipelines(db) == 0, "autopilot pauses while the reviewer has a backlog"

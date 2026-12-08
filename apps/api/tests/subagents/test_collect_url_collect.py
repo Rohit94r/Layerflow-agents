@@ -34,3 +34,13 @@ async def test_url_collect_respects_max_urls(tenant):
     async with agent_call(tenant, "url_collect", config={"start_urls": [f"{LEADS}/directory"], "max_urls": 2}) as call:
         out = await run_agent(call, [])
     assert len(out) == 2 and any("max_urls" in log["message"] for log in call.rctx.logs)
+
+
+async def test_url_collect_widens_to_a_year_when_there_is_no_recent_news(tenant):
+    plan = FlowItem(title="study tips evergreenfixture", data={"keyword": "study tips evergreenfixture", "cluster_id": "tips"})
+    async with agent_call(tenant, "url_collect", config={"search_from_items": True, "max_urls": 10}) as call:
+        out = await run_agent(call, [plan])
+    assert len(out) > 1, "an evergreen topic still gets sources"
+    assert any("last year" in log["message"] for log in call.rctx.logs)
+    async with agent_call(tenant, "url_collect", config={"search_from_items": True, "widen_search": False}) as call:
+        assert await run_agent(call, [plan]) == [plan], "switched off: only this month's news"

@@ -1,0 +1,42 @@
+key: field_extractor
+name: Structured Extractor
+team: scraper
+kind: primary
+order: 20
+description: "Turns pages into rows. Deterministic first: your CSS selector rules, then the page's own JSON-LD, microdata and Open Graph data; the model only fills fields still empty, and only with values the page text shows. Every row keeps its source URL."
+plain_language: Pulls the fields you need (name, price, address, ...) out of pages into a clean table.
+doing: Extracting fields from pages
+avatar: {color: "#6366f1", accessory: glasses}
+base: web_scraper
+runner: aentazo.agents.scraper.field_extractor.run
+contract: packages/contracts/schemas/agents/field_extractor.json
+model: none
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 120, max_tokens: 300000, max_tool_calls: 3000, timeout_s: 3600, max_items: 2000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: start_urls, label: Pages to read, type: string_list, default: [], help: "Used only when no pages arrive from a previous step (for example the crawl)."}
+  - {key: use_sitemap, label: Read the sitemap too, type: boolean, default: false}
+  - {key: site_url, label: Website for the sitemap, type: text, default: ""}
+  - {key: source_dataset, label: Pages from dataset, type: dataset, default: "", help: "For example the crawl table: its URLs are read."}
+  - {key: include_patterns, label: Only pages matching, type: string_list, default: []}
+  - {key: exclude_patterns, label: Skip pages matching, type: string_list, default: []}
+  - {key: max_pages, label: Max pages, type: number, default: 100, min: 1, max: 2000}
+  - key: selectors
+    label: Selector rules
+    type: textarea
+    default: ""
+    placeholder: "price | .price\nimage | img.main | src\ntags | .tag | | many"
+    help: "One rule per line: field | CSS selector | attribute (empty = text) | many. Or a JSON array of {field, selector, attr, many}."
+  - {key: row_selector, label: Repeated element (one row each), type: text, default: "", placeholder: ".product-card", help: "Empty = one row per page; rules then run inside each matching element."}
+  - {key: include_structured, label: Use the page's JSON-LD / microdata / Open Graph, type: boolean, default: true}
+  - {key: extract_fields, label: Fields the model may fill, type: string_list, default: [], help: "Plain names. Used only for fields the rules left empty, and only when the page text shows the value."}
+  - {key: key_field, label: Unique key field, type: text, default: url, help: "Which extracted field identifies a row (default: the page URL)."}
+  - {key: records_dataset, label: Save rows to dataset, type: dataset, default: "", help: "Use a dataset whose key field is `key`."}
+sample_input: {url: "https://www.example.com/products"}
+version: 1.0.0

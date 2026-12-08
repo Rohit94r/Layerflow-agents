@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/image_collector.json",
+  "title": "Image Collector",
+  "input": {
+    "description": "Nothing (pages come from the settings, the sitemap or a dataset) or items with page URLs.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per distinct image URL.",
+    "type": "object",
+    "required": [
+      "url",
+      "page_url",
+      "source_url"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "minLength": 1
+      },
+      "page_url": {
+        "type": "string"
+      },
+      "source_url": {
+        "type": "string"
+      },
+      "alt": {
+        "type": "string"
+      },
+      "width": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "height": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "format": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "bytes": {
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
+      "license": {
+        "type": "string"
+      },
+      "license_hint": {
+        "type": "string"
+      },
+      "own_site": {
+        "type": "boolean"
+      },
+      "open_licensed": {
+        "type": "boolean"
+      },
+      "media_url": {
+        "type": "string"
+      }
+    }
+  }
+}

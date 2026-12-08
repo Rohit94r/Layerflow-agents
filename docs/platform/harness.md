@@ -100,6 +100,7 @@ plus the standard harness settings:
 | `approve_publish`, `approve_crm_push`, `approve_notify` | ask a human before that effect (code patches: always) |
 | `max_model_calls`, `max_tool_calls`, `max_tokens`, `max_items` | budget overrides (clamped) |
 | model (agent field) | model role or explicit tag for steps with the primary's role |
+| `custom_instructions`, `model_writer` / `model_fast`, `creativity`, `parallel_calls` | tuning (agents that use a model): house rules appended to every model step's system prompt, a model per role for the whole team, temperature preset, parallel model calls (see [autopilot.md](autopilot.md)) |
 | prompts | `PUT /api/v1/settings/prompts/agents/<key>`: new version per save, activate any version |
 
 Every save creates an agent version (`GET /agents/{id}/versions`, `POST …/versions/{n}/restore`).

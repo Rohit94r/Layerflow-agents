@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/change_watcher.json",
+  "title": "Change Watcher",
+  "input": {
+    "description": "Nothing (pages come from the settings or a dataset) or items with URLs.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per page that was checked. `changed` pages carry the change; `baseline` pages were seen for the first time.",
+    "type": "object",
+    "required": [
+      "url",
+      "changed",
+      "baseline"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "minLength": 1
+      },
+      "changed": {
+        "type": "boolean"
+      },
+      "baseline": {
+        "type": "boolean"
+      },
+      "change": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "change_type": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "old_value": {
+            "type": "string"
+          },
+          "new_value": {
+            "type": "string"
+          },
+          "changed_at": {
+            "type": "string"
+          }
+        }
+      },
+      "notified": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "connection_id",
+            "ok"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -188,8 +188,8 @@ function Configuration({ a, type }: { a: ManagedAgent; type?: AgentType }) {
             {type?.uses_model && !hasModelField ? (
               <Field label="Model">
                 <Select value={model} onChange={(e) => setModel(e.target.value)}>
-                  <option value="fast">Fast · qwen2.5:7b</option>
-                  <option value="writer">Writer · qwen2.5:14b</option>
+                  <option value="fast">Fast role (workspace fast model)</option>
+                  <option value="writer">Writer role (workspace writer model)</option>
                   {!["fast", "writer"].includes(model) ? <option value={model}>{model}</option> : null}
                 </Select>
               </Field>

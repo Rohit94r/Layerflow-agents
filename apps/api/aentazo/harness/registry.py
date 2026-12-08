@@ -79,13 +79,16 @@ class Team:
     source: str
     datasets: tuple[dict[str, Any], ...] = ()  # created at activation
     defaults: dict[str, dict[str, Any]] = field(default_factory=dict)  # agent settings at activation ("@slug" = dataset id)
+    # The room's few plain settings: {key, label, help?, targets: ["agent.setting", ...]} (one value, many agents)
+    quick_settings: tuple[dict[str, Any], ...] = ()
 
     def out(self) -> dict[str, Any]:
         return {"key": self.key, "name": self.name, "order": self.order, "tagline": self.tagline, "description": self.description,
                 "color": self.color, "icon": self.icon, "agents": list(self.agents),
                 "compositions": {k: [s.out() for s in v] for k, v in self.compositions.items()},
                 "workflows": [w.out() for w in self.workflows],
-                "datasets": [{"slug": d.get("slug"), "name": d.get("name"), "description": d.get("description", "")} for d in self.datasets]}
+                "datasets": [{"slug": d.get("slug"), "name": d.get("name"), "description": d.get("description", "")} for d in self.datasets],
+                "quick_settings": [dict(q) for q in self.quick_settings]}
 
 
 def _step(spec: Any, where: str, problems: list[str]) -> StepSpec | None:
@@ -138,11 +141,19 @@ def parse_team(data: Any, source: str) -> tuple[Team | None, list[str]]:
             problems.append(f"{source}: dataset {d['slug']}: key_field '{d['key_field']}' is not one of its fields")
         datasets.append(dict(d))
     defaults = {str(k): dict(v) for k, v in (data.get("defaults") or {}).items() if isinstance(v, dict)}
+    quick = []
+    for q in data.get("quick_settings") or []:
+        targets = q.get("targets") if isinstance(q, dict) else None
+        if not isinstance(q, dict) or not q.get("key") or not q.get("label") or not isinstance(targets, list) or not targets \
+                or not all(isinstance(t, str) and t.count(".") == 1 for t in targets):
+            problems.append(f"{source}: each quick setting needs key, label and targets ['agent.setting', ...]")
+            continue
+        quick.append({"key": str(q["key"]), "label": str(q["label"]), "help": str(q.get("help") or ""), "targets": [str(t) for t in targets]})
     team = Team(
         key=data["key"], name=str(data.get("name") or data["key"]), order=int(data.get("order", 100)),
         tagline=str(data.get("tagline") or ""), description=str(data.get("description") or ""), color=str(data.get("color") or "#0f766e"),
         icon=str(data.get("icon") or "Users"), agents=tuple(str(a) for a in data.get("agents") or []), compositions=comps,
-        workflows=tuple(workflows), source=source, datasets=tuple(datasets), defaults=defaults,
+        workflows=tuple(workflows), source=source, datasets=tuple(datasets), defaults=defaults, quick_settings=tuple(quick),
     )
     return team, problems
 
@@ -227,6 +238,21 @@ class Registry:
                         continue
                     if s.get("agent") not in self.agents or not self.agents[s["agent"]].is_primary:
                         self.problems.append(f"team {team.key}: workflow {w.key} step '{s.get('agent')}' is not a primary agent")
+        from aentazo.harness.bridge import config_schema
+
+        for team in self.teams.values():
+            for q in team.quick_settings:
+                types = set()
+                for t in q["targets"]:
+                    agent_key, setting = t.split(".")
+                    m = self.agents.get(agent_key)
+                    field_ = next((f for f in config_schema(m, self) if f["key"] == setting), None) if m and m.is_primary else None
+                    if field_ is None:
+                        self.problems.append(f"team {team.key}: quick setting {q['key']}: '{t}' is not a setting of a primary agent")
+                    else:
+                        types.add(field_["type"])
+                if len(types) > 1:
+                    self.problems.append(f"team {team.key}: quick setting {q['key']}: its targets have different types {sorted(types)}")
         for m in self.agents.values():
             if m.is_primary and m.team not in self.teams:
                 self.problems.append(f"{m.source}: team '{m.team}' has no config/teams/{m.team}.yaml")

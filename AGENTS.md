@@ -25,6 +25,8 @@ aentazo/
   subagents/      collect/ plan/ create/ optimise/ deliver/: one module per sub-agent
   seo/ leads/     deterministic libraries (cities, locale + doorway guard, JSON-LD, linking, audit, meta, Next.js patches,
                   checklist, live verification; lead normalisation, dedupe and scoring)
+  scraper/        deterministic libraries for the scraper and image rooms (page text + change detection, selector rules, sitemap discovery,
+                  competitor posts, image extraction + image SEO rules)
   brain/          workspace memory, skills, chat agent with tools, learning loop
 apps/api/alembic/ migrations (one fresh initial migration; uses DATABASE_URL_DIRECT when set)
 apps/api/tests/   offline suite: harness/, agents/, subagents/, api/, fixtures/ (mocked websites)

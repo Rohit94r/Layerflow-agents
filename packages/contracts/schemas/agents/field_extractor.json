@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/field_extractor.json",
+  "title": "Structured Extractor",
+  "input": {
+    "description": "Pages as items with URLs (a crawl), or the pages listed in the settings.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per extracted row; every row has its source URL and where each value came from.",
+    "type": "object",
+    "required": [
+      "source_url",
+      "key"
+    ],
+    "properties": {
+      "source_url": {
+        "type": "string",
+        "minLength": 1
+      },
+      "key": {
+        "type": "string",
+        "minLength": 1
+      },
+      "fields": {
+        "type": "object"
+      },
+      "field_sources": {
+        "type": "string"
+      },
+      "missing_fields": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "row_index": {
+        "type": "integer",
+        "minimum": 1
+      }
+    }
+  }
+}

@@ -202,7 +202,9 @@ class Worker:
     async def _beat(self, started: datetime) -> None:
         async with session_factory()() as db:
             row = await db.get(WorkerHeartbeat, self.worker_id)
-            info = {"running": {str(k): v for k, v in self.running.items()}, "provider": self.provider.name, "pid": os.getpid()}
+            info = {"running": {str(k): v for k, v in self.running.items()}, "provider": self.provider.name, "pid": os.getpid(),
+                    "model_lanes": max(1, self.s.model_concurrency), "io_lanes": max(1, self.s.io_concurrency),
+                    "model_inflight": getattr(self.provider, "stats", lambda: {})()}
             if row is None:
                 db.add(WorkerHeartbeat(worker_id=self.worker_id, started_at=started, last_seen=utcnow(), info=info))
             else:

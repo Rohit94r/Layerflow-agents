@@ -165,8 +165,11 @@ export function CustomisePanel({ detail, teamKey }: { detail: AgentDetail; teamK
   const missing = missingRequired(detail.config_schema, config);
   const manageReason = perms.reason("agents.manage");
   const modelOptions = Array.from(new Set(["fast", "writer", model].filter(Boolean)));
-  const rules = detail.config_schema.filter((f) => !["substeps_off", "tools_blocked", "max_model_calls", "max_tool_calls", "max_tokens", "max_items"].includes(f.key) && !f.key.startsWith("approve_"));
-  const harness = detail.config_schema.filter((f) => !rules.includes(f));
+  const tuning = detail.config_schema.filter((f) => f.group === "tuning");
+  const rules = detail.config_schema.filter(
+    (f) => f.group !== "tuning" && !["substeps_off", "tools_blocked", "max_model_calls", "max_tool_calls", "max_tokens", "max_items"].includes(f.key) && !f.key.startsWith("approve_"),
+  );
+  const harness = detail.config_schema.filter((f) => !rules.includes(f) && !tuning.includes(f));
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -182,6 +185,14 @@ export function CustomisePanel({ detail, teamKey }: { detail: AgentDetail; teamK
             <CardHeader title="Harness settings" subtitle="Which steps run, which tools are blocked, what needs your approval, and the budget per run." />
             <div className="p-4">
               <ConfigForm schema={harness} value={config} onChange={setConfig} disabled={Boolean(manageReason)} />
+            </div>
+          </Card>
+        ) : null}
+        {tuning.length ? (
+          <Card>
+            <CardHeader title="Tuning" subtitle="House rules, which model each kind of step uses, creativity and how much it does in parallel." />
+            <div className="p-4">
+              <ConfigForm schema={tuning} value={config} onChange={setConfig} disabled={Boolean(manageReason)} />
             </div>
           </Card>
         ) : null}
@@ -204,7 +215,7 @@ export function CustomisePanel({ detail, teamKey }: { detail: AgentDetail; teamK
               <Select value={model} onChange={(e) => setModel(e.target.value)} disabled={Boolean(manageReason)}>
                 {modelOptions.map((o) => (
                   <option key={o} value={o}>
-                    {o === "fast" ? "Fast (qwen2.5 3B by default)" : o === "writer" ? "Writer (qwen2.5 7B by default)" : o}
+                    {o === "fast" ? "Fast role (workspace fast model)" : o === "writer" ? "Writer role (workspace writer model)" : o}
                   </option>
                 ))}
               </Select>

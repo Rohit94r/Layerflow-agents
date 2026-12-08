@@ -8,11 +8,14 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ApprovalBanner } from "@/components/agents/approval-banner";
 import { ChatPanel } from "@/components/brain/chat-panel";
-import { CopyField, StatusPill, iconFor, usePermissions } from "@/components/platform/kit";
+import { CopyField, StatusPill, formatEvery, iconFor, usePermissions } from "@/components/platform/kit";
 import { Character } from "@/components/room/character";
 import { EventTicker } from "@/components/room/event-ticker";
 import s from "@/components/room/room.module.css";
+import { AutopilotPanel } from "@/components/room/autopilot";
+import { QuickSettings } from "@/components/room/quick-settings";
 import { RoomResults } from "@/components/room/results";
+import { SiteChanges } from "@/components/room/site-changes";
 import { TeamFloor } from "@/components/room/team-floor";
 import { Banner, Button, Card, CardHeader, ErrorState, SkeletonRows } from "@/components/ui";
 import { useActivateTeam, useRoomLive, useTeam } from "@/lib/aentazo-api";
@@ -50,7 +53,13 @@ function WorkflowCard({ teamKey, w }: { teamKey: string; w: TeamWorkflowSummary 
     onSuccess: (r) => router.replace(`/teams/${teamKey}?run=${r.id}`),
   });
   const trigger =
-    w.trigger === "schedule" ? `Scheduled${w.enabled ? "" : " (paused)"}` : w.trigger === "webhook" ? "Runs when your website sends an event" : "Run on demand";
+    w.trigger === "continuous"
+      ? `Autopilot: continuous, ${formatEvery(w.every_minutes).toLowerCase()} rest${w.enabled ? "" : " (paused)"}`
+      : w.trigger === "schedule"
+        ? `${formatEvery(w.every_minutes)}${w.enabled ? "" : " (paused)"}`
+        : w.trigger === "webhook"
+          ? "Runs when your website sends an event"
+          : "Run on demand";
   return (
     <div className="rounded-xl border border-line p-3.5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -252,6 +261,13 @@ function TeamRoom() {
                 )}
               </div>
             </Card>
+            <div className="space-y-4">
+              <AutopilotPanel team={team} />
+              <QuickSettings teamKey={team.key} firstAgent={team.agents[0]?.key} />
+            </div>
+          </div>
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+            <SiteChanges teamKey={team.key} />
             <Card>
               <CardHeader
                 title="What is happening"

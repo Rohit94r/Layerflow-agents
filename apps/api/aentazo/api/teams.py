@@ -144,7 +144,9 @@ async def _team_summary(db: AsyncSession, reg: Registry, team: Team, tenant: Ten
     for w in team.workflows:
         p = pipes.get(w.name)
         last = next((r for r in runs if p is not None and r.pipeline_id == p.id), None)
-        workflows.append({"key": w.key, "name": w.name, "description": w.description, "trigger": w.trigger,
+        workflows.append({"key": w.key, "name": w.name, "description": w.description, "trigger": p.trigger_type if p else w.trigger,
+                          "every_minutes": p.every_minutes if p else w.every_minutes, "next_run_at": iso(p.next_run_at) if p else None,
+                          "autopilot": bool(p and p.enabled and p.trigger_type in ("schedule", "continuous")),
                           "pipeline_id": str(p.id) if p else None, "enabled": p.enabled if p else None,
                           "webhook_url": webhook_url(p) if p is not None else None, "last_run": _run_lite(last)})
     week = utcnow() - timedelta(days=7)
@@ -687,3 +689,244 @@ async def team_export(key: str, principal: Principal = Depends(current_principal
     wb.save(buf)
     return Response(buf.getvalue(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition": f'attachment; filename="{key}-room-results.xlsx"'})
+
+
+# ---------------------------------------------------------------- autopilot (24/7) and room-wide controls
+class AutopilotBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    enabled: bool
+    # continuous: start again `every_minutes` after each run ends; schedule: every `every_minutes` on the clock
+    mode: str = Field(default="continuous", pattern="^(continuous|schedule)$")
+    every_minutes: int = Field(default=30, ge=5, le=60 * 24 * 31)
+    workflows: list[str] = Field(default_factory=list, max_length=20)  # workflow keys; empty = every non-webhook workflow
+
+
+def _pipe_out(p: Pipeline | None) -> dict[str, Any]:
+    if p is None:
+        return {}
+    return {"trigger": p.trigger_type, "every_minutes": p.every_minutes, "next_run_at": iso(p.next_run_at), "enabled": p.enabled}
+
+
+@router.post("/teams/{key}/autopilot")
+async def autopilot(key: str, body: AutopilotBody, principal: Principal = Depends(require("agents.manage")),
+                    db: AsyncSession = Depends(get_db)):
+    """Switch the whole room on for unattended work (or off). Webhook workflows keep their trigger. Approvals still
+    apply: a continuous workflow pauses on its own while runs wait for a human (platform/scheduler.py)."""
+    from aentazo.models import PipelineVersion
+
+    team = _team_or_404(get_registry(), key)
+    pipes = {p.name: p for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == principal.tenant_id))).scalars()}
+    changed = []
+    for w in team.workflows:
+        p = pipes.get(w.name)
+        if p is None or (body.workflows and w.key not in body.workflows) or p.trigger_type == "webhook" or w.trigger == "webhook":
+            continue
+        if body.enabled:
+            if (p.trigger_type, p.every_minutes) != (body.mode, body.every_minutes):
+                p.trigger_type, p.every_minutes = body.mode, body.every_minutes
+                p.version = (p.version or 1) + 1
+                db.add(PipelineVersion(tenant_id=p.tenant_id, pipeline_id=p.id, version=p.version, steps=p.steps or [],
+                                       trigger={"type": p.trigger_type, "every_minutes": p.every_minutes}, created_by=principal.user.id))
+            p.enabled = True
+            p.next_run_at = utcnow() if body.mode == "continuous" else utcnow() + timedelta(minutes=body.every_minutes)
+        else:
+            if p.trigger_type in ("schedule", "continuous"):
+                p.enabled = False
+        changed.append({"key": w.key, "name": w.name, "pipeline_id": str(p.id), **_pipe_out(p)})
+    if not changed:
+        raise ApiError(409, "nothing_to_switch", "This room has no workflow that can run on its own yet. Activate the room first.")
+    audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="team.autopilot", entity="team",
+          entity_id=key, detail={"message": f"Autopilot {'on' if body.enabled else 'off'} for {team.name}"
+                                            + (f" ({body.mode}, every {body.every_minutes} min)" if body.enabled else ""),
+                                 "workflows": [c["key"] for c in changed]})
+    await db.commit()
+    return {"team": key, "enabled": body.enabled, "workflows": changed}
+
+
+@router.post("/teams/{key}/stop")
+async def stop_room(key: str, principal: Principal = Depends(require("agents.run")), db: AsyncSession = Depends(get_db)):
+    """Emergency stop: cancel every queued or running run of this room's workflows (approvals waiting stay)."""
+    team = _team_or_404(get_registry(), key)
+    names = {w.name for w in team.workflows}
+    ids = [p.id for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == principal.tenant_id))).scalars() if p.name in names]
+    runs = list((await db.execute(select(PipelineRun).where(PipelineRun.tenant_id == principal.tenant_id, PipelineRun.pipeline_id.in_(ids),
+                                                            PipelineRun.status.in_(("queued", "running"))))).scalars()) if ids else []
+    from aentazo.api.pipelines import cancel_run
+
+    for r in runs:
+        await cancel_run(str(r.id), principal, db)  # same path as the Cancel button: queued jobs dropped, running ones stop at the next boundary
+    audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="team.stopped", entity="team",
+          entity_id=key, detail={"message": f"{len(runs)} run(s) of {team.name} stopped"})
+    await db.commit()
+    return {"team": key, "stopped": len(runs)}
+
+
+# ---------------------------------------------------------------- what the room changed on the website
+EFFECT_TOOLS = {"tool.publish.connection": "publish", "tool.repo.patch": "code_patch", "tool.indexnow.submit": "indexnow",
+                "tool.notify.send": "notify", "tool.http.request": "crm_push"}
+
+
+def _article_change(c: Any, checks: dict[str, dict[str, Any]], waiting: set[str]) -> dict[str, Any]:
+    """One article as a change to the website: where it is in its life and, when it is not live, exactly why."""
+    pubs = [p for p in c.publications or [] if isinstance(p, dict)]
+    live = next((p.get("url") for p in pubs if p.get("status") == "published" and p.get("url")), None)
+    failed = [p for p in pubs if p.get("status") == "failed"]
+    q = c.quality or {}
+    problems = [str(k.get("detail") or k.get("key")) for k in q.get("checks") or [] if isinstance(k, dict) and not k.get("ok")][:6]
+    check = checks.get(str(c.id))
+    if c.status == "published":
+        if check is not None and not check.get("passed"):
+            state, reason = "live_mismatch", "Live but the page differs from what was approved: " + ", ".join(map(str, check.get("mismatches") or []))[:300]
+        else:
+            state, reason = ("verified" if check else "published"), None
+    elif c.status == "rejected":
+        state, reason = "rejected", c.reject_reason or "Rejected by a reviewer"
+    elif c.status == "failed" or failed:
+        state, reason = "failed", "; ".join(str(p.get("error") or "delivery failed") for p in failed)[:300] or "Publishing failed"
+    elif str(c.run_id) in waiting:
+        state, reason = "awaiting_approval", "Waiting for your approval before it goes to the website"
+    elif problems or q.get("passed") is False:
+        state, reason = "held", "Held back by the quality gate: " + "; ".join(problems)[:300]
+    elif any(p.get("status") == "manual" for p in pubs):
+        state, reason = "manual", "Ready: your connection is manual, so a person has to post it"
+    elif c.status == "approved":
+        state, reason = "approved", "Approved; publishes when a publishing connection is set up and the run continues"
+    else:
+        state, reason = "draft", "Draft: not sent to the website yet"
+    seo = c.seo or {}
+    return {"id": f"content:{c.id}", "kind": "article", "content_id": str(c.id), "title": c.title, "state": state, "reason": reason,
+            "url": live or (check or {}).get("url"), "target": seo.get("canonical") or None, "run_id": str(c.run_id) if c.run_id else None,
+            "detail": {"title_tag": seo.get("title_tag"), "meta_description": seo.get("meta_description"), "slug": c.slug,
+                       "words": len(" ".join(str(v.get("body") or "") for v in c.variants or [] if isinstance(v, dict)).split()),
+                       "images": len(c.images or []), "quality": q.get("score"),
+                       "destinations": [{"name": p.get("connection_name") or p.get("kind"), "status": p.get("status"), "url": p.get("url"),
+                                         "error": p.get("error")} for p in pubs]},
+            "at": iso(c.published_at or c.updated_at or c.created_at)}
+
+
+@router.get("/teams/{key}/changes")
+async def team_changes(key: str, limit: int = Query(200, ge=1, le=1000), principal: Principal = Depends(current_principal),
+                       db: AsyncSession = Depends(get_db)):
+    """Everything this room added to or changed on the client's website, newest first, from real rows only:
+    articles (draft → approval → published → verified, or why not), code patches / pull requests, search-engine
+    pings and other external effects the agents made (the audit log of side-effect tools)."""
+    from aentazo.models import AuditLog, ContentItem
+
+    reg = get_registry()
+    team = _team_or_404(reg, key)
+    kinds = _team_kinds(reg, team)
+    runs = await _recent_runs(db, principal.tenant_id, 500)
+    names = {w.name for w in team.workflows}
+    pipe_ids = {p.id for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == principal.tenant_id))).scalars() if p.name in names}
+    room_runs = {str(r.id) for r in runs if r.pipeline_id in pipe_ids or (_run_kinds(r) & kinds)}
+    waiting = {str(r.id) for r in runs if r.status == "awaiting_approval"}
+
+    checks: dict[str, dict[str, Any]] = {}
+    ds = (await db.execute(select(Dataset).where(Dataset.tenant_id == principal.tenant_id, Dataset.slug == "seo-live-checks"))).scalar_one_or_none()
+    for r in await _records(db, ds, 2000):
+        if r.get("content_id"):
+            checks.setdefault(str(r["content_id"]), r)
+
+    changes: list[dict[str, Any]] = []
+    if team.key in ("seo", "content") or "blog_writer" in kinds:
+        rows = (await db.execute(select(ContentItem).where(ContentItem.tenant_id == principal.tenant_id)
+                                 .order_by(ContentItem.updated_at.desc()).limit(limit))).scalars()
+        changes += [_article_change(c, checks, waiting) for c in rows if not room_runs or c.run_id is None or str(c.run_id) in room_runs]
+
+    logs = (await db.execute(select(AuditLog).where(AuditLog.tenant_id == principal.tenant_id, AuditLog.action.in_(list(EFFECT_TOOLS)))
+                             .order_by(AuditLog.created_at.desc()).limit(limit))).scalars()
+    for a in logs:
+        if a.entity_id not in room_runs:
+            continue
+        d = a.detail or {}
+        kind = EFFECT_TOOLS[a.action]
+        ok = not d.get("error") and str(d.get("status") or "ok") not in ("failed", "error")
+        title = {"code_patch": "Code change to your site", "indexnow": "Search engines told about new URLs", "publish": "Delivered to a connection",
+                 "notify": "Team notified", "crm_push": "Sent to an external system"}[kind]
+        changes.append({"id": f"audit:{a.id}", "kind": kind, "title": title, "state": ("done" if ok else "failed"),
+                        "reason": None if ok else str(d.get("error") or d.get("status"))[:300],
+                        "url": d.get("pr_url") or d.get("url"), "run_id": a.entity_id, "content_id": None, "target": None,
+                        "detail": {k: v for k, v in d.items() if k in ("files", "dry_run", "branch", "submitted", "urls", "status", "pr_url", "agent")},
+                        "at": iso(a.created_at), "by": a.actor_id})
+    changes.sort(key=lambda c: c.get("at") or "", reverse=True)
+    counts: dict[str, int] = {}
+    for c in changes:
+        counts[c["state"]] = counts.get(c["state"], 0) + 1
+    return {"team": key, "items": changes[:limit], "counts": counts}
+
+
+# ---------------------------------------------------------------- quick settings (simple customisation)
+class QuickSettingsBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    values: dict[str, Any] = Field(default_factory=dict)
+
+
+def _quick_fields(reg: Registry, team: Team, agents: dict[str, Agent]) -> list[dict[str, Any]]:
+    """Each quick setting with the type / options / limits of its first target and its current value (the first
+    activated agent's value, else the default). Plain language only; the full forms stay on each agent."""
+    from aentazo.harness.bridge import config_schema
+
+    out = []
+    for q in team.quick_settings:
+        agent_key, setting = q["targets"][0].split(".")
+        spec = next(f for f in config_schema(reg.get(agent_key), reg) if f["key"] == setting)
+        value = spec.get("default")
+        for t in q["targets"]:
+            a, k = t.split(".")
+            if a in agents and k in (agents[a].config or {}):
+                value = agents[a].config[k]
+                break
+        out.append({**{k: v for k, v in spec.items() if k in ("type", "options", "min", "max", "placeholder")},
+                    "key": q["key"], "label": q["label"], "help": q["help"] or spec.get("help") or "", "value": value,
+                    "agents": sorted({reg.get(t.split(".")[0]).name for t in q["targets"]})})  # type: ignore[union-attr]
+    return out
+
+
+@router.get("/teams/{key}/settings")
+async def get_quick_settings(key: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    reg = get_registry()
+    team = _team_or_404(reg, key)
+    agents = await _agents_by_kind(db, principal.tenant_id)
+    return {"team": key, "activated": all(k in agents for k in team.agents), "fields": _quick_fields(reg, team, agents)}
+
+
+@router.put("/teams/{key}/settings")
+async def put_quick_settings(key: str, body: QuickSettingsBody, principal: Principal = Depends(require("agents.manage")),
+                             db: AsyncSession = Depends(get_db)):
+    """Save the room's quick settings: each value goes to every agent setting it targets, validated like a normal
+    agent save, and each changed agent gets ONE new version (restorable) noted "Quick settings"."""
+    from aentazo.api.agents import _snapshot, check_config
+
+    reg = get_registry()
+    team = _team_or_404(reg, key)
+    agents = await _agents_by_kind(db, principal.tenant_id)
+    known = {q["key"]: q for q in team.quick_settings}
+    unknown = [k for k in body.values if k not in known]
+    if unknown:
+        raise ApiError(422, "unknown_setting", f"Not a setting of this room: {', '.join(unknown)}")
+    pending: dict[str, dict[str, Any]] = {}
+    for k, v in body.values.items():
+        for t in known[k]["targets"]:
+            a, s = t.split(".")
+            if a in agents:
+                pending.setdefault(a, dict(agents[a].config or {}))[s] = v
+    if not pending:
+        raise ApiError(409, "not_activated", "Activate the room first: its agents do not exist in this workspace yet.")
+    changed = []
+    for a, cfg in pending.items():
+        agent = agents[a]
+        try:
+            new_cfg = await check_config(db, principal.tenant_id, agent.kind, cfg, require_fields=False)
+        except ApiError as exc:
+            raise ApiError(exc.status, exc.code, f"{agent.name}: {exc.message}", exc.details) from exc
+        if new_cfg != (agent.config or {}):
+            agent.config = new_cfg
+            agent.version = (agent.version or 1) + 1
+            agent.updated_at = utcnow()
+            _snapshot(db, agent, principal.user.id, "Quick settings")
+            changed.append(agent.name)
+    audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="team.settings", entity="team",
+          entity_id=key, detail={"message": f"{team.name} quick settings saved" + (f": {', '.join(changed)} updated" if changed else " (no change)"),
+                                 "settings": sorted(body.values)})
+    await db.commit()
+    return {"team": key, "changed": changed, "fields": _quick_fields(reg, team, await _agents_by_kind(db, principal.tenant_id))}

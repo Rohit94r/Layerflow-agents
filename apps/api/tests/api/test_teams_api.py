@@ -6,6 +6,7 @@ from __future__ import annotations
 from tests.harness_helpers import activate
 
 API = "/api/v1"
+ROOMS_WITH_SETTINGS = ("seo", "leads", "content", "quality", "platform", "scraper", "images")
 
 
 async def test_registry_and_teams_before_activation(authed):
@@ -191,3 +192,80 @@ async def test_builtin_playbooks_update_unless_the_owner_edited_them(authed):
     async with session_factory()() as db:
         assert "50-60 characters" in (await row(db, "headline-craft")).body
         assert (await row(db, "on-page-basics")).body == "the owner's own procedure"
+
+
+async def test_room_autopilot_stop_and_website_changes(authed):
+    from aentazo.core.db import session_factory
+    from aentazo.models import ContentItem, Tenant
+    from sqlalchemy import select
+
+    assert (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True})).status_code == 409, "not activated yet"
+    await activate(authed, "seo")
+    on = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True, "mode": "continuous", "every_minutes": 20})).json()
+    assert {w["key"] for w in on["workflows"]} == {"seo_content_team", "seo_site_team"}
+    assert all(w["trigger"] == "continuous" and w["every_minutes"] == 20 and w["enabled"] for w in on["workflows"])
+    team = (await authed.get(f"{API}/teams/seo")).json()
+    assert all(w["autopilot"] and w["every_minutes"] == 20 for w in team["workflows"])
+    off = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": False})).json()
+    assert not any(w["enabled"] for w in off["workflows"])
+    assert (await authed.post(f"{API}/teams/seo/stop")).json() == {"team": "seo", "stopped": 0}
+
+    async with session_factory()() as db:
+        tenant = (await db.execute(select(Tenant))).scalars().first()
+        db.add(ContentItem(tenant_id=tenant.id, title="Held one", slug="held-one", status="draft",
+                           quality={"passed": False, "checks": [{"key": "facts", "ok": False, "detail": "2 numbers have no source"}]}))
+        db.add(ContentItem(tenant_id=tenant.id, title="Live one", slug="live-one", status="published",
+                           publications=[{"connection_name": "Blog", "status": "published", "url": "https://x.example/live-one"}]))
+        db.add(ContentItem(tenant_id=tenant.id, title="Rejected one", slug="rejected-one", status="rejected", reject_reason="Off brand"))
+        await db.commit()
+    changes = (await authed.get(f"{API}/teams/seo/changes")).json()
+    by = {c["title"]: c for c in changes["items"]}
+    assert by["Held one"]["state"] == "held" and "2 numbers have no source" in by["Held one"]["reason"]
+    assert by["Live one"]["state"] == "published" and by["Live one"]["url"] == "https://x.example/live-one"
+    assert by["Rejected one"]["state"] == "rejected" and by["Rejected one"]["reason"] == "Off brand"
+    assert changes["counts"]["held"] == 1
+
+
+async def test_fleet_shows_capacity_and_runs(authed):
+    fleet = (await authed.get(f"{API}/ops/fleet")).json()
+    assert fleet["runs"] == [] and fleet["counts"] == {"queued": 0, "running": 0, "awaiting_approval": 0}
+    assert fleet["capacity"]["model_max_inflight"] >= 1 and fleet["model"]["provider"] == "mock"
+    assert any("No worker" in a for a in fleet["advice"])
+
+
+async def test_quick_settings_set_several_agents_at_once_and_version_them(authed):
+    from aentazo.harness.registry import get_registry
+
+    assert all(get_registry().teams[k].quick_settings for k in ROOMS_WITH_SETTINGS), "every room has simple settings"
+    before = (await authed.get(f"{API}/teams/seo/settings")).json()
+    assert before["activated"] is False and {f["key"] for f in before["fields"]} >= {"website", "topics_per_run", "max_words"}
+    assert (await authed.put(f"{API}/teams/seo/settings", json={"values": {"max_words": 2000}})).status_code == 409
+
+    report = await activate(authed, "seo")
+    ids = {a["key"]: a["id"] for a in report["agents"]}
+    out = (await authed.put(f"{API}/teams/seo/settings", json={"values": {"max_words": 2000, "tone": "friendly",
+                                                                        "house_rules": "Never mention competitors."}})).json()
+    assert set(out["changed"]) >= {"Blog Writer", "Quality & Fact Gate"} or len(out["changed"]) >= 2
+    fields = {f["key"]: f for f in out["fields"]}
+    assert fields["max_words"]["value"] == 2000 and fields["tone"]["value"] == "friendly"
+    for key in ("blog_writer", "quality_fact_gate"):
+        agent = (await authed.get(f"{API}/agents/{ids[key]}")).json()
+        assert agent["config"]["max_words"] == 2000, f"{key} got the shared value"
+        versions = (await authed.get(f"{API}/agents/{ids[key]}/versions")).json()["items"]
+        assert versions[0]["note"] == "Quick settings", "a restorable version per agent"
+    bad = await authed.put(f"{API}/teams/seo/settings", json={"values": {"nope": 1}})
+    assert bad.status_code == 422
+
+
+async def test_rooms_link_up_when_activated_later(authed):
+    """SEO first: its Topic Finder has no competitor dataset yet. Activating the Web Scraper Room fills that empty
+    reference (and never overwrites a value the client chose)."""
+    seo = await activate(authed, "seo")
+    tf = next(a for a in seo["agents"] if a["key"] == "topic_finder")
+    assert not (await authed.get(f"{API}/agents/{tf['id']}")).json()["config"].get("competitor_topics_dataset")
+    scraper = await activate(authed, "scraper")
+    ds = next(d for d in scraper["datasets"] if d["slug"] == "scraper-competitor-topics")
+    assert "Topic / Blog Finder.competitor_topics_dataset" in scraper["linked"]
+    agent = (await authed.get(f"{API}/agents/{tf['id']}")).json()
+    assert agent["config"]["competitor_topics_dataset"] == ds["id"]
+    assert (await activate(authed, "scraper"))["linked"] == [], "already linked: nothing changes"

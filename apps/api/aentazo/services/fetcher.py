@@ -13,6 +13,7 @@ import asyncio
 import hashlib
 import ipaddress
 import json
+import re
 import socket
 import time
 from collections.abc import Awaitable, Callable
@@ -328,6 +329,49 @@ class Fetcher:
         if use_cache and res.status == 200:
             self._cache_put(url, res)
         return res
+
+    async def probe(self, url: str, *, respect_robots: bool = True, max_redirects: int = 3) -> dict[str, object]:
+        """Size and type of a file without downloading it: a HEAD request, or a 1-byte ranged GET when the server refuses
+        HEAD or does not say how long the file is. Same SSRF guard, robots.txt check and per-domain rate limit as a page fetch.
+        Returns {status, final_url, content_type, bytes, blocked_by_robots}; an HTTP error is a status, not an exception."""
+        if respect_robots and not await self.allowed_by_robots(url):
+            return {"status": None, "final_url": url, "content_type": None, "bytes": None, "blocked_by_robots": True}
+        current = url
+        status, headers, total = 0, {}, None
+        for method in ("HEAD", "GET"):
+            for _hop in range(max_redirects + 1):
+                await self.check_url(current)
+                host = (urlsplit(current).hostname or "").lower()
+                async with self._global:
+                    lock = await self._rate_limit(host)
+                    try:
+                        try:
+                            req_headers = {"Range": "bytes=0-0"} if method == "GET" else None
+                            async with self._client.stream(method, current, headers=req_headers) as resp:
+                                if resp.is_redirect and resp.headers.get("location"):
+                                    current = urljoin(current, resp.headers["location"])
+                                    continue
+                                status = resp.status_code
+                                headers = {k.lower(): v for k, v in resp.headers.items()}
+                        except httpx.TimeoutException as exc:
+                            raise FetchError("Timed out", kind="network") from exc
+                        except httpx.HTTPError as exc:
+                            raise FetchError(f"Network error: {exc.__class__.__name__}", kind="network") from exc
+                    finally:
+                        self._domain_last[host] = time.monotonic()
+                        lock.release()
+                break
+            if not status:
+                raise FetchError("Too many redirects", kind="http")
+            rng = re.search(r"/(\d+)\s*$", headers.get("content-range", ""))
+            length = headers.get("content-length", "")
+            total = int(rng.group(1)) if rng else (int(length) if length.isdigit() and status != 206 else None)
+            refused = status >= 400 and status != 404
+            if method == "HEAD" and (refused or (status < 400 and total is None)):
+                continue  # HEAD refused or silent about the length: try one ranged GET
+            break
+        return {"status": status, "final_url": current, "content_type": headers.get("content-type", "").split(";")[0].strip().lower() or None,
+                "bytes": total, "blocked_by_robots": False}
 
     async def send(
         self,

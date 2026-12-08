@@ -146,7 +146,7 @@ datasets:
   - slug: seo-topic-ideas
     name: Blog topic ideas
     key_field: keyword
-    description: Blog topics proposed from your own website, with the intent and the angle each one takes.
+    description: The topic backlog. Every idea proposed from your own website, with its intent, angle and status (queued until written; set a row to dropped to never write it).
     fields:
       - {key: keyword, label: Topic, type: text}
       - {key: intent, label: Intent, type: text}
@@ -154,6 +154,8 @@ datasets:
       - {key: priority, label: Priority, type: number}
       - {key: source, label: Found by, type: text}
       - {key: website, label: Website, type: url}
+      - {key: status, label: Status (queued / written / dropped), type: text}
+      - {key: suggested_at, label: Suggested on, type: date}
   - slug: seo-gsc-opportunities
     name: Search Console opportunities
     key_field: key
@@ -198,7 +200,8 @@ datasets:
 defaults:
   site_crawler: {audit_dataset: "@seo-audit", geo_dataset: "@seo-geo-audit"}
   keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan", local_dataset: "@seo-local-facts"}
-  topic_finder: {page_plan_dataset: "@seo-page-plan", ideas_dataset: "@seo-topic-ideas", gsc_dataset: "@seo-gsc-opportunities"}
+  topic_finder: {page_plan_dataset: "@seo-page-plan", ideas_dataset: "@seo-topic-ideas", gsc_dataset: "@seo-gsc-opportunities",
+                 competitor_topics_dataset: "@scraper-competitor-topics"}
   internal_linking: {page_plan_dataset: "@seo-page-plan"}
   publisher_verifier: {live_checks_dataset: "@seo-live-checks"}
   growth_advisor: {audit_dataset: "@seo-audit", keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan",
@@ -235,3 +238,19 @@ workflows:
       - schema_agent
       - internal_linking
       - growth_advisor
+
+# The few plain settings shown at the top of the room (one value can set several agents). Everything else stays on
+# each agent's Customise page.
+quick_settings:
+  - {key: website, label: Your website, help: "The site the room audits, writes for and links to.", targets: [site_crawler.site_url, blog_writer.site_url]}
+  - {key: topics_per_run, label: Articles per run, help: "How many topics the writer gets each run.", targets: [topic_finder.topics_per_run]}
+  - {key: ideas_per_run, label: New topic ideas per run, targets: [topic_finder.ideas_per_run]}
+  - {key: feeds, label: News / RSS feeds to watch, targets: [topic_finder.feeds]}
+  - {key: tone, label: Writing tone, targets: [blog_writer.tone]}
+  - {key: audience, label: Who you write for, targets: [blog_writer.audience]}
+  - {key: min_words, label: Shortest article (words), targets: [blog_writer.min_words, quality_fact_gate.min_words]}
+  - {key: max_words, label: Longest article (words), targets: [blog_writer.max_words, quality_fact_gate.max_words]}
+  - {key: banned_phrases, label: Words never to use, targets: [blog_writer.banned_phrases, quality_fact_gate.banned_phrases]}
+  - {key: house_rules, label: House rules for the writer, targets: [blog_writer.custom_instructions]}
+  - {key: approve_publish, label: Ask me before anything is published, targets: [publisher_verifier.approve_publish]}
+  - {key: max_pages, label: Pages to audit per crawl, targets: [site_crawler.max_pages]}

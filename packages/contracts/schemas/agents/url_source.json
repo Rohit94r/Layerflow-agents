@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/url_source.json",
+  "title": "Page Source",
+  "input": {
+    "description": "Items with URLs (kept as they are) or nothing.",
+    "type": "object"
+  },
+  "output": {
+    "description": "Incoming items plus one item per page chosen from the settings.",
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string"
+      }
+    }
+  }
+}

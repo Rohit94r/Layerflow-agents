@@ -49,7 +49,27 @@ def standard_fields(m: Manifest, reg: Registry) -> list[dict[str, Any]]:
                 continue
             fields.append({"key": k, "label": BUDGET_LABEL[k], "type": "number", "default": default, "min": 1, "max": BUDGET_CEILING[k],
                            "group": "budget"})
+    team = [m, *(reg.get(st.use) for st in reg.composition_of(m.key) if st.use != SELF)]
+    roles = sorted({x.model for x in team if x is not None and x.model in ("fast", "writer")})
+    if roles:
+        fields.append({"key": "custom_instructions", "label": "House rules for this agent", "type": "textarea", "default": "",
+                       "group": "tuning", "placeholder": "e.g. Write for parents of 12th-grade students. Never mention competitor brands.",
+                       "help": "Added to the instructions of every step of this agent that uses a model. Evidence and safety rules still win."})
+        for role in roles:
+            fields.append({"key": f"model_{role}", "label": f"Model for {'writing' if role == 'writer' else 'quick'} steps", "type": "model",
+                           "default": "", "group": "tuning",
+                           "help": f"Any model installed on your model server. Empty = the workspace's {role} model."})
+        fields.append({"key": "creativity", "label": "Creativity", "type": "select", "default": "auto", "group": "tuning", "required": True,
+                       "options": [{"value": "auto", "label": "Per step (recommended)"}, {"value": "precise", "label": "Precise (temperature 0.1)"}, {"value": "balanced", "label": "Balanced (0.4)"},
+                                   {"value": "creative", "label": "Creative (0.8)"}],
+                       "help": "Applies to writing steps; extraction and classification always stay precise."})
+        fields.append({"key": "parallel_calls", "label": "Model calls at the same time", "type": "number", "default": 2, "min": 1, "max": 8,
+                       "group": "tuning", "help": "How many independent pieces (article sections, items) this agent writes at once. "
+                                                  "Keep at or below your model server's OLLAMA_NUM_PARALLEL."})
     return [f for f in fields if f["key"] not in own]
+
+
+CREATIVITY = {"precise": 0.1, "balanced": 0.4, "creative": 0.8}
 
 
 def config_schema(m: Manifest, reg: Registry) -> list[dict[str, Any]]:

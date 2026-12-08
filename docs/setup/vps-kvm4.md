@@ -35,11 +35,18 @@ To do it by hand instead: `cp .env.example .env`, then fill in `DOMAIN`, `APP_BA
 | `OLLAMA_MEM_LIMIT` | 20g | **10g** | leaves room for the API, worker, web and the OS (the database is on Neon) |
 | `OLLAMA_MAX_LOADED_MODELS` | 3–4 | **2** | the 3B fast model and the embedder stay warm; the 7B writer loads on demand |
 | `OLLAMA_KEEP_ALIVE` | 24h | **30m** | frees the writer's ~4.7 GB between jobs |
-| `OLLAMA_NUM_PARALLEL` | 2 | **1** | one long article at a time |
-| `MODEL_CONCURRENCY` | 1–2 | **1** | no model queue contention |
+| `OLLAMA_NUM_PARALLEL` | 4 | **2** | two model requests served at once (two article sections, or two rooms) |
+| `MODEL_CONCURRENCY` | 3–4 | **2** | runs that work at the same time; a run spends much of its time fetching pages, so 2 keeps the model busy |
+| `AGENT_PARALLELISM` | 2–4 | **2** | independent model calls one agent makes at once (article sections) |
+| `MODEL_MAX_INFLIGHT` | = `OLLAMA_NUM_PARALLEL` | **2** | the worker never queues more requests on Ollama than it serves at once |
 | Writer | 7B / 14B | **qwen2.5:7b-instruct (Q4)** | 14B needs more RAM than a KVM 4 has to spare |
 | `WORKER_POLL_INTERVAL_S` | 2 | **2** (15 on the Neon free tier) | see [neon.md](neon.md) |
 | Expected article time | 3–8 min | **6–15 min** | about 1.5–2× slower on 4 vCPU |
+
+Watch the effect on the dashboard's **Fleet (live)** page: runs working and queued, run lanes, models loaded in
+memory and tokens per second. If runs sit in "Queued" while the server has spare CPU and memory, raise
+`MODEL_CONCURRENCY` (and `OLLAMA_NUM_PARALLEL` / `MODEL_MAX_INFLIGHT` together) and restart the worker. See
+[../platform/autopilot.md](../platform/autopilot.md).
 
 ## 3. Verify (all must pass before calling the VPS "done")
 

@@ -306,25 +306,39 @@ function DatasetPicker({ id, value, onChange, disabled }: { id: string; value: s
   );
 }
 
+interface ModelsInfo {
+  available: string[];
+  effective: { fast: string; writer: string };
+  reachable: boolean;
+}
+
+/** Model roles plus every model actually installed on the model server (GET /settings/models). An empty value
+ *  (fields whose default is "") means "the workspace default for this role". */
 function ModelPicker({ id, field, value, onChange, disabled }: { id: string; field: ConfigField; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const models = useQuery({ queryKey: ["settings-models"], queryFn: () => get<ModelsInfo>("/settings/models"), staleTime: 60_000 });
+  const eff = models.data?.effective;
+  const allowEmpty = field.default === "";
   const opts = field.options?.length
     ? field.options
     : [
-        { value: "fast", label: "Fast · qwen2.5:7b" },
-        { value: "writer", label: "Writer · qwen2.5:14b" },
+        ...(allowEmpty ? [{ value: "", label: "Workspace default" }] : []),
+        { value: "fast", label: `Fast role${eff ? ` · ${eff.fast}` : ""}` },
+        { value: "writer", label: `Writer role${eff ? ` · ${eff.writer}` : ""}` },
+        ...(models.data?.available ?? []).map((m) => ({ value: m, label: `${m} (installed)` })),
       ];
   const custom = !opts.some((o) => o.value === value);
   return (
     <div className="flex max-w-lg flex-wrap gap-2">
-      <Select id={id} className="max-w-[240px]" value={custom ? "__custom" : value} onChange={(e) => onChange(e.target.value === "__custom" ? "" : e.target.value)} disabled={disabled}>
+      <Select id={id} className="max-w-[300px]" value={custom ? "__custom" : value} onChange={(e) => onChange(e.target.value === "__custom" ? " " : e.target.value)} disabled={disabled}>
         {opts.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option key={o.value || "default"} value={o.value}>
             {o.label}
           </option>
         ))}
-        <option value="__custom">Custom model tag…</option>
+        <option value="__custom">Other model tag…</option>
       </Select>
-      {custom ? <Input className="max-w-[220px] font-mono text-[12px]" value={value} placeholder="llama3.1:8b" onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label="Model tag" /> : null}
+      {custom ? <Input className="max-w-[220px] font-mono text-[12px]" value={value.trim()} placeholder="llama3.1:8b" onChange={(e) => onChange(e.target.value)} disabled={disabled} aria-label="Model tag" /> : null}
+      {models.data && !models.data.reachable ? <span className="text-[11.5px] text-warn">Model server unreachable: installed models unknown</span> : null}
     </div>
   );
 }

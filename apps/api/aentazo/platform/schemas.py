@@ -126,7 +126,8 @@ class StepWrite(Body):
 
 
 class TriggerWrite(Body):
-    type: Literal["manual", "schedule", "webhook"] = "manual"
+    # continuous = autopilot: run again every_minutes after the previous run ends (24/7)
+    type: Literal["manual", "schedule", "webhook", "continuous"] = "manual"
     every_minutes: int | None = Field(default=None, ge=5, le=60 * 24 * 31)
 
 

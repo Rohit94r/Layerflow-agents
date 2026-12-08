@@ -32,6 +32,7 @@ config:
   - {key: max_urls, label: Max sources collected, type: number, default: 30, min: 1, max: 300}
   - {key: results_per_query, label: Results per news search, type: number, default: 5, min: 1, max: 20}
   - {key: search_hours, label: News from the last (hours), type: number, default: 720, min: 1, max: 8760}
+  - {key: widen_search, label: "No recent news for a topic: search the last year", type: boolean, default: true}
   - {key: same_site, label: Only links on the same site as each start page, type: boolean, default: true}
   - {key: include_start_pages, label: Use the start pages themselves as sources, type: boolean, default: true}
   - {key: max_feed_items, label: Max entries per feed, type: number, default: 20, min: 1, max: 200}
@@ -48,6 +49,7 @@ config:
   - {key: gsc_topics, label: Topics taken from Search Console per run, type: number, default: 5, min: 0, max: 30}
   - {key: ideas_dataset, label: Topic ideas dataset, type: dataset, default: ""}
   - {key: ideas_per_run, label: Topic ideas per run, type: number, default: 8, min: 1, max: 30}
+  - {key: competitor_topics_dataset, label: Competitor topics dataset (Web Scraper Room), type: dataset, default: "", help: "New competitor posts become topic ideas when they match your site's subjects."}
   - {key: ideas_always, label: Also suggest ideas when a city page plan exists, type: boolean, default: false}
 sample_input: {text: "btech colleges in pune"}
 version: 1.0.0

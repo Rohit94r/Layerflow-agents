@@ -1,0 +1,23 @@
+key: url_source
+name: "Page Source"
+team: scraper
+kind: subagent
+group: collect
+order: 12
+description: "Chooses the pages to read: the ones handed over by the previous step, else your listed pages, the website's sitemap and the URLs of a dataset, de-duplicated and capped."
+plain_language: "Decides which pages to look at."
+doing: "Choosing the pages to read"
+avatar: {color: "#0891b2", accessory: cap}
+base: web_scraper
+runner: aentazo.subagents.collect.url_source.run
+contract: packages/contracts/schemas/agents/url_source.json
+model: none
+tools_allowlist: [dataset.query, sitemap.read, web.fetch]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 40, timeout_s: 600, max_items: 2000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

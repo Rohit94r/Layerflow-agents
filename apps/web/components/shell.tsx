@@ -14,7 +14,10 @@ import {
   Database,
   DoorOpen,
   FileText,
+  Gauge,
   HeartPulse,
+  Image as ImageIcon,
+  ScanSearch,
   Home,
   KeyRound,
   LayoutGrid,
@@ -73,6 +76,7 @@ const isGroup = (e: NavEntry): e is NavGroup => "items" in e;
 function buildNav(opts: { admin: boolean }): NavEntry[] {
   const nav: NavEntry[] = [
     { href: "/", label: "Home", icon: Home },
+    { href: "/fleet", label: "Fleet (live)", icon: Gauge },
     {
       key: "rooms",
       label: "Rooms",
@@ -81,6 +85,8 @@ function buildNav(opts: { admin: boolean }): NavEntry[] {
         { href: "/teams", label: "All rooms", icon: LayoutGrid },
         { href: "/teams/seo", label: "SEO Room", icon: TrendingUp },
         { href: "/teams/leads", label: "Lead Room", icon: Users },
+        { href: "/teams/scraper", label: "Web Scraper Room", icon: ScanSearch },
+        { href: "/teams/images", label: "Image Room", icon: ImageIcon },
         { href: "/keyword-map", label: "Keyword map", icon: MapIcon },
         { href: "/leads", label: "Leads", icon: Target },
       ],

@@ -116,6 +116,8 @@ export interface ConfigField {
   hidden?: boolean; // filled by the server (e.g. OAuth token), never shown in the form
   min?: number;
   max?: number;
+  /** harness | budget | tuning (agent settings sections) */
+  group?: string;
 }
 
 export interface AgentType {
@@ -207,7 +209,7 @@ export interface PipelineStep {
 }
 
 export interface PipelineTrigger {
-  type: "manual" | "schedule" | "webhook";
+  type: "manual" | "schedule" | "webhook" | "continuous";
   every_minutes?: number | null; // schedule
   webhook_url?: string | null; // read-only, filled by API for webhook triggers
 }
@@ -231,7 +233,7 @@ export interface PipelineWrite {
   name: string;
   description?: string;
   steps: { id?: string; agent_id: string; overrides?: Record<string, unknown> }[];
-  trigger: { type: "manual" | "schedule" | "webhook"; every_minutes?: number | null };
+  trigger: { type: "manual" | "schedule" | "webhook" | "continuous"; every_minutes?: number | null };
   require_approval?: boolean;
   enabled?: boolean;
 }

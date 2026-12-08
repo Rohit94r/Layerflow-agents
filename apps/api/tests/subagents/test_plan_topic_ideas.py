@@ -38,3 +38,43 @@ async def test_no_site_is_skipped(tenant):
     async with agent_call(tenant, "topic_ideas", config={}, domain="") as call:
         out = await run_agent(call, [])
     assert out == []
+
+
+async def test_second_run_is_never_empty_the_ideas_dataset_is_a_backlog(tenant):
+    """Run 1 suggests ideas and queues them; the writer publishes one; run 2 marks it written, hands the rest of the
+    backlog over first and never re-suggests a queued or written topic."""
+    from tests.agents.seo_team_helpers import make_content, make_dataset
+
+    fields = [{"key": k, "label": k, "type": "text"} for k in ("keyword", "intent", "angle", "source", "status", "suggested_at")]
+    ds = await make_dataset(tenant, "seo-topic-ideas", "keyword", fields, [])
+    cfg = {"site_url": "https://facts.example.com", "ideas_dataset": ds}
+    async with agent_call(tenant, "topic_ideas", config=cfg, domain="facts.example.com", persist=True) as call:
+        first = [i for i in await run_agent(call, []) if i.data.get("plan_item")]
+    assert first
+    done = first[0].data["keyword"]
+    await make_content(tenant, done.title(), "body", slug=done.replace(" ", "-"))
+
+    async with agent_call(tenant, "topic_ideas", config=cfg, domain="facts.example.com", persist=True) as call:
+        second = [i for i in await run_agent(call, []) if i.data.get("plan_item")]
+        rows = {r["keyword"]: r for r in await call.tool("dataset.query", dataset_id=ds, limit=100)}
+    assert second, "the second run still has work: the queued backlog"
+    keywords = [i.data["keyword"] for i in second]
+    assert done not in keywords, "a written topic is never handed to the writer again"
+    assert {i.data["keyword"] for i in first[1:]} <= set(keywords), "unwritten ideas from run 1 are queued first"
+    assert rows[done]["status"] == "written"
+    assert all(rows[k]["status"] == "queued" for k in keywords)
+
+
+async def test_competitor_topics_become_ideas_only_when_on_topic(tenant):
+    from tests.agents.seo_team_helpers import make_dataset
+
+    fields = [{"key": k, "label": k, "type": "text"} for k in ("keyword", "competitor", "source_url", "status")]
+    rows = [{"keyword": "engineering colleges placement record", "competitor": "rival.example", "source_url": "https://rival.example/a"},
+            {"keyword": "cheap crypto casino bonus", "competitor": "rival.example", "source_url": "https://rival.example/b"}]
+    comp = await make_dataset(tenant, "scraper-competitor-topics", "keyword", fields, rows)
+    cfg = {"site_url": "https://facts.example.com", "competitor_topics_dataset": comp, "ideas_per_run": 30}
+    async with agent_call(tenant, "topic_ideas", config=cfg, domain="facts.example.com", persist=True) as call:
+        out = [i for i in await run_agent(call, []) if i.data.get("plan_item")]
+    by_source = {i.data["keyword"]: i.data["idea_source"] for i in out}
+    assert "cheap crypto casino bonus" not in by_source, "off-topic competitor posts are ignored"
+    assert by_source.get("engineering colleges placement record") == "competitor", by_source

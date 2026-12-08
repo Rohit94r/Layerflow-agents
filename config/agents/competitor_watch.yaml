@@ -1,0 +1,33 @@
+key: competitor_watch
+name: Competitor Content Watch
+team: scraper
+kind: primary
+order: 40
+description: "Reads competitor feeds and sitemaps, finds posts it has not seen before and records title, URL, date and competitor. Every new post also becomes a topic row the SEO room's Topic Finder can use as a search query."
+plain_language: Tells you what your competitors published since last time, and feeds those topics to the SEO room.
+doing: Reading competitor sites for new posts
+avatar: {color: "#be123c", accessory: headset}
+base: web_scraper
+runner: aentazo.agents.scraper.competitor_watch.run
+contract: packages/contracts/schemas/agents/competitor_watch.json
+model: none
+tools_allowlist: [web.fetch, rss.read, sitemap.read, dataset.query, dataset.upsert]
+budgets: {max_model_calls: 2, max_tokens: 4000, max_tool_calls: 1500, timeout_s: 3600, max_items: 1000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, schedule]
+effect: none
+config:
+  - {key: competitor_sites, label: Competitor sites or feeds, type: string_list, default: [], placeholder: "https://competitor.example.com", help: "A site URL (its feeds and sitemap are found) or a feed URL."}
+  - {key: use_sitemap, label: Also read the sitemap, type: boolean, default: true}
+  - {key: include_patterns, label: Sitemap URLs that are posts, type: string_list, default: [], placeholder: "/blog/*", help: "Empty = paths such as /blog/, /news/, /article/ or a year."}
+  - {key: exclude_patterns, label: Skip URLs matching, type: string_list, default: []}
+  - {key: max_posts, label: Max feed entries per site, type: number, default: 200, min: 1, max: 1000}
+  - {key: max_title_fetches, label: Pages read for titles per site and run, type: number, default: 20, min: 0, max: 200}
+  - {key: topic_days, label: "Baseline run: topics only from posts newer than (days)", type: number, default: 30, min: 1, max: 365}
+  - {key: posts_dataset, label: Seen posts dataset, type: dataset, default: ""}
+  - {key: topics_dataset, label: Competitor topics dataset, type: dataset, default: "", help: "The SEO room's Topic Finder can use these as search queries."}
+sample_input: {url: "https://competitor.example.com"}
+version: 1.0.0

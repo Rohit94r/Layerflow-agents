@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/deep_crawler.json",
+  "title": "Deep Crawler",
+  "input": {
+    "description": "Nothing (start URLs and the sitemap come from the settings) or items with URLs to start from.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per page that loaded (HTTP < 400, HTML). Failed and robots-blocked pages are in the report and the crawl dataset.",
+    "type": "object",
+    "required": [
+      "url",
+      "depth",
+      "status"
+    ],
+    "properties": {
+      "url": {
+        "type": "string",
+        "minLength": 1
+      },
+      "depth": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "status": {
+        "type": "integer"
+      },
+      "title": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "h1": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "meta_description": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "word_count": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "links_out": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "found_on": {
+        "type": "string"
+      },
+      "fetched_at": {
+        "type": "string"
+      },
+      "fingerprint": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "duplicate_of": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  }
+}

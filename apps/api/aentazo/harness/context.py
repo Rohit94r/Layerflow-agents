@@ -108,6 +108,10 @@ class AgentCall:
         async with session_factory()() as db:
             ref = await get_prompt(db, self.tenant.id, pkey)
         body = ref.body or f"You are the {m.name} agent. {m.description}"
+        house = str(self.setting("custom_instructions", "") or "").strip()
+        if house:
+            body = (f"{body}\n\nCLIENT HOUSE RULES (follow them; if one conflicts with the evidence or safety rules above, those "
+                    f"rules win):\n{house[:3000]}")
         if key is None:
             brain = await self._brain_context()
             if brain:
@@ -162,9 +166,15 @@ class AgentCall:
             raise
         tokens_before = self.rctx.model_tokens
         fallbacks_before = self.rctx.model_fallbacks
+        if temperature is None:
+            from aentazo.harness.bridge import CREATIVITY
+
+            writing = (role or m.model) == "writer"  # extraction / classification steps keep their own precise setting
+            temperature = CREATIVITY.get(str(self.setting("creativity", "")), m.temperature) if writing else m.temperature
+        if role in ("fast", "writer") and str(self.setting(f"model_{role}", "")).strip():
+            role = str(self.setting(f"model_{role}")).strip()  # the client's model for that role
         obj = await self.rctx.generate(task=task, system=system, prompt=prompt, schema=schema, context=context,
-                                       temperature=m.temperature if temperature is None else temperature, max_tokens=limit,
-                                       model=role, validate=validate)
+                                       temperature=temperature, max_tokens=limit, model=role, validate=validate)
         self.budget.charge_model(self.rctx.model_tokens - tokens_before)
         if self.rctx.model_fallbacks > fallbacks_before:
             self.fallback_used = True
@@ -200,29 +210,47 @@ class AgentCall:
         raise AwaitingApproval(pending, reason=f"{self.manifest.name} wants to {what} ({pending} item(s)). Review and approve to continue.")
 
     # ---------------------------------------------------------------- helpers
-    async def for_each(self, items: list[FlowItem], fn: Callable[[FlowItem], Awaitable[FlowItem | None]], *, label: str) -> list[FlowItem]:
+    async def for_each(self, items: list[FlowItem], fn: Callable[[FlowItem], Awaitable[FlowItem | None]], *, label: str,
+                       concurrency: int | None = None) -> list[FlowItem]:
         """Per-item work: one bad item is flagged and kept; the step fails only when every item failed. Budget and
-        permission errors stop the whole step at once (they are harness decisions, not data problems)."""
+        permission errors stop the whole step at once (they are harness decisions, not data problems).
+
+        `concurrency` > 1 runs that many items at the same time (independent model calls); the output keeps the input
+        order. Default: the `parallel_items` setting, else 1 (sequential)."""
+        import asyncio
+
         from aentazo.platform.tools import ToolNotAllowed
         from aentazo.queue.jobs import JobError, PermanentError
 
-        out: list[FlowItem] = []
-        failures = 0
-        for item in items:
-            await self.check_cancel()
-            await self.rctx.agent_ctx.beat()
+        n = max(1, int(concurrency if concurrency is not None else self.setting("parallel_items", 1) or 1))
+        results: list[tuple[FlowItem | None, bool]] = [(None, False)] * len(items)
+        sem = asyncio.Semaphore(n)
+
+        async def one(i: int, item: FlowItem) -> None:
+            async with sem:
+                await self.check_cancel()
+                await self.rctx.agent_ctx.beat()
+                try:
+                    results[i] = (await fn(item), False)
+                except (BudgetExceeded, ToolNotAllowed):
+                    raise
+                except (JobError, ValueError) as exc:
+                    await self.log(f"{label} failed for '{item.title[:80]}': {str(exc)[:300]}", "warn")
+                    self.flag(item, f"{self.manifest.key}_failed")
+                    results[i] = (item, True)
+
+        if n == 1:
+            for i, item in enumerate(items):
+                await one(i, item)
+        else:
             try:
-                result = await fn(item)
-            except (BudgetExceeded, ToolNotAllowed):
-                raise
-            except (JobError, ValueError) as exc:
-                failures += 1
-                await self.log(f"{label} failed for '{item.title[:80]}': {str(exc)[:300]}", "warn")
-                self.flag(item, f"{self.manifest.key}_failed")
-                out.append(item)
-                continue
-            if result is not None:
-                out.append(result)
+                async with asyncio.TaskGroup() as tg:  # a budget / permission stop cancels the siblings too
+                    for i, it in enumerate(items):
+                        tg.create_task(one(i, it))
+            except* (BudgetExceeded, ToolNotAllowed) as eg:
+                raise eg.exceptions[0] from None
+        out = [r for r, _ in results if r is not None]
+        failures = sum(1 for _, failed in results if failed)
         if items and failures == len(items):
             raise PermanentError(f"{label} failed for every item")
         return out

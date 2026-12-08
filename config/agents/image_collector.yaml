@@ -1,0 +1,42 @@
+key: image_collector
+name: Image Collector
+team: images
+kind: primary
+order: 10
+description: "Collects the images of the pages you point it at (img, srcset, picture, og:image, optional CSS backgrounds) with URL, page, alt, size, format and byte size. Licences are recorded only when the page states them. Copies to workspace media only your own images or clearly open-licensed ones."
+plain_language: Gathers the pictures from pages into a library, with where each came from and what its licence says.
+doing: Collecting images from pages
+avatar: {color: "#db2777", accessory: bow}
+base: image_finder
+runner: aentazo.agents.images.image_collector.run
+contract: packages/contracts/schemas/agents/image_collector.json
+model: none
+tools_allowlist: [image.probe, image.hash, image.upload, dataset.upsert]
+budgets: {max_model_calls: 2, max_tokens: 4000, max_tool_calls: 2500, timeout_s: 3600, max_items: 1000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: start_urls, label: Pages to scan, type: string_list, default: []}
+  - {key: use_sitemap, label: Scan the sitemap pages, type: boolean, default: false}
+  - {key: site_url, label: Website, type: text, default: "", help: "For the sitemap and to know which images are yours. Empty = the workspace website."}
+  - {key: source_dataset, label: Pages from dataset, type: dataset, default: "", help: "For example a crawl table."}
+  - {key: include_patterns, label: Only pages matching, type: string_list, default: []}
+  - {key: exclude_patterns, label: Skip pages matching, type: string_list, default: []}
+  - {key: max_pages, label: Max pages, type: number, default: 50, min: 1, max: 1000}
+  - {key: own_domains, label: Your image domains (CDN), type: string_list, default: [], placeholder: "cdn.example.com"}
+  - {key: min_width, label: Skip images narrower than (px, declared), type: number, default: 32, min: 0, max: 2000}
+  - {key: min_height, label: Skip images shorter than (px, declared), type: number, default: 32, min: 0, max: 2000}
+  - {key: include_css_backgrounds, label: Include inline CSS backgrounds, type: boolean, default: false}
+  - {key: measure_size, label: Measure file size and status, type: boolean, default: true, help: "Headers only, the image is not downloaded."}
+  - {key: max_probe, label: Max images measured per run, type: number, default: 100, min: 0, max: 1000}
+  - {key: dedupe_visual, label: Find near-duplicates (perceptual hash), type: boolean, default: false}
+  - {key: max_hash, label: Max images fingerprinted per run, type: number, default: 50, min: 0, max: 500}
+  - {key: download_to_media, label: Copy own or openly licensed images to workspace media, type: boolean, default: false}
+  - {key: max_downloads, label: Max images copied per run, type: number, default: 25, min: 0, max: 200}
+  - {key: images_dataset, label: Save images to dataset, type: dataset, default: ""}
+sample_input: {url: "https://www.example.com/"}
+version: 1.0.0

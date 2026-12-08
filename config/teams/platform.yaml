@@ -41,3 +41,8 @@ workflows:
     require_approval: false
     steps:
       - review_assistant
+
+quick_settings:
+  - {key: website, label: Website to onboard, targets: [onboarding.site_url]}
+  - {key: max_pages, label: Pages to read, targets: [onboarding.max_pages]}
+  - {key: max_cards, label: Items in the daily review digest, targets: [review_assistant.max_cards]}

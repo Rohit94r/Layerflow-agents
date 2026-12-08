@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/image_audit.json",
+  "title": "Image Inspector",
+  "input": {
+    "description": "Fetched pages of the own website.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per distinct image with its issues, severity and fixes.",
+    "type": "object",
+    "required": [
+      "url",
+      "severity",
+      "issues"
+    ],
+    "properties": {
+      "url": {
+        "type": "string"
+      },
+      "severity": {
+        "enum": [
+          "critical",
+          "major",
+          "minor",
+          "ok"
+        ]
+      },
+      "page_count": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "issues": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "check",
+            "severity",
+            "detail",
+            "fix"
+          ]
+        }
+      },
+      "needs_alt": {
+        "type": "boolean"
+      }
+    }
+  }
+}

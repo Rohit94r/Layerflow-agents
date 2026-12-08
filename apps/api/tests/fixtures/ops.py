@@ -8,7 +8,8 @@
   live.example.com       a client website that receives the signed content.published webhook (POST /hook) and then
                          serves the published page from what it received; /static/match and /static/mismatch are fixed
                          pages for the live checker
-  news.google.com        search results, only for queries containing "leadsfixture" (other modules may serve the rest)
+  news.google.com        search results, only for queries containing "leadsfixture" (other modules may serve the rest);
+                         "evergreenfixture" answers only a one-year search (when:365d)
 """
 
 from __future__ import annotations
@@ -162,6 +163,11 @@ def route(request: httpx.Request) -> httpx.Response | None:
             return _html(live_page(title="Old title nobody approved", description=MATCH_SEO["meta_description"],
                                    canonical=f"{LIVE}/static/mismatch", image=HERO, json_ld=[]))
         return _html("<html><body>Not found</body></html>", 404)
+    if host == "news.google.com" and "evergreenfixture" in str(request.url.params.get("q") or ""):
+        # Nothing this month, results only when the search looks back a year (url_collect widen_search).
+        q = str(request.url.params.get("q") or "")
+        body = GOOGLE_NEWS if "when:365d" in q else '<?xml version="1.0"?><rss version="2.0"><channel><title>x</title></channel></rss>'
+        return httpx.Response(200, text=body, headers={"content-type": "application/rss+xml"})
     if host == "news.google.com" and "leadsfixture" in str(request.url.params.get("q") or ""):
         return httpx.Response(200, text=GOOGLE_NEWS, headers={"content-type": "application/rss+xml"})
     return None

@@ -75,3 +75,11 @@ workflows:
     steps:
       - lead_finder
       - lead_scorer
+
+quick_settings:
+  - {key: start_urls, label: Directories / pages to find leads on, targets: [lead_finder.start_urls]}
+  - {key: search_queries, label: Searches that find leads, targets: [lead_finder.search_queries]}
+  - {key: max_urls, label: Pages to check per run, targets: [lead_finder.max_urls]}
+  - {key: service_cities, label: Cities you serve, targets: [lead_scorer.service_cities]}
+  - {key: default_owner, label: Who gets leads by default, targets: [lead_scorer.default_owner]}
+  - {key: approve_crm_push, label: Ask me before leads go to the CRM, targets: [lead_scorer.approve_crm_push]}

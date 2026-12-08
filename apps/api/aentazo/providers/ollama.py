@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from aentazo.core.config import get_settings
 from aentazo.providers.base import ModelRequestError, ModelResult, ModelUnavailable, ProviderHealth
 
 
@@ -44,7 +45,7 @@ class OllamaProvider:
             "model": model,
             "messages": [{"role": "system", "content": system}, user],
             "stream": False,
-            "keep_alive": "15m",
+            "keep_alive": get_settings().ollama_keep_alive,
             "options": {"temperature": temperature, "num_predict": max_tokens, "repeat_penalty": 1.1},
         }
         if num_ctx:
@@ -88,6 +89,17 @@ class OllamaProvider:
         if resp.status_code >= 400:
             raise ModelUnavailable(f"Ollama embed error {resp.status_code}")
         return resp.json().get("embeddings", [])
+
+    async def loaded(self) -> list[dict[str, Any]]:
+        """Models resident in memory right now (Ollama /api/ps): name, size in RAM/VRAM, when they unload."""
+        try:
+            async with self._client(5) as client:
+                resp = await client.get("/api/ps")
+            resp.raise_for_status()
+        except httpx.HTTPError:
+            return []
+        return [{"name": m.get("name"), "size_mb": int((m.get("size") or 0) / 1_048_576), "vram_mb": int((m.get("size_vram") or 0) / 1_048_576),
+                 "expires_at": m.get("expires_at")} for m in resp.json().get("models", [])]
 
     async def health(self) -> ProviderHealth:
         started = time.perf_counter()

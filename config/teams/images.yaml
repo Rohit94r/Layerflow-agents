@@ -1,0 +1,104 @@
+# Image Room: collect images from pages with honest licence hints, and audit the client's own images for SEO and speed.
+key: images
+name: Image Room
+order: 7
+color: "#db2777"
+icon: Image
+tagline: Collect images with their licence hints and audit your own site's images for SEO.
+description: >
+  The image team reads the pages you point it at and lists every image with its page, alt text, size, format and the licence the page
+  states (never a guessed one). For your own website it audits alt text, dimensions, lazy loading, formats, file sizes and file names
+  and tells you exactly what to fix. It only copies images to your media folder when they are yours or clearly openly licensed.
+
+agents:
+  - image_collector
+  - image_seo_auditor
+
+compositions:
+  image_collector:
+    - url_source
+    - {use: page_fetch, on_error: skip}
+    - "@self"
+  image_seo_auditor:
+    - url_source
+    - page_fetch
+    - image_audit
+    - {use: alt_text_write, on_error: skip}
+    - "@self"
+
+datasets:
+  - slug: images-library
+    name: Image library
+    key_field: url
+    description: Every distinct image found, with its page, alt text, size, format, licence hint and (when copied) its workspace media URL.
+    fields:
+      - {key: url, label: Image, type: url}
+      - {key: page_url, label: Found on, type: url}
+      - {key: pages_count, label: Pages using it, type: number}
+      - {key: alt, label: Alt text, type: text}
+      - {key: title, label: Title, type: text}
+      - {key: width, label: Width, type: number}
+      - {key: height, label: Height, type: number}
+      - {key: format, label: Format, type: text}
+      - {key: bytes, label: Bytes, type: number}
+      - {key: content_type, label: Content type, type: text}
+      - {key: status, label: HTTP status, type: number}
+      - {key: source, label: Declared by, type: text}
+      - {key: hash, label: Perceptual hash, type: text}
+      - {key: duplicate_of, label: Near-duplicate of, type: url}
+      - {key: license, label: Licence stated by the page, type: text}
+      - {key: license_url, label: Licence link, type: url}
+      - {key: license_scope, label: Licence covers (image / page), type: text}
+      - {key: license_hint, label: Licence note, type: text}
+      - {key: own_site, label: On your own site, type: boolean}
+      - {key: open_licensed, label: Openly licensed, type: boolean}
+      - {key: media_url, label: Workspace media copy, type: url}
+      - {key: found_at, label: Found at, type: text}
+  - slug: images-audit
+    name: Image SEO audit
+    key_field: url
+    description: One finding per image of your website with its severity, every issue and the concrete fix.
+    fields:
+      - {key: url, label: Image, type: url}
+      - {key: page_url, label: Page, type: url}
+      - {key: page_count, label: Pages using it, type: number}
+      - {key: severity, label: Worst severity, type: text}
+      - {key: issues, label: Issues, type: list}
+      - {key: fixes, label: What to do, type: text}
+      - {key: alt, label: Current alt text, type: text}
+      - {key: suggested_alt, label: Suggested alt text (review it), type: text}
+      - {key: width, label: Width attr, type: number}
+      - {key: height, label: Height attr, type: number}
+      - {key: format, label: Format, type: text}
+      - {key: bytes, label: Bytes, type: number}
+      - {key: status, label: HTTP status, type: number}
+      - {key: audited_at, label: Audited at, type: text}
+
+defaults:
+  image_collector: {images_dataset: "@images-library"}
+  image_seo_auditor: {audit_dataset: "@images-audit"}
+
+workflows:
+  - key: collect_images
+    name: Collect images
+    description: Read the pages you list (or the sitemap) and save every image with its licence hint to the library.
+    trigger: manual
+    require_approval: false
+    steps:
+      - image_collector
+  - key: image_seo_audit
+    name: Image SEO audit
+    description: Weekly audit of your website's images with a fix for every problem.
+    trigger: schedule
+    every_minutes: 10080
+    require_approval: false
+    steps:
+      - image_seo_auditor
+
+quick_settings:
+  - {key: website, label: Your website (for the image audit), targets: [image_seo_auditor.site_url]}
+  - {key: start_urls, label: Pages to collect images from, targets: [image_collector.start_urls]}
+  - {key: max_pages, label: Pages per run, targets: [image_collector.max_pages, image_seo_auditor.max_pages]}
+  - {key: max_image_kb, label: Largest acceptable image (KB), targets: [image_seo_auditor.max_image_kb]}
+  - {key: min_width, label: Smallest image to collect (px wide), targets: [image_collector.min_width]}
+  - {key: download_to_media, label: Save usable images to my media library, targets: [image_collector.download_to_media]}

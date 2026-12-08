@@ -291,7 +291,7 @@ export default function PipelineBuilderPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [steps, setSteps] = useState<DraftStep[]>([]);
-  const [trigger, setTrigger] = useState<{ type: "manual" | "schedule" | "webhook"; every_minutes: number | null }>({ type: "manual", every_minutes: null });
+  const [trigger, setTrigger] = useState<{ type: "manual" | "schedule" | "webhook" | "continuous"; every_minutes: number | null }>({ type: "manual", every_minutes: null });
   const [requireApproval, setRequireApproval] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [adding, setAdding] = useState<number | null>(null);
@@ -314,7 +314,7 @@ export default function PipelineBuilderPage() {
     name: name.trim(),
     description,
     steps: steps.map((s) => ({ id: s.id, type: s.type, agent_id: s.agent_id, label: s.label || null, condition: s.condition, on_error: s.on_error, retries: s.retries })),
-    trigger: { type: trigger.type, every_minutes: trigger.type === "schedule" ? (trigger.every_minutes ?? 60) : null },
+    trigger: { type: trigger.type, every_minutes: timed(trigger.type) ? (trigger.every_minutes ?? 60) : null },
     require_approval: requireApproval,
     enabled,
   });
@@ -323,7 +323,7 @@ export default function PipelineBuilderPage() {
     const p = pipeline.data;
     if (!p) return false;
     const orig = JSON.stringify({ n: p.name, d: p.description, s: toDraft(p).map(({ key: _k, ...r }) => r), t: [p.trigger.type, p.trigger.every_minutes ?? null], a: p.require_approval, e: p.enabled });
-    const now = JSON.stringify({ n: name, d: description, s: steps.map(({ key: _k, ...r }) => r), t: [trigger.type, trigger.type === "schedule" ? trigger.every_minutes : null], a: requireApproval, e: enabled });
+    const now = JSON.stringify({ n: name, d: description, s: steps.map(({ key: _k, ...r }) => r), t: [trigger.type, timed(trigger.type) ? trigger.every_minutes : null], a: requireApproval, e: enabled });
     return orig !== now;
   }, [isNew, pipeline.data, name, description, steps, trigger, requireApproval, enabled]);
 
@@ -412,24 +412,24 @@ export default function PipelineBuilderPage() {
                 </span>
                 <div className="flex-1">
                   <p className="text-[11px] font-medium text-muted">Trigger</p>
-                  <p className="text-[14px] font-semibold text-ink">{trigger.type === "schedule" ? formatEvery(trigger.every_minutes ?? 60) : trigger.type === "webhook" ? "When a webhook is called" : "When you press Run"}</p>
+                  <p className="text-[14px] font-semibold text-ink">{trigger.type === "schedule" ? formatEvery(trigger.every_minutes ?? 60) : trigger.type === "continuous" ? `Continuously, resting ${trigger.every_minutes ?? 30} min after each run` : trigger.type === "webhook" ? "When a webhook is called" : "When you press Run"}</p>
                 </div>
               </div>
               {!readOnly ? (
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                  {(["manual", "schedule", "webhook"] as const).map((t) => (
+                  {(["manual", "schedule", "continuous", "webhook"] as const).map((t) => (
                     <button
                       key={t}
                       type="button"
-                      onClick={() => setTrigger({ type: t, every_minutes: t === "schedule" ? (trigger.every_minutes ?? 60) : null })}
+                      onClick={() => setTrigger({ type: t, every_minutes: timed(t) ? (trigger.every_minutes ?? (t === "continuous" ? 30 : 60)) : null })}
                       className={cn("h-8 rounded-lg border px-3 text-[12.5px] font-medium capitalize", trigger.type === t ? "border-ink bg-ink text-bg" : "border-line text-ink-2 hover:border-line-strong")}
                     >
                       {t}
                     </button>
                   ))}
-                  {trigger.type === "schedule" ? (
+                  {timed(trigger.type) ? (
                     <span className="ml-1 inline-flex items-center gap-2 text-[12.5px] text-ink-2">
-                      every
+                      {trigger.type === "continuous" ? "rest" : "every"}
                       <Input type="number" min={5} className="h-8 w-20" value={trigger.every_minutes ?? 60} onChange={(e) => setTrigger({ ...trigger, every_minutes: Number(e.target.value) || 60 })} />
                       minutes
                     </span>
@@ -563,4 +563,8 @@ export default function PipelineBuilderPage() {
       />
     </div>
   );
+}
+
+function timed(t: string): boolean {
+  return t === "schedule" || t === "continuous";
 }

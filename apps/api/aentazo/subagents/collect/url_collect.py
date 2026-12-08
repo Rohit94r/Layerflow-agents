@@ -4,7 +4,9 @@
                      filtered by include_patterns / exclude_patterns, same site by default
   search_queries     news search results (web.search: Google News RSS, published for syndication)
   search_from_items  one search per incoming item (its data.keyword or title); results carry data.for_keyword and
-                     data.for_cluster (the item's cluster_id) and the incoming items pass through with data.plan_item
+                     data.for_cluster (the item's cluster_id) and the incoming items pass through with data.plan_item;
+                     nothing within `search_hours` → one retry over the last year (`widen_search`, default on), so
+                     evergreen topics are not dropped for lack of this month's news
 
 Incoming items always pass through first. Collected items: title, url, data {source: start|links|search, ...}."""
 
@@ -16,6 +18,8 @@ from aentazo.queue.jobs import RetryableError
 from aentazo.services.canonical import canonicalize
 from aentazo.services.feeds import FeedParseError
 from aentazo.services.fetcher import FetchError
+
+WIDE_HOURS = 24 * 365
 
 
 def _list(call: AgentCall, key: str) -> list[str]:
@@ -30,6 +34,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     region, language = str(call.setting("region", "IN")), str(call.setting("language", "en"))
     hours = int(call.setting("search_hours", 720))
     from_items = bool(call.setting("search_from_items", False))
+    widen = bool(call.setting("widen_search", True))
 
     seen = {canonicalize(it.url) for it in items if it.url}
     collected: list[FlowItem] = []
@@ -64,16 +69,18 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         for url, text in links:
             add(url, text, {"source": "links", "found_on": start})
 
-    async def search(query: str, extra: dict) -> None:
+    async def search(query: str, extra: dict, window: int | None = None) -> int:
+        before = len(collected)
         try:
             results = await call.tool("web.search", summary=lambda r: {"results": len(r)}, query=query, region=region,
-                                      language=language, hours=hours, limit=per_query)
+                                      language=language, hours=window or hours, limit=per_query)
         except (FetchError, FeedParseError, RetryableError, ValueError) as exc:
             await call.log(f"Search '{query}' failed: {exc}", "warn")
-            return
+            return 0
         for r in results or []:
             add(r.get("url"), r.get("title"), {"source": "search", "query": query, **extra},
                 summary=r.get("summary") or None, published_at=r.get("published_at"), source_name=r.get("publisher"))
+        return len(collected) - before
 
     for q in _list(call, "search_queries"):
         await call.check_cancel()
@@ -86,7 +93,11 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             q = str(it.data.get("keyword") or it.title or "").strip()
             if q:
                 await call.check_cancel()
-                await search(q, {"for_keyword": q, "for_cluster": it.data.get("cluster_id")})
+                extra = {"for_keyword": q, "for_cluster": it.data.get("cluster_id")}
+                if not await search(q, extra) and widen and hours < WIDE_HOURS and len(collected) < cap:
+                    # Evergreen topics rarely have news this month: look back a year before giving the topic up.
+                    if n := await search(q, extra, WIDE_HOURS):
+                        await call.log(f"No recent news for '{q}': {n} source(s) found in the last year instead")
         out.append(it)
     if skipped:
         await call.log(f"{skipped} more URL(s) found but not kept: the max_urls budget ({cap}) was reached", "warn")

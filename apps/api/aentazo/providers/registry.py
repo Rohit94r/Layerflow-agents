@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 from typing import Any
 
@@ -33,13 +34,31 @@ class CircuitBreaker:
             self.opened_at = time.monotonic()
 
 
+def max_inflight() -> int:
+    s = get_settings()
+    return max(1, s.model_max_inflight or max(1, s.model_concurrency) * max(1, s.agent_parallelism))
+
+
 class GuardedProvider:
-    """Wraps a provider with the circuit breaker; same interface."""
+    """Wraps a provider with the circuit breaker and an in-flight limit (so parallel lanes and parallel steps never
+    queue more requests on the model server than it serves at once); same interface."""
 
     def __init__(self, inner: ModelProvider) -> None:
         self.inner = inner
         self.name = inner.name
         self.breaker = CircuitBreaker()
+        self.limit = max_inflight()
+        self.inflight = 0
+        self._sems: dict[int, asyncio.Semaphore] = {}
+
+    def _sem(self) -> asyncio.Semaphore:
+        loop = id(asyncio.get_running_loop())
+        if loop not in self._sems:
+            self._sems = {loop: asyncio.Semaphore(self.limit)}  # one event loop per process; tests make new ones
+        return self._sems[loop]
+
+    def stats(self) -> dict[str, int]:
+        return {"limit": self.limit, "inflight": self.inflight}
 
     @property
     def base_url(self) -> str | None:
@@ -47,21 +66,29 @@ class GuardedProvider:
 
     async def generate(self, **kwargs: Any) -> ModelResult:
         self.breaker.check()
-        try:
-            result = await self.inner.generate(**kwargs)
-        except ModelUnavailable:
-            self.breaker.failure()
-            raise
+        async with self._sem():
+            self.inflight += 1
+            try:
+                result = await self.inner.generate(**kwargs)
+            except ModelUnavailable:
+                self.breaker.failure()
+                raise
+            finally:
+                self.inflight -= 1
         self.breaker.success()
         return result
 
     async def embed(self, *, model: str, texts: list[str]) -> list[list[float]]:
         self.breaker.check()
-        try:
-            out = await self.inner.embed(model=model, texts=texts)
-        except ModelUnavailable:
-            self.breaker.failure()
-            raise
+        async with self._sem():
+            self.inflight += 1
+            try:
+                out = await self.inner.embed(model=model, texts=texts)
+            except ModelUnavailable:
+                self.breaker.failure()
+                raise
+            finally:
+                self.inflight -= 1
         self.breaker.success()
         return out
 

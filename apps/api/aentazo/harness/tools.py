@@ -8,6 +8,7 @@ an audit row for side effects. Test runs (persist=False) never write or call out
     dataset.query     filter / sort dataset records for page data (read-only)
     indexnow.submit   notify IndexNow search engines about new or updated URLs
     gsc.import        parse a Google Search Console CSV export (performance report) into rows
+    image.probe       size, type and HTTP status of an image without downloading it (HEAD / 1-byte ranged GET)
 """
 
 from __future__ import annotations
@@ -38,6 +39,9 @@ NEW_TOOLS = (
     ToolInfo("image.upload", "Upload an image", "Download a licensed image (size-capped) into the workspace media folder.", "media",
              ["media:write"], _obj(url=S, alt=S, credit=S, license=S), _obj(path=S, url=S, bytes=N, sha256=S), timeout_s=45, retries=1,
              side_effects=True),
+    ToolInfo("image.probe", "Measure an image", "HTTP status, file size and type of an image from its headers (HEAD, or a 1-byte ranged GET) "
+             "without downloading it. SSRF guard, robots.txt and per-domain rate limits apply.", "media", ["network:public"],
+             _obj(url=S), _obj(status=N, bytes=N, content_type=S, final_url=S), timeout_s=30, retries=1),
     ToolInfo("repo.read", "Read a source file", "Read an allowlisted file (pages, layout, sitemap, robots, MDX) from a GitHub repository.",
              "code", ["repo:read"], _obj(connection_id=S, repo=S, path=S, branch=S), _obj(path=S, content=S, sha=S),
              requires_connection=["rest_api"], timeout_s=45, retries=1),
@@ -95,6 +99,12 @@ async def image_upload(rctx, url: str, alt: str | None = None, credit: str | Non
     public = f"{s.app_base_url.rstrip('/')}/site/{rctx.tenant.slug}/media/{name}"
     return {"path": path.as_posix(), "url": public, "bytes": len(data), "sha256": digest, "alt": alt, "credit": credit, "license": license,
             "source_url": url}
+
+
+@tool("image.probe")
+async def image_probe(rctx, url: str) -> dict[str, Any]:
+    """Headers only: the image bytes are never downloaded. A refused robots.txt is reported (blocked_by_robots), not bypassed."""
+    return await rctx.fetcher.probe(url, respect_robots=True)  # type: ignore[return-value]
 
 
 def _sniff(data: bytes) -> str | None:

@@ -243,3 +243,69 @@ async def events_stream(request: Request, agent_id: str | None = None, run_id: s
     await db.close()  # the stream opens its own short sessions; do not hold this one for hours
     return StreamingResponse(stream_events(request, principal.tenant_id, agent_id=aid, run_id=rid, after=start),
                              media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# ---------------------------------------------------------------- fleet: what is working right now
+@router.get("/ops/fleet")
+async def fleet(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """The workspace's control tower: every run queued / running / waiting for approval with its current step, the
+    workers and their lanes (how many runs can execute at once), the model server (models loaded in memory, requests
+    in flight) and model throughput over the last hour. Read-only; Stop/Cancel use the run and room endpoints."""
+    from datetime import timedelta
+
+    from aentazo.core.config import get_settings
+    from aentazo.core.db import utcnow
+    from aentazo.models import ModelRun, Pipeline, WorkerHeartbeat
+    from aentazo.providers.registry import get_provider
+
+    s = get_settings()
+    now = utcnow()
+    tid = principal.tenant_id
+    names = {p.id: p.name for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == tid))).scalars()}
+    agents = {a.id: a.name for a in (await db.execute(select(Agent).where(Agent.tenant_id == tid))).scalars()}
+    runs = []
+    for r in (await db.execute(select(PipelineRun).where(PipelineRun.tenant_id == tid, PipelineRun.status.in_(("queued", "running", "awaiting_approval")))
+                               .order_by(PipelineRun.created_at.asc()).limit(200))).scalars():
+        steps = r.steps or []
+        cur = next((st for st in steps if st.get("status") in ("running", "awaiting_approval")), None)
+        done = sum(1 for st in steps if st.get("status") in ("succeeded", "skipped", "failed"))
+        runs.append({"id": str(r.id), "name": names.get(r.pipeline_id) or agents.get(r.agent_id) or "Run", "status": r.status,
+                     "trigger": r.trigger, "created_at": iso(r.created_at), "started_at": iso(r.started_at),
+                     "step": (cur.get("label") or cur.get("agent_name")) if cur else None, "progress": [done, len(steps)],
+                     "cancel_requested": bool(r.cancel_requested)})
+    alive = now - timedelta(seconds=max(90, s.worker_heartbeat_s * 4))
+    workers = []
+    for w in (await db.execute(select(WorkerHeartbeat).where(WorkerHeartbeat.last_seen >= alive))).scalars():
+        info = w.info or {}
+        workers.append({"id": w.worker_id, "last_seen": iso(w.last_seen), "running": len(info.get("running") or {}),
+                        "model_lanes": info.get("model_lanes"), "io_lanes": info.get("io_lanes"), "model_inflight": info.get("model_inflight") or {}})
+    hour = now - timedelta(hours=1)
+    calls, out_tokens, latency = (await db.execute(select(func.count(ModelRun.id), func.coalesce(func.sum(ModelRun.completion_tokens), 0),
+                                                         func.coalesce(func.sum(ModelRun.latency_ms), 0))
+                                                  .where(ModelRun.tenant_id == tid, ModelRun.created_at >= hour))).one()
+    provider = get_provider()
+    inner = getattr(provider, "inner", provider)
+    loaded = await inner.loaded() if hasattr(inner, "loaded") else []
+    lanes = sum(int(w["model_lanes"] or 1) for w in workers)
+    return {
+        "runs": runs,
+        "counts": {k: sum(1 for r in runs if r["status"] == k) for k in ("queued", "running", "awaiting_approval")},
+        "workers": workers,
+        "capacity": {"model_lanes": lanes, "agent_parallelism": s.agent_parallelism, "model_max_inflight": provider.stats()["limit"]
+                     if hasattr(provider, "stats") else None, "fetch_concurrency": s.fetch_global_concurrency},
+        "model": {"provider": provider.name, "loaded": loaded, "writer": s.model_writer, "fast": s.model_fast,
+                  "calls_1h": int(calls), "tokens_1h": int(out_tokens),
+                  "tokens_per_s": round(int(out_tokens) / (int(latency) / 1000), 1) if latency else None},
+        "advice": _fleet_advice(len(workers), lanes, runs, s),
+    }
+
+
+def _fleet_advice(workers: int, lanes: int, runs: list[dict[str, Any]], s: Any) -> list[str]:
+    out = []
+    if workers == 0:
+        out.append("No worker is running: start it (python -m aentazo.worker, or the worker service) or nothing will execute.")
+    queued = sum(1 for r in runs if r["status"] == "queued")
+    if workers and queued and lanes <= 1:
+        out.append(f"{queued} run(s) are waiting because only one run executes at a time. Raise MODEL_CONCURRENCY (and "
+                   "OLLAMA_NUM_PARALLEL to match) if the server has spare CPU/GPU and memory.")
+    return out

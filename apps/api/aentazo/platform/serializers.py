@@ -155,7 +155,7 @@ def pipeline_out(
         "steps": steps,
         "trigger": {
             "type": p.trigger_type,
-            "every_minutes": p.every_minutes if p.trigger_type == "schedule" else None,
+            "every_minutes": p.every_minutes if p.trigger_type in ("schedule", "continuous") else None,
             "webhook_url": webhook_url(p, reveal=reveal),
         },
         "require_approval": p.require_approval,

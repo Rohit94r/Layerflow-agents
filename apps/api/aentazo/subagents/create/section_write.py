@@ -8,19 +8,28 @@ banned phrases swapped or removed, template residue removed, length kept within 
 
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any
 
 from pydantic import BaseModel, Field
 
+from aentazo.core.config import get_settings
 from aentazo.harness.context import AgentCall
-from aentazo.seo.checklist import NumberIndex, contains_keyword, evidence_corpus, is_stuffed, placeholders, plain
-from aentazo.seo.meta import summary_from
-from aentazo.subagents.create.outline_build import evidence_of, has_local_data, keyword_of
 from aentazo.platform.flow import FlowItem
 from aentazo.queue.jobs import RetryableError
+from aentazo.seo.checklist import (
+    NumberIndex,
+    contains_keyword,
+    evidence_corpus,
+    is_stuffed,
+    placeholders,
+    plain,
+)
+from aentazo.seo.meta import summary_from
 from aentazo.services import banned as banned_mod
 from aentazo.services.text import numbers_in, sentences, word_count
+from aentazo.subagents.create.outline_build import evidence_of, has_local_data, keyword_of
 
 
 class SectionOut(BaseModel):
@@ -153,13 +162,27 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         if keyword and not contains_keyword(" ".join(" ".join(intro).split()[:100]), keyword):
             intro.insert(0, f"This guide to {keyword} brings together what current sources and published figures show.")
             notes.append("Added a lead sentence with the target keyword")
-        written: list[tuple[str, list[str]]] = []
+        await call.check_cancel()
+        todo = []
         for s in outline["sections"]:
-            await call.check_cancel()
             if s.get("local") and not local_ok:
                 notes.append(f"Skipped '{s['heading']}': no local data for this city")
                 continue
-            written.append((s["heading"], await section(s["heading"], s.get("purpose", ""), list(s.get("evidence_ids") or []), intro=False)))
+            todo.append(s)
+        # Sections are independent: write them at the same time (bounded), keep the outline order.
+        sem = asyncio.Semaphore(max(1, int(call.setting("parallel_calls", get_settings().agent_parallelism))))
+
+        async def bounded(s: dict) -> list[str]:
+            async with sem:
+                return await section(s["heading"], s.get("purpose", ""), list(s.get("evidence_ids") or []), intro=False)
+
+        try:
+            async with asyncio.TaskGroup() as tg:  # one failing section cancels the others (no wasted model calls)
+                tasks = [tg.create_task(bounded(s)) for s in todo]
+        except* Exception as eg:
+            raise eg.exceptions[0] from None
+        bodies = [t.result() for t in tasks]
+        written: list[tuple[str, list[str]]] = [(s["heading"], b) for s, b in zip(todo, bodies, strict=True)]
         faq = [f for f in outline.get("faq") or [] if not placeholders(f["q"] + f["a"])]
         md = assemble(outline["h1"], intro, written, faq)
         words = word_count(plain(md))

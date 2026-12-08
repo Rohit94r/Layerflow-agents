@@ -16,7 +16,9 @@ Every document lives in this folder. The root `README.md` and `AGENTS.md` only p
 | --- | --- |
 | [platform/harness.md](platform/harness.md) | Manifests, the team runner, budgets, approvals, checkpoints, contracts, customisation, adding an agent |
 | [platform/agents.md](platform/agents.md) | Every room, primary agent and sub-agent in plain language |
+| [platform/rooms-scraper-images.md](platform/rooms-scraper-images.md) | The Web Scraper Room and the Image Room: agents, settings, datasets, honest limits |
 | [platform/seo-playbooks.md](platform/seo-playbooks.md) | What the SEO room learned from claude-seo (MIT), how playbooks reach agents |
+| [platform/autopilot.md](platform/autopilot.md) | 24/7 autopilot, the Fleet page, "what changed on your website", agent tuning, the topic backlog |
 | [platform/brain.md](platform/brain.md) | Workspace memory, skills, the chat agent and the learning loop |
 | [platform/API.md](platform/API.md) | Dashboard API, public API, webhooks |
 | [../AGENTS.md](../AGENTS.md) | Code map: where everything lives and where new things go |
