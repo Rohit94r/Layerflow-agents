@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/topic_ideas.json",
+  "title": "Topic Idea Finder",
+  "input": {"description": "Any items (passed through); the website comes from the room settings.", "type": "object"},
+  "output": {"description": "The input items plus one plan item per idea (data.plan_item, keyword, intent, page_type blog).", "type": "object"}
+}

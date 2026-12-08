@@ -37,7 +37,7 @@ async def test_topic_finder_every_topic_has_live_sources_and_skips_published(ten
     assert check_output(get_registry().get("topic_finder"), out) == []
 
     rows = rctx.step["substeps"]
-    assert [r["key"] for r in rows] == ["rss_read", "url_collect", "html_extract", "topic_rank", "topic_finder"]
+    assert [r["key"] for r in rows] == ["topic_ideas", "rss_read", "url_collect", "html_extract", "topic_rank", "topic_finder"]
     assert all(r["status"] == "succeeded" for r in rows)
     assert published
 

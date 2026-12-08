@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/title_generate.json",
+  "title": "Headline Writer",
+  "input": {"description": "Topic items that already have data.outline.", "type": "object"},
+  "output": {"description": "The same items with the best headline in data.outline.h1 and every option in data.title_options.", "type": "object"}
+}

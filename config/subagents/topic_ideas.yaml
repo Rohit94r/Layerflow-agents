@@ -1,0 +1,30 @@
+key: topic_ideas
+name: Topic Idea Finder
+team: seo
+kind: subagent
+group: plan
+order: 5
+description: >-
+  Reads your own website (page titles and the opening text of key pages) and proposes blog topics your audience would
+  search for. Rules check every idea (2-8 words, built from words your site uses, not already published, no duplicates);
+  without the model, your own page titles become the topics. Runs when no city page plan exists, so the room always has
+  something to write.
+plain_language: Suggests blog topics from what your website is about, so the team never sits idle.
+doing: Finding topic ideas from your website
+avatar: {color: "#d97706", accessory: antenna}
+base: news_monitor
+runner: aentazo.subagents.plan.topic_ideas.run
+contract: packages/contracts/schemas/agents/topic_ideas.json
+model: fast
+prompts: {system: prompts/agents/topic_ideas.md}
+temperature: 0.4
+max_tokens: 900
+tools_allowlist: [web.fetch, sitemap.read, links.collect, content.list, dataset.upsert]
+budgets: {max_model_calls: 3, max_tokens: 30000, max_tool_calls: 80, timeout_s: 600, max_items: 100}
+retry: {attempts: 1, backoff_s: 3, retryable: [network, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: [prompts]
+effect: none
+version: 1.0.0

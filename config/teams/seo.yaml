@@ -36,6 +36,7 @@ compositions:
     - {use: competitor_terms, enabled: false, on_error: skip}
     - "@self"
   topic_finder:
+    - {use: topic_ideas, on_error: skip}
     - {use: rss_read, on_error: skip}
     - {use: url_collect, on_error: skip}
     - {use: html_extract, on_error: skip}
@@ -44,6 +45,7 @@ compositions:
   blog_writer:
     - {use: evidence_build, locked: true}
     - outline_build
+    - {use: title_generate, on_error: skip}
     - section_write
     - {use: claim_verify, locked: true}
     - "@self"
@@ -136,6 +138,17 @@ datasets:
       - {key: entrance_exams, label: Entrance exams, type: list}
       - {key: source_url, label: Source page, type: url}
       - {key: evidence, label: Evidence, type: text}
+  - slug: seo-topic-ideas
+    name: Blog topic ideas
+    key_field: keyword
+    description: Blog topics proposed from your own website, with the intent and the angle each one takes.
+    fields:
+      - {key: keyword, label: Topic, type: text}
+      - {key: intent, label: Intent, type: text}
+      - {key: angle, label: Angle, type: text}
+      - {key: priority, label: Priority, type: number}
+      - {key: source, label: Found by, type: text}
+      - {key: website, label: Website, type: url}
   - slug: seo-live-checks
     name: SEO live verification
     key_field: url
@@ -153,7 +166,7 @@ datasets:
 defaults:
   site_crawler: {audit_dataset: "@seo-audit"}
   keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan", local_dataset: "@seo-local-facts"}
-  topic_finder: {page_plan_dataset: "@seo-page-plan"}
+  topic_finder: {page_plan_dataset: "@seo-page-plan", ideas_dataset: "@seo-topic-ideas"}
   internal_linking: {page_plan_dataset: "@seo-page-plan"}
   publisher_verifier: {live_checks_dataset: "@seo-live-checks"}
   growth_advisor: {audit_dataset: "@seo-audit", keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan",

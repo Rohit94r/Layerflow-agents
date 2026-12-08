@@ -1,0 +1,29 @@
+key: title_generate
+name: Headline Writer
+team: seo
+kind: subagent
+group: create
+order: 11
+description: >-
+  Writes several headline options for each article and picks the best by rules: contains the keyword, 35-65 characters,
+  no clickbait, and no number that is not in the evidence. The winner becomes the H1 and title tag; every option and its
+  score is kept for review.
+plain_language: Writes several headlines per article and picks the strongest one that stays honest.
+doing: Writing headlines
+avatar: {color: "#db2777", accessory: cap}
+base: persona_rewriter
+runner: aentazo.subagents.create.title_generate.run
+contract: packages/contracts/schemas/agents/title_generate.json
+model: fast
+prompts: {system: prompts/agents/title_generate.md}
+temperature: 0.6
+max_tokens: 500
+tools_allowlist: []
+budgets: {max_model_calls: 20, max_tokens: 40000, max_tool_calls: 1, timeout_s: 600, max_items: 20}
+retry: {attempts: 1, backoff_s: 2, retryable: [model_unavailable, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: true
+client_overridable: [prompts]
+effect: none
+version: 1.0.0
