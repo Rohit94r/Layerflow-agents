@@ -71,11 +71,13 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         for url, text in links:
             add(url, text, {"source": "links", "found_on": start})
 
-    async def search(query: str, extra: dict, window: int | None = None) -> int:
+    web_fallback = bool(call.setting("web_fallback", True))
+
+    async def search(query: str, extra: dict, window: int | None = None, use: str | None = None) -> int:
         before = len(collected)
         try:
             results = await call.tool("web.search", summary=lambda r: {"results": len(r)}, query=query, region=region,
-                                      language=language, hours=window or hours, limit=per_query, engine=engine)
+                                      language=language, hours=window or hours, limit=per_query, engine=use or engine)
         except (FetchError, FeedParseError, RetryableError, ValueError) as exc:
             await call.log(f"Search '{query}' failed: {exc}", "warn")
             return 0
@@ -100,6 +102,10 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                     # Evergreen topics rarely have news this month: look back a year before giving the topic up.
                     if n := await search(q, extra, WIDE_HOURS):
                         await call.log(f"No recent news for '{q}': {n} source(s) found in the last year instead")
+                    elif web_fallback and engine == "google_news" and len(collected) < cap:
+                        # Product and how-to topics are rarely news: search the whole web (the server's own SearXNG).
+                        if n := await search(q, {**extra, "web": True}, use="web"):
+                            await call.log(f"No news for '{q}': {n} web source(s) found instead")
         out.append(it)
     if skipped:
         await call.log(f"{skipped} more URL(s) found but not kept: the max_urls budget ({cap}) was reached", "warn")

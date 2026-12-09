@@ -190,8 +190,9 @@ function RunProblem({ run, teamKey }: { run: NonNullable<RoomLive["run"]>; teamK
       <p>{run.error}</p>
       {setup ? (
         <p className="mt-1">
-          This reads the website you connected and fills in the cities, courses and seed keywords from what it actually says.
-          Then run the workflow again. If your site does not state them, add them by hand under{" "}
+          This reads the website you connected and works out what your business is. A city-based business gets its cities
+          and courses filled in; any other site (a product, shop or blog) has the city features switched off and gets blogs
+          about what it offers. Then run the workflow again. You can review everything under{" "}
           <Link href="/onboarding" className="underline">Onboard a website</Link>.
         </p>
       ) : null}

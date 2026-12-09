@@ -6,6 +6,7 @@ order: 20
 description: >-
   Turns seed templates, cities, courses and modifiers into a keyword map, groups keywords so each cluster gets ONE
   page, and plans a page only where your own dataset has enough real local facts for that city (doorway-page guard).
+  When the business is not city-based (no cities or courses) it skips city planning instead of failing.
 plain_language: Decides which city pages to build, and which ones need more of your data first.
 doing: Planning one page per city and course
 avatar: {color: "#0369a1", accessory: glasses}
@@ -13,7 +14,7 @@ base: keyword_researcher
 runner: aentazo.agents.seo.keyword_locale.run
 contract: packages/contracts/schemas/agents/keyword_locale.json
 model: none
-tools_allowlist: [dataset.query, dataset.upsert]
+tools_allowlist: [dataset.query, dataset.upsert, workspace.profile]
 budgets: {max_model_calls: 2, max_tokens: 4000, max_tool_calls: 150, timeout_s: 900, max_items: 5000}
 retry: {attempts: 1, backoff_s: 0, retryable: [network]}
 approval: {}

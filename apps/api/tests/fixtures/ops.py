@@ -8,6 +8,8 @@
   live.example.com       a client website that receives the signed content.published webhook (POST /hook) and then
                          serves the published page from what it received; /static/match and /static/mismatch are fixed
                          pages for the live checker
+  saas.example.com       a product (SaaS) website: features, pricing, sign in, no cities or courses as its subject (one
+                         passing mention of Pune), for the Business Understanding agent
   news.google.com        search results, only for queries containing "leadsfixture" (other modules may serve the rest);
                          "evergreenfixture" answers only a one-year search (when:365d)
 """
@@ -20,9 +22,36 @@ from html import escape
 import httpx
 
 PROVIDER = "https://provider.example.com"
+SAAS = "https://saas.example.com"
 LEADS = "https://leads.example.com"
 LIVE = "https://live.example.com"
 HERO = "https://img.example.com/hero.png"
+
+# ---------------------------------------------------------------- saas.example.com (business understanding)
+SAAS_SITEMAP = f"""<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>{SAAS}/</loc></url><url><loc>{SAAS}/features</loc></url><url><loc>{SAAS}/pricing</loc></url></urlset>"""
+SAAS_HOME = """<html><head><title>Postly · Write once, publish everywhere</title>
+<meta name="description" content="Turn ideas and documents into accurate posts for LinkedIn, X and Instagram. Schedule and publish through official APIs.">
+<script id="__NEXT_DATA__" type="application/json">{}</script></head><body>
+<nav><a href="/features">Features</a> <a href="/pricing">Pricing</a> <a href="/login">Sign in</a> <a href="/signup">Get started</a></nav>
+<h1>Write your idea once, publish to every social channel</h1>
+<p>Postly turns rough notes and documents into accurate social media posts for LinkedIn, X and Instagram. Schedule social
+media posts, publish through official APIs and keep your brand voice in every draft. Built for marketing teams and founders
+who publish daily. Our team started in Pune and now works with customers worldwide.</p>
+<h2>Social media scheduling for busy teams</h2>
+<p>Social media scheduling with a reliable queue: every channel is its own job, so one failure never blocks the rest.
+Get started free and connect LinkedIn in a minute. Free trial, no card needed.</p>
+<h2>Fact-checked AI writing</h2>
+<p>Upload PDFs and reports; fact-checked AI writing keeps every claim tied to your source. Brand voice memory makes every
+social media post sound like you.</p>
+</body></html>"""
+SAAS_FEATURES = """<html><head><title>Features · Postly</title></head><body><h1>Features</h1>
+<h2>Social media scheduling</h2><p>Per-channel social media scheduling with retries and a calendar view. Integrations with
+LinkedIn, X, Instagram and WordPress. A dashboard shows every scheduled post. API access for developers.</p>
+<h2>Brand voice memory</h2><p>Save your audience, tone and sample posts once; brand voice memory shapes every draft.</p></body></html>"""
+SAAS_PRICING = """<html><head><title>Pricing · Postly</title></head><body><h1>Simple pricing</h1>
+<p>Starter $12 per month. Team $49 per month with unlimited social media scheduling. Start your free trial. Sign in to upgrade.</p>
+<h2>Frequently asked questions</h2><p>Can I cancel any time? Yes. Do you offer a free trial? Yes, 14 days.</p></body></html>"""
 
 # ---------------------------------------------------------------- provider.example.com (onboarding)
 PROVIDER_HOME = f"""<html><head><title>Provider Colleges | Admissions guidance in Pune and Mumbai</title>
@@ -127,6 +156,13 @@ def _html(text: str, status: int = 200) -> httpx.Response:
 
 def route(request: httpx.Request) -> httpx.Response | None:
     host, path, method = request.url.host, request.url.path, request.method
+    if host == "saas.example.com":
+        pages = {"/": SAAS_HOME, "/features": SAAS_FEATURES, "/pricing": SAAS_PRICING}
+        if path == "/sitemap.xml":
+            return httpx.Response(200, text=SAAS_SITEMAP, headers={"content-type": "application/xml"})
+        if path in pages:
+            return _html(pages[path])
+        return _html("<html><body>Not found</body></html>", 404)
     if host == "provider.example.com":
         pages = {"/": PROVIDER_HOME, "/courses": PROVIDER_COURSES, "/contact": PROVIDER_CONTACT}
         if path == "/sitemap.xml":

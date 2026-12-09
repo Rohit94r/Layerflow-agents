@@ -297,3 +297,57 @@ async def test_rooms_activated_before_an_update_get_the_new_workflows(authed):
         names = {p.name: p for p in (await db.execute(select(Pipeline))).scalars()}
         assert "SEO Autopilot" in names and names["SEO Content Team"].description == "my own words"
         assert await sync_installed_rooms(db) == [], "second sync: nothing to add"
+
+
+async def test_auto_setup_switches_city_features_off_for_a_product_site(authed, monkeypatch):
+    """A SaaS site states no cities or courses: that is not 'setup incomplete'. The room is configured, the business
+    profile is saved, and the room counts as ready afterwards."""
+    from aentazo.api import teams as teams_api
+
+    await authed.post(f"{API}/connections", json={"name": "Blog", "kind": "nextjs", "config": {
+        "endpoint_url": "https://app.example.com/api/aentazo", "signing_secret": "s3cret-value-123"}})
+    profile = {"website": "https://app.example.com", "site_type": "saas", "site_type_label": "Software / app product", "local": False,
+               "cities": [], "courses": [], "topics": ["social media scheduling", "brand voice"], "summary": "Schedules social posts.",
+               "features": {"city_pages": {"on": False, "why": "Your site is not city-based, so city pages are skipped"}}}
+
+    async def saas(db, tenant, url):
+        return {"ok": True, "error": None, "logs": [], "proposal": {"pages_read": 6, "cities": [], "courses": [], "seed_templates": [],
+                                                                     "feeds": [], "profile": profile}}
+
+    monkeypatch.setattr(teams_api, "_discover", saas)
+    out = (await authed.post(f"{API}/teams/seo/auto-setup", json={})).json()
+    assert out["status"] == "configured", out
+    assert "not a city-based business" in out["message"] and "social media scheduling" in out["message"]
+    again = (await authed.post(f"{API}/teams/seo/auto-setup", json={})).json()
+    assert again["status"] == "ready"
+
+
+async def test_existing_workflows_get_new_side_steps_and_agents_new_tools(authed):
+    """Deploy path: a workspace whose SEO workflows predate 'Understand your business' gets that step inserted first,
+    and a package agent gets a tool its newer version uses. Running the sync again changes nothing."""
+    from sqlalchemy import select
+
+    from aentazo.core.db import session_factory
+    from aentazo.harness.install import sync_installed_rooms
+    from aentazo.models import Agent, Pipeline
+
+    await activate(authed, "seo")
+    async with session_factory()() as db:
+        bp = (await db.execute(select(Agent).where(Agent.kind == "business_profile"))).scalar_one()
+        for p in (await db.execute(select(Pipeline))).scalars():
+            p.steps = [s for s in p.steps if s.get("agent_id") != str(bp.id)]
+        kw = (await db.execute(select(Agent).where(Agent.kind == "keyword_locale"))).scalar_one()
+        kw.tools = [t for t in kw.tools if t != "workspace.profile"]
+        await db.commit()
+    async with session_factory()() as db:
+        lines = await sync_installed_rooms(db)
+        await db.commit()
+    assert any("Understand your business" in line for line in lines), lines
+    async with session_factory()() as db:
+        pipes = {p.name: p for p in (await db.execute(select(Pipeline))).scalars()}
+        for name in ("SEO Autopilot", "SEO Content Team"):
+            assert pipes[name].steps[0]["agent_id"] == str(bp.id) and pipes[name].steps[0]["side_step"], name
+            assert pipes[name].version == 2
+        kw = (await db.execute(select(Agent).where(Agent.kind == "keyword_locale"))).scalar_one()
+        assert "workspace.profile" in kw.tools
+        assert await sync_installed_rooms(db) == [], "second sync: nothing to add"

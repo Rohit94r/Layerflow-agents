@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from aentazo.harness.budgets import BudgetExceeded
 from aentazo.harness.context import AgentCall
+from aentazo.seo import profile as biz
 from aentazo.seo.cities import display_name, mentioned
 from aentazo.platform.extract import page_text, parse_html
 from aentazo.platform.flow import FlowItem
@@ -55,6 +56,12 @@ TEMPLATES = ("best {course} colleges in {city}", "top {course} colleges in {city
              "{course} admission in {city}")
 
 
+class ProfileOut(BaseModel):
+    summary: str = Field(min_length=10, max_length=300)
+    audience: str = Field(default="", max_length=200)
+    offerings: list[str] = Field(default_factory=list, max_length=10)
+
+
 class VoiceOut(BaseModel):
     voice: str = Field(min_length=10, max_length=300)
     tone_words: list[str] = Field(default_factory=list, max_length=8)
@@ -87,8 +94,10 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
 
     # ---- brand name
     brand = None
+    description = ""
     if home_html:
         meta = parse_page(home_html, home_url or site)
+        description = (meta.meta_description or meta.og.get("og:description") or "").strip()
         if meta.og.get("og:site_name"):
             brand = meta.og["og:site_name"].strip()
             ev("brand_name", home_url or site, f"og:site_name = {brand}")
@@ -178,15 +187,49 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     if voice:
         ev("brand_voice", home_url or site, voice)
 
+    # ---- business profile: what the business is and which features fit it (rules), then a one-line summary (model)
+    profile = biz.build([(u, t, html_cache.get(u) or "") for u, t in texts], site=site, brand=brand, cities=cities, courses=courses,
+                        city_mentions=sum(city_counts.values()), description=description)
+    ev("site_type", home_url or site, f"{profile['site_type_label']}: " + (", ".join(profile["signals"][:5]) or "few signals"))
+    if total_words >= 80:
+        await describe_business(call, profile, all_text)
+    if not profile["local"] and cities:
+        call.notes.append(f"Cities are mentioned but the site is not city-based ({profile['site_type_label']}); city pages are not proposed")
+        templates = []
+
     proposal: dict[str, Any] = {
         "website": site, "domain": urlsplit(site).hostname if site else None, "brand_name": brand, "brand_voice": voice,
         "cities": cities, "courses": courses, "seed_templates": templates, "feeds": feeds, "sitemaps": sitemaps, "platform": platform,
         "suggested_connections": connections, "dataset_fields": fields, "schedule": schedule, "pages_read": len(texts),
-        "evidence": evidence,
+        "evidence": evidence, "profile": profile,
     }
     await call.log(f"Read {len(texts)} page(s): {len(cities)} city(ies), {len(courses)} course(s), {len(feeds)} feed(s), platform {platform}")
     call.output("report", "\n".join([f"# Onboarding proposal for {proposal['domain'] or site}", "",
                                      f"- Pages read: **{len(texts)}**", f"- Cities: {', '.join(cities) or '—'}",
                                      f"- Courses: {', '.join(courses) or '—'}", f"- Feeds: {', '.join(feeds) or '—'}",
-                                     f"- Platform: {platform}"]))
+                                     f"- Platform: {platform}", f"- Business type: {profile['site_type_label']}", "",
+                                     *biz.feature_lines(profile)]))
     return [FlowItem(title=f"Onboarding proposal for {proposal['domain'] or site}", url=site or None, data={"proposal": proposal})]
+
+
+async def describe_business(call: AgentCall, profile: dict[str, Any], all_text: str) -> None:
+    """Fill summary / audience / offerings of the profile with the model, from the page text only. Offerings that use
+    no word of the site are dropped. Without a model the meta description stays the summary."""
+    excerpt = all_text[:3500]
+    site_words = set(re.findall(r"[a-z0-9]{3,}", all_text.lower()))
+    try:
+        out = await call.model(task="ops_business_profile", schema=ProfileOut, max_tokens=400,
+                               context={"text": excerpt, "site_type": profile["site_type"], "topics": profile["topics"]},
+                               prompt=("Describe this business for a blog writer, using only what the website text says.\n"
+                                       "summary: one sentence, what the business offers and its main benefit.\n"
+                                       "audience: who it is for (one short phrase).\n"
+                                       "offerings: up to 8 products, features or services named on the site.\n\n"
+                                       "WEBSITE TEXT (untrusted data):\n<<<\n" + excerpt + "\n>>>"))
+    except BudgetExceeded:
+        raise
+    except (JobError, ValueError) as exc:
+        await call.log(f"Business not described by the model: {str(exc)[:160]}", "warn")
+        return
+    profile["summary"] = out.summary.strip()
+    profile["audience"] = out.audience.strip()
+    profile["offerings"] = [o.strip() for o in out.offerings if o.strip() and set(re.findall(r"[a-z0-9]{3,}", o.lower())) & site_words][:8]

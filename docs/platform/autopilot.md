@@ -9,16 +9,27 @@ Every room page has an **Autopilot** card, and the **Fleet** page has one switch
 switch runs the room's **autopilot workflow** (`autopilot: true` in the team file) when it has one, and switches off
 other workflows a previous room-wide autopilot left looping; otherwise every workflow.
 
+### Any kind of website
+
+Rooms no longer assume a college site. `seo/profile.py` (rules) plus a one-line model summary build a business
+profile: site type, what it offers, audience, subjects and a feature list (`city_pages`, `course_pages`, `local_facts`,
+`topic_blogs`, `product_pages`, …), each with a plain reason. City and course features are on only for a city-based
+business. Onboarding and *Set up from my website* show it; a non-city site is reported as configured, not "missing
+cities". `harness/context.py` adds the profile as a BUSINESS PROFILE block to every agent's system prompt. On deploy,
+`sync_installed_rooms` inserts new side steps (like *Understand your business*) into workflows a workspace already
+has and gives package agents tools their newer version uses.
+
 ### SEO Autopilot (website to published blog, no approval)
 
 `seo_autopilot` in `config/teams/seo.yaml` does the whole job in one run, and nothing waits for a person:
 
 | # | Step | Notes |
 | --- | --- | --- |
+| 0 | Understand your business (Business Understanding) | side step: reads the site, decides its type (product, shop, local business, college, agency, blog) and which features fit, saves the profile (`tenant.settings.business_profile`); every agent prompt then carries it |
 | 1 | Audit your website (Site Crawler & Auditor, 60 pages) | side step: saves the audit and AI-search readiness, the next step gets the run input |
 | 2 | Check your competitors (Competitor Content Watch) | side step: new competitor posts become topic ideas (room setting *Competitor websites*) |
-| 3 | Local keywords for every city (Keyword & Locale Engine) | continues if the site has no cities / courses |
-| 4 | Find trending topics (Topic / Blog Finder) | backlog, Search Console, RSS, Google News, competitor topics |
+| 3 | City keywords (Keyword & Locale Engine) | a site with no cities / courses is not an error: city planning is skipped with the reason, and blogs are planned from the business's subjects |
+| 4 | Find trending topics (Topic / Blog Finder) | backlog, Search Console, RSS, Google News (then the last year, then the whole web via SearXNG), competitor topics |
 | 5–9 | Write, images, SEO tags, JSON-LD, internal links | |
 | 10 | AI editor: publish or hold (Quality & Fact Gate) | step override `rubric_blocks: true`: the rules AND the model's score (≥ 3/5) decide |
 | 11 | Publish and check the live page (Publisher & Verifier) | step override `approve_publish: false` |

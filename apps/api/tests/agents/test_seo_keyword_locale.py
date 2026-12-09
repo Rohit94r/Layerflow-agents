@@ -68,3 +68,12 @@ async def test_keyword_locale_without_local_data_plans_no_page(tenant):
         out = await run_team(rctx, c)
     assert out == [], "no doorway pages: nothing is planned without real local data"
     assert "No page has enough local data yet" in (rctx.step["substeps"][-1]["note"] or "")
+
+
+async def test_keyword_locale_skips_city_planning_for_a_business_that_is_not_city_based(tenant):
+    """A product site has no cities or courses: the step does not fail, it says why and plans nothing, so the Topic
+    Finder plans blogs from the business's own subjects."""
+    async with team_context(tenant, "keyword_locale", config={"site_url": SITE}) as (rctx, cfg):
+        out = await run_team(rctx, cfg)
+    assert out == []
+    assert "city pages are skipped" in (rctx.outputs.get("report") or "")

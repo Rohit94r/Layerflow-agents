@@ -30,3 +30,15 @@ def brand_voice(c: dict[str, Any]) -> dict[str, Any]:
 
 
 TASKS = {"ops_lead_reason": lead_reason, "ops_brand_voice": brand_voice}
+
+
+def business_profile(c: dict[str, Any]) -> dict[str, Any]:
+    """onboarding / business_profile: built only from the excerpt (first sentence) and the rule topics."""
+    text = " ".join(str(c.get("text") or "").split())
+    first = re.split(r"(?<=[.!?])\s", text, maxsplit=1)[0][:280] or "A business website"
+    topics = [str(t) for t in c.get("topics") or []][:5]
+    audience = "students and parents" if c.get("site_type") == "education" else "teams and professionals who use the product"
+    return {"summary": first if len(first) >= 10 else "A business website", "audience": audience, "offerings": topics}
+
+
+TASKS["ops_business_profile"] = business_profile

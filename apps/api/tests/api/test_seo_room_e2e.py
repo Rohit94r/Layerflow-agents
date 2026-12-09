@@ -101,7 +101,7 @@ async def test_autopilot_goes_from_website_to_a_published_article_without_any_ap
     run = (await authed.get(f"{API}/runs/{run['id']}")).json()
     failed = [(s.get("label"), s.get("error")) for s in run["steps"] if s["status"] == "failed"]
     assert run["status"] == "succeeded", (run["status"], failed)
-    assert [s["label"] for s in run["steps"]][:2] == ["Audit your website", "Check your competitors"]
+    assert [s["label"] for s in run["steps"]][:3] == ["Understand your business", "Audit your website", "Check your competitors"]
     assert run["steps"][0]["side_step"] and run["steps"][2]["items_in"] == run["steps"][0]["items_in"], \
         "the keyword step starts from the run input, not from the crawled pages"
 
@@ -116,3 +116,36 @@ async def test_autopilot_goes_from_website_to_a_published_article_without_any_ap
     assert [s["name"] for s in rep["steps"]][-3:] == ["AI editor: publish or hold", "Publish and check the live page", "Report"]
     assert all(s["status"] in ("succeeded", "skipped") for s in rep["steps"]), rep["steps"]
     assert any(a["state"] in ("published", "verified", "live_mismatch") for a in rep["articles"])
+
+
+async def test_autopilot_on_a_product_site_with_no_cities_does_not_fail(authed, worker):
+    """A SaaS website (no cities, no courses): SEO Autopilot first understands the business, skips city planning with
+    a plain reason instead of failing, and plans blog ideas from the product's own subjects."""
+    from sqlalchemy import select
+
+    from aentazo.core.db import session_factory
+    from aentazo.models import Tenant
+    from tests.fixtures.ops import SAAS
+
+    async with session_factory()() as db:
+        t = (await db.execute(select(Tenant))).scalars().first()
+        t.domain, t.website = "saas.example.com", SAAS
+        await db.commit()
+    report = await activate(authed, "seo", overrides={"site_crawler": {"site_url": SAAS}, "blog_writer": {"site_url": SAAS}})
+    run = (await authed.post(f"{API}/pipelines/{pipeline_id(report, 'seo_autopilot')}/run")).json()
+    await worker.drain()
+    run = (await authed.get(f"{API}/runs/{run['id']}")).json()
+    steps = {s.get("label"): s for s in run["steps"]}
+    understand = steps["Understand your business"]
+    assert understand["status"] == "succeeded", understand.get("error")
+    assert any("Software / app product" in (log.get("message") or "") for log in understand["logs"]), understand["logs"]
+    city = steps["City keywords (skipped if your business is not city-based)"]
+    assert city["status"] == "succeeded", city.get("error")
+    assert any("not city-based" in (log.get("message") or "") for log in city["logs"]), city["logs"]
+    assert run["status"] != "failed" or "keyword" not in (run.get("error") or "").lower(), run.get("error")
+
+    res = (await authed.get(f"{API}/teams/seo/results")).json()
+    ideas = {t["slug"]: t for t in res["tables"]}["seo-topic-ideas"]["rows"]
+    assert ideas, "blog ideas come from the product's own subjects"
+    assert not any("college" in (r["keyword"] or "") for r in ideas), ideas
+    print([(s.get("label"), s["status"], s.get("error")) for s in run["steps"]], [r["keyword"] for r in ideas])

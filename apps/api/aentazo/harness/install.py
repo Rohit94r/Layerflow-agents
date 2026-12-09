@@ -128,6 +128,10 @@ async def activate_team(
                                 note=f"Installed with the {team.name} (manifest v{m.version})", created_by=user_id))
             report["agents"].append({"id": str(agent.id), "key": key, "name": agent.name, "created": True})
         else:
+            new_tools = [t for t in reg.tools_for(key) if t not in (agent.tools or [])]
+            if new_tools and agent.source == "package":  # a newer agent version uses a new tool: add it, never remove one
+                agent.tools = [*(agent.tools or []), *new_tools]
+                report.setdefault("upgraded", []).append(f"{agent.name} can use {', '.join(new_tools)}")
             report["skipped"].append(f"agent {key}")
             report["agents"].append({"id": str(agent.id), "key": key, "name": agent.name, "created": False})
         by_key[key] = agent
@@ -137,6 +141,12 @@ async def activate_team(
     for w in team.workflows:
         pipe = existing_p.get(w.name)
         if pipe is not None:
+            added = add_new_side_steps(pipe, w, by_key)
+            if added:
+                pipe.version = (pipe.version or 1) + 1
+                db.add(PipelineVersion(tenant_id=tenant.id, pipeline_id=pipe.id, version=pipe.version, steps=pipe.steps,
+                                       trigger={"type": pipe.trigger_type, "every_minutes": pipe.every_minutes}, created_by=user_id))
+                report.setdefault("upgraded", []).append(f"{w.name} + {', '.join(added)}")
             report["skipped"].append(f"workflow {w.name}")
             report["pipelines"].append({"id": str(pipe.id), "key": w.key, "name": pipe.name, "created": False})
             continue
@@ -179,6 +189,34 @@ async def activate_team(
     tenant.modules = list(dict.fromkeys([*(tenant.modules or []), "teams"]))
     report["skills"] = await seed_playbooks(db, tenant, team.key, user_id)
     return report
+
+
+def add_new_side_steps(pipe: Pipeline, w: Any, by_key: dict[str, Agent]) -> list[str]:
+    """A newer room version added a side step (research that never changes what flows on, e.g. Understand your
+    business) to a workflow this workspace already has: insert it where the room puts it. Only side steps, and only
+    once: a step whose agent is already in the pipeline is left alone, so the client's own edits stay."""
+    have = {str(s.get("agent_id")) for s in pipe.steps or []}
+    steps = list(pipe.steps or [])
+    added: list[str] = []
+    for idx, s in enumerate(w.steps):
+        if not s.get("side_step") or s.get("agent") not in by_key:
+            continue
+        agent = by_key[s["agent"]]
+        if str(agent.id) in have:
+            continue
+        before = [by_key[x["agent"]].id for x in w.steps[:idx] if x.get("agent") in by_key]
+        pos = 0
+        for i, st in enumerate(steps):
+            if st.get("agent_id") in {str(b) for b in before}:
+                pos = i + 1
+        steps.insert(pos, {"id": uuid.uuid4().hex, "type": "agent", "agent_id": str(agent.id), "overrides": dict(s.get("overrides") or {}),
+                           "condition": s.get("condition"), "on_error": s.get("on_error", "stop"), "retries": int(s.get("retries", 0)),
+                           "label": s.get("label"), "side_step": True})
+        have.add(str(agent.id))
+        added.append(s.get("label") or agent.name)
+    if added:
+        pipe.steps = steps
+    return added
 
 
 async def link_datasets(db: AsyncSession, tenant: Tenant, reg: Registry, datasets: dict[str, Dataset],
@@ -271,7 +309,8 @@ async def sync_installed_rooms(db: AsyncSession) -> list[str]:
             if key not in reg.teams:
                 continue
             report = await activate_team(db, tenant, key, check_quota=False)
-            added = [p["name"] for p in report["pipelines"] if p["created"]] + [a["key"] for a in report["agents"] if a["created"]]
+            added = ([p["name"] for p in report["pipelines"] if p["created"]] + [a["key"] for a in report["agents"] if a["created"]]
+                     + list(report.get("upgraded") or []))
             if added:
                 done.append(f"{tenant.slug}: {key} + {', '.join(added)}")
     return done

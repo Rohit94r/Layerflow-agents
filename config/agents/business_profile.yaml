@@ -1,0 +1,39 @@
+key: business_profile
+name: Business Understanding
+team: seo
+kind: primary
+order: 5
+description: >-
+  Reads your website first and works out what your business is: product, shop, local business, college, agency or
+  blog; what you offer, to whom, and the subjects you cover. It then decides which SEO features fit (city pages only
+  for city-based businesses) and saves the profile so every other agent writes for your real business.
+plain_language: Understands your business before anything is written, and switches off features that do not fit your site.
+doing: Understanding your business
+avatar: {color: "#7c3aed", accessory: glasses}
+base: site_auditor
+runner: aentazo.agents.seo.business_profile.run
+contract: packages/contracts/schemas/agents/business_profile.json
+model: fast
+prompts: {system: prompts/agents/business_profile.md}
+temperature: 0.2
+max_tokens: 400
+tools_allowlist: [workspace.profile]
+budgets: {max_model_calls: 4, max_tokens: 20000, max_tool_calls: 120, timeout_s: 600, max_items: 100}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [prompts, budgets, rules, model, substeps, schedule]
+effect: none
+config:
+  - {key: site_url, label: Website, type: text, default: "", placeholder: "https://www.example.com", help: "Empty = the workspace website."}
+  - {key: max_pages, label: Pages to read, type: number, default: 12, min: 1, max: 50}
+  - key: refresh_days
+    label: Read the site again after (days)
+    type: number
+    default: 7
+    min: 0
+    max: 365
+    help: "0 = read it every run. Otherwise the saved profile is reused until it is this old."
+sample_input: {url: "https://www.example.com/"}
+version: 1.0.0

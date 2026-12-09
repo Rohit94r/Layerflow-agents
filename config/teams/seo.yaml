@@ -6,13 +6,15 @@ name: SEO Room
 order: 1
 color: "#0f766e"
 icon: TrendingUp
-tagline: Keywords for every city, pages with real local data, safe metadata and verified publishing.
+tagline: Understands your business first, then keywords, blogs with real sources, safe metadata and verified publishing.
 description: >
-  The SEO team audits the site, turns cities × courses into a keyword map with one page per cluster, writes
+  The SEO team first understands the business (product, shop, local business, college…) and switches off what does not
+  fit it, audits the site, turns cities × courses into a keyword map for city-based businesses, writes
   evidence-backed blogs with licensed images, builds metadata and JSON-LD, plans internal links, publishes after
   approval and verifies the live page. It never promises rankings: it reports coverage, freshness and measurements.
 
 agents:
+  - business_profile
   - site_crawler
   - keyword_locale
   - topic_finder
@@ -25,6 +27,11 @@ agents:
   - growth_advisor
 
 compositions:
+  business_profile:
+    - sitemap_read
+    - page_fetch
+    - html_extract
+    - "@self"
   site_crawler:
     - sitemap_read
     - page_fetch
@@ -212,16 +219,18 @@ workflows:
   # verdict switched on) decides which article goes live and which is held, and the report says why for each.
   - key: seo_autopilot
     name: SEO Autopilot
-    description: Audit your website → check competitors → local keywords for every city → trending topics → write the
+    description: Understand your business → audit your website → check competitors → city keywords (only for city-based
+      businesses) → trending topics → write the
       blog → find images → SEO tags + schema → internal links → AI editor decides publish or hold → publish → check
       the live page → report. No approval needed.
     trigger: manual
     require_approval: false
     autopilot: true
     steps:
+      - {agent: business_profile, side_step: true, on_error: continue, label: Understand your business}
       - {agent: site_crawler, side_step: true, on_error: continue, overrides: {max_pages: 60}, label: Audit your website}
       - {agent: competitor_watch, side_step: true, on_error: continue, label: Check your competitors}
-      - {agent: keyword_locale, on_error: continue, label: Local keywords for every city}
+      - {agent: keyword_locale, on_error: continue, label: "City keywords (skipped if your business is not city-based)"}
       - {agent: topic_finder, label: Find trending topics}
       - {agent: blog_writer, label: Write the blog}
       - {agent: image_agent, label: Find images}
@@ -238,6 +247,7 @@ workflows:
     trigger: manual
     require_approval: true
     steps:
+      - {agent: business_profile, side_step: true, on_error: continue, label: Understand your business}
       - keyword_locale
       - topic_finder
       - blog_writer

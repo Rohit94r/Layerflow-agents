@@ -62,6 +62,9 @@ NEW_TOOLS = (
     ToolInfo("content.list", "List workspace content", "Titles, slugs, status, SEO and text of the workspace's content (read-only), "
              "for de-duplication, internal links and reports.", "data", ["content:read"], _obj(status=S, limit=N, q=S),
              _obj(items=ARR), timeout_s=30),
+    ToolInfo("workspace.profile", "Save the business profile", "Read, or save, what the business is (type, summary, audience, "
+             "offerings, subjects, which SEO features fit). Every agent's prompt includes it.", "data", ["data:write"], _obj(profile=OBJ),
+             _obj(profile=OBJ, saved=B), timeout_s=30),
     ToolInfo("runs.pending", "List runs waiting for approval", "Runs paused for a human decision, with the paused step, its sub-steps "
              "and the run's draft content (read-only).", "data", ["runs:read"], _obj(limit=N), _obj(items=ARR), timeout_s=30),
 )
@@ -363,3 +366,44 @@ async def gsc_query(rctx, dimensions: list[str] | None = None, days: int = 28, r
     token = await gsc.access_token(rctx.fetcher, conn)
     out = await gsc.search_analytics(rctx.fetcher, token, conn.config["property"], dimensions=dims, days=int(days), rows=int(rows))
     return {"connected": True, "property": conn.config["property"], "rows": out}
+
+
+# ---------------------------------------------------------------- workspace.profile
+PROFILE_KEYS = ("website", "brand", "site_type", "site_type_label", "signals", "local", "cities", "courses", "description", "headings",
+                "topics", "summary", "audience", "offerings", "features", "pages_read")
+
+
+async def load_profile(tenant_id: Any) -> dict[str, Any] | None:
+    from aentazo.core.db import session_factory
+    from aentazo.models import Tenant
+
+    async with session_factory()() as db:
+        t = await db.get(Tenant, tenant_id)
+        prof = ((t.settings or {}) if t else {}).get("business_profile")
+    return prof if isinstance(prof, dict) else None
+
+
+@tool("workspace.profile")
+async def workspace_profile(rctx, profile: dict[str, Any] | None = None) -> dict[str, Any]:
+    """profile=None reads the saved profile; a profile saves it in tenant.settings["business_profile"] (known keys only).
+    Test runs (persist=False) never save."""
+    from datetime import UTC, datetime
+
+    from aentazo.core.db import session_factory
+    from aentazo.models import Tenant
+
+    if profile is None:
+        return {"profile": await load_profile(rctx.tenant.id), "saved": False}
+    clean = {k: profile[k] for k in PROFILE_KEYS if k in profile}
+    clean["updated_at"] = datetime.now(UTC).isoformat()
+    if not rctx.persist:
+        return {"profile": clean, "saved": False}
+    async with session_factory()() as db:
+        t = await db.get(Tenant, rctx.tenant.id)
+        if t is None:
+            return {"profile": clean, "saved": False}
+        settings = dict(t.settings or {})
+        settings["business_profile"] = clean
+        t.settings = settings
+        await db.commit()
+    return {"profile": clean, "saved": True}

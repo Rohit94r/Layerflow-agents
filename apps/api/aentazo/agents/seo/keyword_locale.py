@@ -49,7 +49,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         keywords.append({"keyword": kw, "city": it.data.get("city"), "course": it.data.get("course"),
                          "intent": it.data.get("intent") or "informational", "source": it.data.get("source") or "template"})
     if not keywords:
-        raise ValueError("No keywords to plan: add seed templates, cities and courses")
+        return await skip_city_planning(call)
 
     records: list[dict[str, Any]] = []
     local_ds = call.setting("local_dataset", "")
@@ -98,3 +98,23 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     if not out:
         call.notes.append("No page has enough local data yet; add the missing fields to your dataset to unlock pages")
     return out
+
+
+async def skip_city_planning(call: AgentCall) -> list[FlowItem]:
+    """No city or course keywords: a product, shop or blog site has no city pages. Not an error: the step says why,
+    and the Topic Finder plans blogs from the business's own subjects instead."""
+    prof = None
+    if "workspace.profile" in (call.rctx.agent.tools or []):
+        prof = (await call.tool("workspace.profile", summary=lambda r: {"saved": bool(r.get("profile"))})).get("profile")
+    if prof and not prof.get("local"):
+        why = (f"Your business is not city-based ({prof.get('site_type_label') or prof.get('site_type')}), so city and course "
+               "pages are skipped. Blogs are planned from your business's own subjects instead.")
+    else:
+        why = ("No cities or courses are set, so city pages are skipped this run. Blogs are planned from your website's own "
+               "subjects instead. If you do serve specific cities, add them in this agent's settings.")
+    await call.log(why)
+    call.notes.append(why)
+    call.shared["page_plan"] = []
+    call.shared["coverage"] = {"clusters": 0, "planned": 0, "needs_data": 0, "keywords": 0, "skipped": True}
+    call.output("report", "# Keyword map & page plan\n\n" + why)
+    return []

@@ -33,6 +33,7 @@ config:
   - {key: results_per_query, label: Results per news search, type: number, default: 5, min: 1, max: 20}
   - {key: search_hours, label: News from the last (hours), type: number, default: 720, min: 1, max: 8760}
   - {key: widen_search, label: "No recent news for a topic: search the last year", type: boolean, default: true}
+  - {key: web_fallback, label: "Still nothing: search the whole web (for product and how-to topics)", type: boolean, default: true}
   - {key: same_site, label: Only links on the same site as each start page, type: boolean, default: true}
   - {key: include_start_pages, label: Use the start pages themselves as sources, type: boolean, default: true}
   - {key: max_feed_items, label: Max entries per feed, type: number, default: 20, min: 1, max: 200}

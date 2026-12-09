@@ -312,6 +312,21 @@ export interface OnboardingProposal {
   schedule: string | null;
   pages_read: number;
   evidence: { field: string; found_on: string; value: string }[]; // where each proposal came from
+  profile?: BusinessProfile | null;
+}
+
+/** What the business is and which SEO features fit it (seo/profile.py). Saved in the workspace; every agent reads it. */
+export interface BusinessProfile {
+  website: string;
+  brand: string | null;
+  site_type: "education" | "local_business" | "saas" | "ecommerce" | "agency" | "publisher" | "general";
+  site_type_label: string;
+  local: boolean;
+  summary: string;
+  audience: string;
+  offerings: string[];
+  topics: string[];
+  features: Record<string, { on: boolean; why: string }>;
 }
 
 /** POST /onboarding/discover */
@@ -330,6 +345,7 @@ export interface OnboardingApplyIn {
   seed_templates: string[];
   feeds: string[];
   teams: string[]; // e.g. ["seo", "leads"]
+  profile?: BusinessProfile | null;
 }
 
 export interface OnboardingApplyOut {
@@ -343,6 +359,7 @@ export interface AutoSetupOut {
   website?: string | null;
   found?: { pages_read: number; cities: number; courses: number; templates: number; feeds: number };
   missing?: string[];
+  profile?: BusinessProfile | null;
 }
 
 /** GET /teams/{key}/results: everything a room produced, from real rows. */

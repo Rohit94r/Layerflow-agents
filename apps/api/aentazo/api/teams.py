@@ -49,6 +49,7 @@ class ApplyBody(BaseModel):
     seed_templates: list[str] = Field(default_factory=list, max_length=100)
     feeds: list[str] = Field(default_factory=list, max_length=50)
     teams: list[str] = Field(default_factory=lambda: ["seo"], max_length=10)
+    profile: dict[str, Any] | None = None  # the business profile from discovery (what the business is, which features fit)
 
 
 # ---------------------------------------------------------------- helpers
@@ -446,6 +447,8 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
     tenant.website = tenant.website or website
     tenant.domain = tenant.domain or urlsplit(website).hostname
     overrides = _onboarding_overrides(body, website)
+    if isinstance(body.profile, dict) and body.profile.get("site_type"):
+        save_profile(tenant, body.profile)
     reports = []
     for key in dict.fromkeys(body.teams):
         if key not in reg.teams:
@@ -507,7 +510,23 @@ async def workspace_website(db: AsyncSession, tenant: Tenant) -> str | None:
     return None
 
 
-def _setup_gaps(reg: Registry, team: Team, agents: dict[str, Agent]) -> list[str]:
+def save_profile(tenant: Tenant, profile: dict[str, Any]) -> None:
+    from datetime import UTC, datetime
+
+    from aentazo.harness.tools import PROFILE_KEYS
+
+    settings = dict(tenant.settings or {})
+    settings["business_profile"] = {**{k: profile[k] for k in PROFILE_KEYS if k in profile}, "updated_at": datetime.now(UTC).isoformat()}
+    tenant.settings = settings
+
+
+def _setup_gaps(reg: Registry, team: Team, agents: dict[str, Agent], tenant: Tenant | None = None) -> list[str]:
+    """Settings a room still needs. City and course settings are only needed by a city-based business: when the
+    saved business profile says the site is not city-based, those features are skipped instead of reported missing."""
+    from aentazo.seo.profile import is_local
+
+    if tenant is not None and is_local((tenant.settings or {}).get("business_profile")) is False:
+        return []
     gaps = []
     for kind, keys in SETUP_NEEDS.items():
         if kind not in team.agents and kind not in _team_kinds(reg, team):
@@ -528,7 +547,7 @@ async def auto_setup(key: str, force: bool = False, principal: Principal = Depen
     team = _team_or_404(reg, key)
     tenant = await db.get(Tenant, principal.tenant_id)
     agents = await _agents_by_kind(db, tenant.id)
-    if team.key in activated_teams(tenant) and not _setup_gaps(reg, team, agents) and not force:
+    if team.key in activated_teams(tenant) and not _setup_gaps(reg, team, agents, tenant) and not force:
         return {"status": "ready", "message": "This room is already set up.", "website": tenant.website}
     website = await workspace_website(db, tenant)
     if not website:
@@ -539,18 +558,26 @@ async def auto_setup(key: str, force: bool = False, principal: Principal = Depen
     if not found["ok"]:
         return {"status": "failed", "website": website, "message": found.get("error") or "Could not read the website", "logs": found.get("logs")}
     body = ApplyBody(website=website, cities=proposal.get("cities") or [], courses=proposal.get("courses") or [],
-                     seed_templates=proposal.get("seed_templates") or [], feeds=proposal.get("feeds") or [], teams=[team.key])
+                     seed_templates=proposal.get("seed_templates") or [], feeds=proposal.get("feeds") or [], teams=[team.key],
+                     profile=proposal.get("profile"))
     await onboarding_apply(body, principal, db)
+    tenant = await db.get(Tenant, principal.tenant_id)
     agents = await _agents_by_kind(db, tenant.id)
-    gaps = _setup_gaps(reg, team, agents)
+    gaps = _setup_gaps(reg, team, agents, tenant)
     found_counts = {"pages_read": proposal.get("pages_read", 0), "cities": len(body.cities), "courses": len(body.courses),
                     "templates": len(body.seed_templates), "feeds": len(body.feeds)}
     if gaps:
         return {"status": "partial", "website": website, "found": found_counts, "missing": gaps,
                 "message": f"Read {found_counts['pages_read']} page(s) of {website} but the site does not state "
                            f"{', '.join(g.split('.')[1] for g in gaps)}. Add them under Onboard a website."}
-    return {"status": "configured", "website": website, "found": found_counts,
-            "message": f"Read {found_counts['pages_read']} page(s) of {website} and set the room up from them."}
+    prof = proposal.get("profile") or {}
+    message = f"Read {found_counts['pages_read']} page(s) of {website} and set the room up from them."
+    if prof.get("site_type") and not prof.get("local"):
+        topics = ", ".join((prof.get("topics") or [])[:5])
+        message = (f"Read {found_counts['pages_read']} page(s) of {website}. It is a {str(prof.get('site_type_label') or '').lower()}, "
+                   f"not a city-based business, so city and course pages are switched off and blogs are planned from what you "
+                   f"offer" + (f" ({topics})" if topics else "") + ". The room is ready.")
+    return {"status": "configured", "website": website, "found": found_counts, "profile": prof or None, "message": message}
 
 
 # ---------------------------------------------------------------- results: everything a room produced, as tables + Excel

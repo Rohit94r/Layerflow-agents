@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/business_profile.json",
+  "title": "Business Understanding",
+  "input": {"description": "Nothing, or one item with the website URL. The team reads the sitemap and pages first.", "type": "object"},
+  "output": {
+    "description": "ONE item whose data.profile says what the business is and which SEO features fit it.",
+    "type": "object",
+    "required": ["profile"],
+    "properties": {
+      "profile": {
+        "type": "object",
+        "required": ["website", "site_type", "local", "topics", "features", "summary"],
+        "properties": {
+          "website": {"type": "string"},
+          "site_type": {"enum": ["education", "local_business", "saas", "ecommerce", "agency", "publisher", "general"]},
+          "local": {"type": "boolean"},
+          "topics": {"type": "array", "items": {"type": "string"}},
+          "features": {"type": "object"},
+          "summary": {"type": "string"}
+        }
+      }
+    }
+  }
+}

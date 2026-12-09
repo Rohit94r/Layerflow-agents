@@ -135,7 +135,14 @@ class AgentCall:
                 skills = skills_prompt_block(await skills_for_agent(db, self.tenant.id, p.key), cap=6000)
         except (OperationalError, ProgrammingError):
             return ""
-        return "\n\n".join(x for x in (memory, skills) if x)
+        try:
+            from aentazo.harness.tools import load_profile
+            from aentazo.seo.profile import prompt_block
+
+            business = prompt_block(await load_profile(self.tenant.id))
+        except (OperationalError, ProgrammingError):
+            business = ""
+        return "\n\n".join(x for x in (business, memory, skills) if x)
 
     async def model(
         self,

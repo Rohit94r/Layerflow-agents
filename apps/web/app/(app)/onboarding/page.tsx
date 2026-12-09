@@ -9,7 +9,7 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 import { usePermissions } from "@/components/platform/kit";
 import { Badge, Banner, Button, Card, CardHeader, Input, PageHeader, Spinner, cn, td, th } from "@/components/ui";
 import { useOnboardingApply, useOnboardingDiscover } from "@/lib/aentazo-api";
-import type { InstallReport, OnboardingProposal } from "@/lib/aentazo-types";
+import type { BusinessProfile, InstallReport, OnboardingProposal } from "@/lib/aentazo-types";
 import { errorMessage } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 
@@ -143,7 +143,7 @@ export default function OnboardingPage() {
 
   const activate = () => {
     if (!proposal) return;
-    apply.mutate({ website: proposal.website, cities, courses, seed_templates: templates, feeds, teams: rooms });
+    apply.mutate({ website: proposal.website, cities, courses, seed_templates: templates, feeds, teams: rooms, profile: proposal.profile ?? null });
   };
 
   const manage = perms.reason("agents.manage");
@@ -240,11 +240,13 @@ export default function OnboardingPage() {
             ) : null}
           </Card>
 
+          {proposal.profile ? <ProfileCard profile={proposal.profile} /> : null}
+
           <Card>
             <CardHeader title="Your configuration" subtitle="Edit anything. These values become the rules of the Keyword & Locale Engine and the Topic Finder." />
             <div className="grid gap-4 p-4 md:grid-cols-2">
-              <ChipEditor label="Cities" values={cities} onChange={setCities} placeholder="Add a city" hint="City slugs like pune, mumbai. Only cities found on the site are proposed." />
-              <ChipEditor label="Courses" values={courses} onChange={setCourses} placeholder="Add a course" hint="e.g. btech, mba, bca" />
+              <ChipEditor label="Cities" values={cities} onChange={setCities} placeholder="Add a city" hint={proposal.profile && !proposal.profile.local ? "Optional. Your business is not city-based, so leave this empty unless you serve specific cities." : "City slugs like pune, mumbai. Only cities found on the site are proposed."} />
+              <ChipEditor label="Courses" values={courses} onChange={setCourses} placeholder="Add a course" hint={proposal.profile && !proposal.profile.local ? "Optional. Only for colleges and course providers." : "e.g. btech, mba, bca"} />
               <ChipEditor label="Seed keyword templates" values={templates} onChange={setTemplates} placeholder="best {course} colleges in {city}" hint="Use {city} and {course} as placeholders." />
               <ChipEditor label="News / blog feeds" values={feeds} onChange={setFeeds} placeholder="https://…/feed" hint="RSS or Atom feeds the Topic Finder may read." />
             </div>
@@ -331,5 +333,35 @@ export default function OnboardingPage() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+function ProfileCard({ profile }: { profile: BusinessProfile }) {
+  return (
+    <Card>
+      <CardHeader title="What your business is" subtitle={profile.site_type_label} />
+      <div className="space-y-3 px-5 pb-4">
+        {profile.summary ? <p className="text-[13px] leading-relaxed text-ink-2">{profile.summary}</p> : null}
+        {profile.audience ? <p className="text-[12.5px] text-muted">For: {profile.audience}</p> : null}
+        {profile.topics.length ? (
+          <div>
+            <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Subjects blogs will cover</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">{profile.topics.slice(0, 12).map((t) => <Badge key={t}>{t}</Badge>)}</div>
+          </div>
+        ) : null}
+        <div>
+          <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Features for your site</p>
+          <ul className="mt-1.5 space-y-1">
+            {Object.entries(profile.features).map(([k, f]) => (
+              <li key={k} className="text-[12.5px] text-ink-2">
+                <span className={f.on ? "font-medium text-emerald-700" : "font-medium text-muted"}>{f.on ? "On" : "Skipped"}</span>
+                {" · "}
+                <span className="font-medium">{k.replace(/_/g, " ")}</span>: {f.why}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </Card>
   );
 }
