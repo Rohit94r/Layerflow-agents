@@ -58,7 +58,10 @@ STOP = {"the", "a", "an", "and", "or", "for", "to", "of", "in", "on", "with", "y
         "read", "article", "articles", "min", "mins", "minute", "minutes", "ago", "posted", "updated", "views", "comments", "share",
         "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "january", "february", "march",
         "april", "june", "july", "august", "september", "october", "november", "december", "actually", "without", "instead",
-        "may", "might", "should", "would", "could", "does", "did", "done", "here", "there", "when", "where", "which", "while"}
+        "may", "might", "should", "would", "could", "does", "did", "done", "here", "there", "when", "where", "which", "while",
+        # sign-up, billing and legal words: on every product site, never a blog subject
+        "free", "sign", "signup", "started", "required", "credit", "card", "deletion", "delete", "privacy", "terms", "cookie",
+        "cookies", "policy", "gdpr", "zero", "login", "logout", "password", "passwords", "disconnect", "refund", "cancel", "trial"}
 # commercial / navigation phrases that are not subjects to write about
 BORING = {"free trial", "simple pricing", "per month", "sign in", "get started", "frequently asked", "asked questions",
           "learn more", "read more", "contact us", "privacy policy", "all rights", "rights reserved", "book demo", "start free"}
