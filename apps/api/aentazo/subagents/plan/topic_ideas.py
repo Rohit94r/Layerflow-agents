@@ -17,6 +17,7 @@ The ideas dataset is also the room's BACKLOG, so a second run never comes back e
 
 from __future__ import annotations
 
+import asyncio
 import re
 from datetime import date
 from typing import Any
@@ -36,6 +37,7 @@ from aentazo.subagents.collect import sitemap_read
 from aentazo.subagents.plan.topic_rank import is_plan_item
 
 INTENTS = ("informational", "commercial", "comparison", "how-to")
+MODEL_TIMEOUT_S = 240  # a busy CPU server must not stall the room: past this, the site's own page titles are the ideas
 
 
 class Idea(BaseModel):
@@ -130,9 +132,14 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                 "phrase using the subject matter of the site; vary the intent (informational, commercial, comparison, how-to) and "
                 "cover subjects not in the list above.",
         ])
-        out = await call.model(task="seoc_topic_ideas", prompt=prompt, schema=IdeasOut,
-                               context={"site": call.site_url(), "titles": [t for t, _ in titled[:30]], "text": site_text[:4000], "limit": limit},
-                               max_tokens=900)
+        wait_s = max(1, int(call.setting("ideas_model_timeout_s", MODEL_TIMEOUT_S)))
+        try:
+            out = await asyncio.wait_for(call.model(
+                task="seoc_topic_ideas", prompt=prompt, schema=IdeasOut,
+                context={"site": call.site_url(), "titles": [t for t, _ in titled[:30]], "text": site_text[:4000], "limit": limit},
+                max_tokens=900), timeout=wait_s)
+        except TimeoutError as exc:
+            raise ValueError(f"the model did not answer within {wait_s}s (the server is busy)") from exc
         raw = [{**i.model_dump(), "source": "model"} for i in out.ideas]
     except (RetryableError, AgentOutputError, ValueError) as exc:
         source = "site"

@@ -132,6 +132,10 @@ async def activate_team(
             if new_tools and agent.source == "package":  # a newer agent version uses a new tool: add it, never remove one
                 agent.tools = [*(agent.tools or []), *new_tools]
                 report.setdefault("upgraded", []).append(f"{agent.name} can use {', '.join(new_tools)}")
+            limit_s = int((agent.limits or {}).get("timeout_s") or 0)
+            if agent.source == "package" and limit_s and limit_s < m.budgets.timeout_s:  # a newer version needs more time
+                agent.limits = {**(agent.limits or {}), "timeout_s": m.budgets.timeout_s}
+                report.setdefault("upgraded", []).append(f"{agent.name} time limit {limit_s}s → {m.budgets.timeout_s}s")
             report["skipped"].append(f"agent {key}")
             report["agents"].append({"id": str(agent.id), "key": key, "name": agent.name, "created": False})
         by_key[key] = agent

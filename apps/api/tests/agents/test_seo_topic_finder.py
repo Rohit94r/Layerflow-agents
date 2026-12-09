@@ -48,3 +48,30 @@ async def test_topic_finder_skips_a_topic_already_published_under_its_slug(tenan
     async with team_context(tenant, "topic_finder", config={"feeds": [f"{TOPICS}/feed.xml"], "search_from_items": False}) as (rctx, c):
         out = await run_team(rctx, c, plans)
     assert out == [], "a topic whose slug is already published is not written again"
+
+
+async def test_a_slow_model_never_stalls_topic_ideas(tenant, monkeypatch):
+    """The model answers too slowly (a busy CPU server): topic ideas fall back to the site's own page titles within the
+    model time limit, and the Topic Finder still finishes."""
+    import asyncio
+
+    from aentazo.harness import context as ctx_mod
+    from aentazo.subagents.plan import topic_ideas
+
+    monkeypatch.setattr(topic_ideas, "MODEL_TIMEOUT_S", 1)
+    real = ctx_mod.AgentCall.model
+
+    async def slow(self, **kw):
+        if kw.get("task") == "seoc_topic_ideas":
+            await asyncio.sleep(3600)
+        return await real(self, **kw)
+
+    monkeypatch.setattr(ctx_mod.AgentCall, "model", slow)
+    async with team_context(tenant, "topic_finder") as (rctx, cfg):
+        await asyncio.wait_for(run_team(rctx, cfg), timeout=60)
+    ideas = next(s for s in rctx.step["substeps"] if s["key"] == "topic_ideas")
+    assert ideas["status"] == "succeeded", ideas
+    assert ideas["duration_ms"] < 30000
+    logs = [str(l.get("message") or "") for l in rctx.logs or []]
+    assert any("page titles instead of the model" in m and "did not answer within 1s" in m for m in logs), logs
+    assert any("new topic idea(s) from your website (site)" in m for m in logs), logs

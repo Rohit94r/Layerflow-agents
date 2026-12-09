@@ -220,7 +220,16 @@ async def run_primary(rctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[
                 attempt += 1
                 row["attempts"] = attempt
                 try:
-                    out = await runner(call, list(current))
+                    if m is primary:
+                        out = await runner(call, list(current))
+                    else:
+                        # A sub-agent keeps to its own time budget, so one slow model call cannot use up the whole
+                        # step: on timeout its on_error policy decides (skip = the team continues with the same items).
+                        limit_s = max(1, int(m.budgets.timeout_s or 600))
+                        try:
+                            out = await asyncio.wait_for(runner(call, list(current)), timeout=limit_s)
+                        except TimeoutError as exc:
+                            raise TimeoutError(f"{m.name} took longer than its {limit_s}s budget") from exc
                     break
                 except AwaitingApproval as exc:
                     checkpoint(j, awaiting=m.key)

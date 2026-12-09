@@ -20,7 +20,7 @@ prompts: {system: prompts/agents/topic_ideas.md}
 temperature: 0.4
 max_tokens: 900
 tools_allowlist: [web.fetch, sitemap.read, links.collect, content.list, dataset.upsert, dataset.query]
-budgets: {max_model_calls: 3, max_tokens: 30000, max_tool_calls: 80, timeout_s: 600, max_items: 100}
+budgets: {max_model_calls: 3, max_tokens: 30000, max_tool_calls: 80, timeout_s: 420, max_items: 100}
 retry: {attempts: 1, backoff_s: 3, retryable: [network, timeout]}
 approval: {}
 on_error: skip

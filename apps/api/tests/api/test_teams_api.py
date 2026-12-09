@@ -351,3 +351,25 @@ async def test_existing_workflows_get_new_side_steps_and_agents_new_tools(authed
         kw = (await db.execute(select(Agent).where(Agent.kind == "keyword_locale"))).scalar_one()
         assert "workspace.profile" in kw.tools
         assert await sync_installed_rooms(db) == [], "second sync: nothing to add"
+
+
+async def test_sync_raises_a_package_agents_time_limit_to_the_newer_version(authed):
+    from sqlalchemy import select
+
+    from aentazo.core.db import session_factory
+    from aentazo.harness.install import sync_installed_rooms
+    from aentazo.harness.registry import get_registry
+    from aentazo.models import Agent
+
+    await activate(authed, "seo")
+    async with session_factory()() as db:
+        tf = (await db.execute(select(Agent).where(Agent.kind == "topic_finder"))).scalar_one()
+        tf.limits = {"timeout_s": 900}
+        await db.commit()
+    async with session_factory()() as db:
+        lines = await sync_installed_rooms(db)
+        await db.commit()
+    assert any("time limit 900s" in line for line in lines), lines
+    async with session_factory()() as db:
+        tf = (await db.execute(select(Agent).where(Agent.kind == "topic_finder"))).scalar_one()
+        assert tf.limits["timeout_s"] == get_registry().get("topic_finder").budgets.timeout_s

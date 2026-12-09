@@ -15,7 +15,7 @@ runner: aentazo.agents.seo.topic_finder.run
 contract: packages/contracts/schemas/agents/topic_finder.json
 model: none
 tools_allowlist: [content.list]
-budgets: {max_model_calls: 5, max_tokens: 20000, max_tool_calls: 200, timeout_s: 900, max_items: 50}
+budgets: {max_model_calls: 5, max_tokens: 20000, max_tool_calls: 200, timeout_s: 1500, max_items: 50}
 retry: {attempts: 1, backoff_s: 0, retryable: [network]}
 approval: {}
 on_error: stop
