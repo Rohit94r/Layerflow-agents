@@ -39,7 +39,8 @@ async def _steps(db: AsyncSession, tenant_id: uuid.UUID, steps: list[StepWrite])
     out, problems = [], []
     for i, s in enumerate(steps):
         base = {"id": s.id or uuid.uuid4().hex, "type": s.type, "condition": s.condition.model_dump() if s.condition else None,
-                "on_error": s.on_error, "retries": s.retries if s.on_error == "retry" else 0, "label": s.label}
+                "on_error": s.on_error, "retries": s.retries if s.on_error == "retry" else 0, "label": s.label,
+                "side_step": bool(s.side_step)}
         if s.type == "approval":
             out.append({**base, "agent_id": None, "overrides": {}})
             continue

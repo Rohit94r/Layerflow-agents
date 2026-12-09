@@ -35,8 +35,8 @@ To do it by hand instead: `cp .env.example .env`, then fill in `DOMAIN`, `APP_BA
 | `OLLAMA_MEM_LIMIT` | 20g | **10g** | leaves room for the API, worker, web and the OS (the database is on Neon) |
 | `OLLAMA_MAX_LOADED_MODELS` | 3–4 | **2** | the 3B fast model and the embedder stay warm; the 7B writer loads on demand |
 | `OLLAMA_KEEP_ALIVE` | 24h | **30m** | frees the writer's ~4.7 GB between jobs |
-| `OLLAMA_NUM_PARALLEL` | 4 | **2** | two model requests served at once (two article sections, or two rooms) |
-| `MODEL_CONCURRENCY` | 3–4 | **2** | runs that work at the same time; a run spends much of its time fetching pages, so 2 keeps the model busy |
+| `OLLAMA_NUM_PARALLEL` | 4 (= `MODEL_MAX_INFLIGHT`) | **2** | two model requests served at once (two article sections, or two rooms) |
+| `MODEL_CONCURRENCY` | 16 | **16** | runs that work at the same time across all users. Lanes are cheap (a run mostly fetches pages or waits its turn on the model), so 10+ users each see their run working, not "Queued". Each workspace's own cap is its plan's `concurrent_runs` (Admin → Subscriptions can raise it or give full access) |
 | `AGENT_PARALLELISM` | 2–4 | **2** | independent model calls one agent makes at once (article sections) |
 | `MODEL_MAX_INFLIGHT` | = `OLLAMA_NUM_PARALLEL` | **2** | the worker never queues more requests on Ollama than it serves at once |
 | Writer | 7B / 14B | **qwen2.5:7b-instruct (Q4)** | 14B needs more RAM than a KVM 4 has to spare |

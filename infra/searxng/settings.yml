@@ -1,0 +1,16 @@
+# SearXNG (https://github.com/searxng/searxng, AGPL-3.0): the private web search the Web Scraper's research uses.
+# It runs only on the internal Docker network (no published port); the app calls http://searxng:8080/search?format=json.
+use_default_settings: true
+general:
+  instance_name: "aentazo-search"
+server:
+  # Overridden by the SEARXNG_SECRET environment variable (docker-compose.yml).
+  secret_key: "set-by-SEARXNG_SECRET"
+  limiter: false
+  image_proxy: false
+  public_instance: false
+search:
+  safe_search: 0
+  formats:
+    - html
+    - json

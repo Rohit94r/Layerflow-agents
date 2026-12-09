@@ -6,7 +6,7 @@ import { Ban, CheckCircle2, Pencil, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Kpi, SearchInput, inr } from "@/components/platform/kit";
-import { Badge, Button, Card, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, PermissionDenied, Select, Skeleton, Tabs, Textarea, type Tone, th, td } from "@/components/ui";
+import { Badge, Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, PermissionDenied, Select, Skeleton, Tabs, Textarea, Toggle, type Tone, th, td } from "@/components/ui";
 import { get, put, patch } from "@/lib/api";
 import { ago, dateTime, num } from "@/lib/format";
 import { useAction, useDebounced } from "@/lib/hooks";
@@ -50,9 +50,13 @@ interface SubRow {
   owner: { email: string; name: string | null } | null;
   members: number;
   runs_24h: number;
+  full_access: boolean;
+  limit_overrides: Partial<Record<LimitKey, number>>;
+  limits: Record<LimitKey, number> & { premium_agents: boolean };
 }
+type LimitKey = "agents" | "concurrent_runs" | "runs_per_day" | "records" | "members" | "api_calls_per_day";
 interface Subs {
-  plans: { key: PlanKey; name: string; price_inr_month: number | null }[];
+  plans: { key: PlanKey; name: string; price_inr_month: number | null; limits: Record<LimitKey, number> }[];
   items: SubRow[];
 }
 
@@ -332,6 +336,7 @@ function SubscriptionsTab() {
                   <th className={th}>Owner</th>
                   <th className={th}>Plan</th>
                   <th className={th}>Type</th>
+                  <th className={th}>Access</th>
                   <th className={th}>Ends</th>
                   <th className={th}>Paid</th>
                   <th className={th} />
@@ -353,7 +358,19 @@ function SubscriptionsTab() {
                       <Badge tone={SOURCE_TONE[r.source]}>{SOURCE_LABEL[r.source]}</Badge>
                       {r.note ? <span className="mt-0.5 block max-w-[200px] truncate text-[12px] text-muted" title={r.note}>{r.note}</span> : null}
                     </td>
-                    <td className={td}>{r.expires_at ? dateTime(r.expires_at, "d MMM yyyy") : r.plan === "free" ? "—" : "No expiry"}</td>
+                    <td className={td}>
+                      {r.full_access ? (
+                        <Badge tone="ok">
+                          <ShieldCheck className="size-3" aria-hidden /> Full access
+                        </Badge>
+                      ) : (
+                        <span className="text-[12.5px] text-ink-2">
+                          {limitText(r.limits?.agents)} agents · {limitText(r.limits?.concurrent_runs)} at once
+                          {Object.keys(r.limit_overrides ?? {}).length ? <span className="block text-[11.5px] text-accent">custom limits</span> : null}
+                        </span>
+                      )}
+                    </td>
+                    <td className={td}>{r.expires_at ? dateTime(r.expires_at, "d MMM yyyy") : r.plan === "free" && !r.full_access ? "—" : "No expiry"}</td>
                     <td className={`${td} tabular`}>{r.amount_inr ? inr(r.amount_inr) : "—"}</td>
                     <td className={`${td} text-right`}>
                       <Button size="xs" variant="secondary" icon={<Pencil className="size-3" />} onClick={() => setEditing(r)}>
@@ -378,18 +395,24 @@ function GrantDialog({ row, plans, onClose }: { row: SubRow; plans: Subs["plans"
   const [expires, setExpires] = useState(row.expires_at ? row.expires_at.slice(0, 10) : "");
   const [amount, setAmount] = useState(row.amount_inr ? String(row.amount_inr) : "");
   const [note, setNote] = useState(row.note ?? "");
+  const [full, setFull] = useState(Boolean(row.full_access));
+  const [limits, setLimits] = useState<Partial<Record<LimitKey, number>>>(row.limit_overrides ?? {});
+  const planLimits = plans.find((p) => p.key === plan)?.limits;
+  const granted = plan !== "free" || full;
   const paid = source === "cash" || source === "paid";
   const save = useAction(
     () =>
       put(`/admin/subscriptions/${row.slug}`, {
         plan,
-        source: plan === "free" ? "free" : source,
+        source: granted ? source : "free",
         // Access runs through the end of the chosen day (UTC).
-        expires_at: plan !== "free" && expires ? `${expires}T23:59:59Z` : null,
-        amount_inr: plan !== "free" && paid && amount ? Number(amount) : null,
+        expires_at: granted && expires ? `${expires}T23:59:59Z` : null,
+        amount_inr: granted && paid && amount ? Number(amount) : null,
         note,
+        full_access: full,
+        limits: full ? {} : limits,
       }),
-    { success: `${row.name} is now on ${plan}`, invalidate: [["admin-subs"], ["admin-overview"], ["admin-users"]], onSuccess: onClose },
+    { success: full ? `${row.name} now has full access` : `${row.name} is now on ${plan}`, invalidate: [["admin-subs"], ["admin-overview"], ["admin-users"]], onSuccess: onClose },
   );
   return (
     <Dialog
@@ -419,7 +442,38 @@ function GrantDialog({ row, plans, onClose }: { row: SubRow; plans: Subs["plans"
             ))}
           </Select>
         </Field>
-        {plan !== "free" ? (
+        <div className="flex items-start justify-between gap-3 rounded-lg border border-line p-3">
+          <div>
+            <p className="text-[13.5px] font-semibold text-ink">Full access</p>
+            <p className="text-[12.5px] text-muted">Every agent, unlimited runs at the same time, no daily or data limits. For your own team or a partner.</p>
+          </div>
+          <Toggle checked={full} onChange={setFull} label="Full access" />
+        </div>
+        {!full ? (
+          <div className="rounded-lg border border-line p-3">
+            <p className="text-[13.5px] font-semibold text-ink">Limits for this workspace</p>
+            <p className="mb-3 text-[12.5px] text-muted">Empty = the plan&apos;s value. Tick “Unlimited” to remove a limit.</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {LIMIT_FIELDS.map((f) => (
+                <LimitInput
+                  key={f.key}
+                  label={f.label}
+                  planValue={planLimits?.[f.key]}
+                  value={limits[f.key]}
+                  onChange={(v) =>
+                    setLimits((cur) => {
+                      const next = { ...cur };
+                      if (v === undefined) delete next[f.key];
+                      else next[f.key] = v;
+                      return next;
+                    })
+                  }
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+        {granted ? (
           <>
             <Field label="How is this paid?">
               <Select value={source} onChange={(e) => setSource(e.target.value as Source)} className="h-10">
@@ -438,12 +492,48 @@ function GrantDialog({ row, plans, onClose }: { row: SubRow; plans: Subs["plans"
             </Field>
           </>
         ) : (
-          <p className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-ink-2">Free plan: any grant, payment record and expiry will be cleared.</p>
+          <p className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-ink-2">Free plan: any payment record and expiry will be cleared.</p>
         )}
         <Field label="Note" hint="Private, only visible to platform admins">
           <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={500} placeholder="e.g. my second account / paid ₹5000 cash on 7 Dec" />
         </Field>
       </div>
     </Dialog>
+  );
+}
+
+const LIMIT_FIELDS: { key: LimitKey; label: string }[] = [
+  { key: "agents", label: "Agents they can have" },
+  { key: "concurrent_runs", label: "Runs at the same time" },
+  { key: "runs_per_day", label: "Runs per day" },
+  { key: "members", label: "Team members" },
+  { key: "records", label: "Data rows stored" },
+  { key: "api_calls_per_day", label: "API calls per day" },
+];
+
+function limitText(v: number | undefined) {
+  return v === undefined ? "—" : v < 0 ? "Unlimited" : num(v);
+}
+
+function LimitInput({ label, planValue, value, onChange }: { label: string; planValue?: number; value?: number; onChange: (v: number | undefined) => void }) {
+  const unlimited = value === -1;
+  return (
+    <Field label={label} hint={`Plan: ${limitText(planValue)}`}>
+      <div className="flex items-center gap-2">
+        <Input
+          type="number"
+          min={0}
+          disabled={unlimited}
+          value={value === undefined || unlimited ? "" : String(value)}
+          placeholder={unlimited ? "Unlimited" : planValue !== undefined ? String(planValue < 0 ? "Unlimited" : planValue) : ""}
+          onChange={(e) => onChange(e.target.value === "" ? undefined : Math.max(0, Math.floor(Number(e.target.value))))}
+          className="h-9"
+        />
+        <label className="flex shrink-0 items-center gap-1.5 text-[12.5px] text-ink-2">
+          <Checkbox checked={unlimited} onChange={(c) => onChange(c ? -1 : undefined)} label={`${label}: unlimited`} />
+          Unlimited
+        </label>
+      </div>
+    </Field>
   );
 }

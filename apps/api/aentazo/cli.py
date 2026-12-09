@@ -100,6 +100,13 @@ async def bootstrap() -> None:
             print("users exist; ADMIN_EMAIL not applied (use create-admin to reset a password)")
     else:
         print("ADMIN_EMAIL/ADMIN_PASSWORD not set; create one with: python -m aentazo.cli create-admin --email … --password …")
+    # Rooms already activated pick up what this version added (new workflows, agents, datasets).
+    from aentazo.harness.install import sync_installed_rooms
+
+    async with session_factory()() as db:
+        for line in await sync_installed_rooms(db):
+            print(f"room updated: {line}")
+        await db.commit()
 
 
 async def drain() -> None:

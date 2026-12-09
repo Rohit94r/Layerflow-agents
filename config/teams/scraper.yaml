@@ -13,12 +13,16 @@ description: >
   source URL of every record.
 
 agents:
+  - web_researcher
   - deep_crawler
   - field_extractor
   - change_watcher
   - competitor_watch
 
 compositions:
+  web_researcher:
+    - url_collect
+    - "@self"
   deep_crawler:
     - "@self"
   field_extractor:
@@ -135,6 +139,17 @@ defaults:
   competitor_watch: {posts_dataset: "@scraper-competitor-posts", topics_dataset: "@scraper-competitor-topics"}
 
 workflows:
+  # Started from the room's research form: it asks what you want, which details, where and how many, then fills the
+  # searches and the fields of these two steps for that one run (and a new table for the answers).
+  - key: research_collect
+    name: Research and collect
+    description: Tell us what data you want (for example engineering colleges in Pune with fees and placements). The agents
+      search the web, read the pages and fill a table with the details you asked for, each row with its source.
+    trigger: manual
+    require_approval: false
+    steps:
+      - {agent: web_researcher, label: Search the web for sources}
+      - {agent: field_extractor, label: Read the pages and fill your table}
   - key: crawl_and_extract
     name: Crawl and extract
     description: Crawl the start URLs (or sitemap), then turn the pages into rows with your selector rules and the pages' own data.

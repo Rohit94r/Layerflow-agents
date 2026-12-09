@@ -502,6 +502,22 @@ export function Markdown({ text, className, serif }: { text: string; className?:
       i++;
       continue;
     }
+    // An image on its own line: ![alt](url "credit · licence"), as the Image agent inserts it.
+    const img = line.trim().match(/^!\[([^\]]*)\]\((\S+?)(?:\s+"([^"]*)")?\)$/);
+    if (img) {
+      const src = img[2];
+      if (/^(https?:|\/)/.test(src)) {
+        blocks.push(
+          <figure key={k++}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- remote article images of any host */}
+            <img src={src} alt={img[1]} loading="lazy" />
+            {img[3] || img[1] ? <figcaption>{img[3] || img[1]}</figcaption> : null}
+          </figure>,
+        );
+      }
+      i++;
+      continue;
+    }
     const h = line.match(/^(#{1,4})\s+(.*)$/);
     if (h) {
       const lvl = Math.min(3, h[1].length);
@@ -569,7 +585,7 @@ export function Markdown({ text, className, serif }: { text: string; className?:
       continue;
     }
     const para: string[] = [];
-    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*[-*•]\s|\s*\d+[.)]\s|>|\|)/.test(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*[-*•]\s|\s*\d+[.)]\s|>|\||\s*!\[)/.test(lines[i])) para.push(lines[i++]);
     if (!para.length) para.push(lines[i++]);
     blocks.push(<p key={k++}>{inline(para.join(" "), `p${k}`)}</p>);
   }

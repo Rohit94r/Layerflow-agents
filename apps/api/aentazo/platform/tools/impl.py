@@ -58,11 +58,28 @@ async def html_extract(rctx, html: str, url: str) -> Any:
 @tool("web.search")
 async def web_search(rctx, query: str, engine: str = "google_news", region: str = "IN", language: str = "en", hours: int = 168,
                      limit: int = 8) -> list[dict[str, Any]]:
-    """News search through Google News RSS (published for syndication). DuckDuckGo Lite is used only when its
-    robots.txt allows our user agent; a refusal falls back to Google News instead of being bypassed."""
+    """engine "google_news" (default): news through Google News RSS (published for syndication). engine "web": the whole
+    web through the operator's own SearXNG (SEARXNG_URL, an open-source metasearch engine on the same server); without
+    it, DuckDuckGo Lite. DuckDuckGo Lite is used only when its robots.txt allows our user agent; a refusal falls back to
+    Google News instead of being bypassed."""
+    from aentazo.core.config import get_settings
     from aentazo.platform.kinds.news_monitor import google_news_url
     from aentazo.services.feeds import parse_rss
 
+    searx = get_settings().searxng_url.strip().rstrip("/")
+    if engine == "web" and searx:
+        try:
+            # Operator-configured service on the private Docker network (not user input), hence allow_private.
+            res = await rctx.fetcher.send("GET", f"{searx}/search?q={quote_plus(query)}&format=json&language={quote_plus(language)}",
+                                          allow_private=True, timeout_s=30, headers={"Accept": "application/json"})
+            if res.status_code == 200:
+                return _searx_results(res.json(), limit)
+            await rctx.log(f"Web search answered HTTP {res.status_code}; trying DuckDuckGo", "warn")
+        except (FetchError, ValueError) as exc:
+            await rctx.log(f"Web search unavailable ({exc}); trying DuckDuckGo", "warn")
+        engine = "duckduckgo"
+    if engine == "web":
+        engine = "duckduckgo"
     if engine == "duckduckgo":
         url = f"https://lite.duckduckgo.com/lite/?q={quote_plus(query)}"
         try:
@@ -76,6 +93,20 @@ async def web_search(rctx, query: str, engine: str = "google_news", region: str 
          "published_at": r.published_at.isoformat() if r.published_at else None}
         for r in parse_rss(res.text)[:limit]
     ]
+
+
+def _searx_results(data: Any, limit: int) -> list[dict[str, Any]]:
+    out, seen = [], set()
+    for r in (data or {}).get("results") or []:
+        url = str(r.get("url") or "")
+        if not url.startswith(("http://", "https://")) or url in seen:
+            continue
+        seen.add(url)
+        out.append({"title": str(r.get("title") or "")[:300], "url": url, "summary": str(r.get("content") or "")[:500],
+                    "publisher": None, "published_at": r.get("publishedDate") or None})
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _ddg_results(html: str) -> list[dict[str, Any]]:

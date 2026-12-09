@@ -273,7 +273,7 @@ def step_agent(agent: Agent) -> StepAgent:
 
 
 # ---------------------------------------------------------------- run creation / resume
-STEP_SPEC_KEYS = ("type", "condition", "on_error", "retries", "label", "overrides")
+STEP_SPEC_KEYS = ("type", "condition", "on_error", "retries", "label", "overrides", "side_step")
 
 
 def initial_steps(specs: list[dict[str, Any]], agents: dict[str, Agent]) -> list[dict[str, Any]]:
@@ -593,7 +593,12 @@ async def execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
                         model_calls=rctx.model_calls, model_tokens=rctx.model_tokens, tool_calls=rctx.tool_calls, output=_preview(out),
                         outputs={"content_ids": rctx.outputs.get("content_ids") or [i_.content_id for i_ in out if i_.content_id],
                                  "dataset_changes": rctx.outputs.get("dataset_changes"), "report": rctx.outputs.get("report")})
-            items = out
+            if step.get("side_step"):
+                # A research step (site audit, competitor scan): its findings are saved by the step itself; the next
+                # step continues with the items this step received.
+                step["logs"].append({"at": iso_now(), "level": "info", "message": "Side step: the next step continues with this step's input"})
+            else:
+                items = out
             await _save(run_id, steps=copy.deepcopy(steps), items=[it.state() for it in items], content_created=counters["content_created"])
             await emit(tid, "step.finished", f"{agent.name}: {len(out)} item(s) out in {ms} ms", run_id=run_id, step_id=sid,
                        agent_id=agent.id, agent_name=agent.name, data={"items_in": len(step_items), "items_out": len(out), "duration_ms": ms,

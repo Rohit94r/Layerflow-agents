@@ -6,8 +6,18 @@ URL, every external effect goes through `call.gate()`. They start empty: nothing
 
 ## Web Scraper Room (`config/teams/scraper.yaml`)
 
+**Ask first, then collect** (the room's *What data do you want?* card): the client writes the request in their own words;
+`POST /api/v1/teams/scraper/research/plan` answers with the questions to ask (which details, where, how many, which websites,
+plus up to three model questions about this request, each with suggested answers), suggested columns and web searches (rules
+fallback when the model is slow or down). `POST /api/v1/teams/scraper/research/start` creates a new table `Research: …` with
+exactly those columns and starts one run of **Research and collect** (Web Researcher → Structured Extractor) with that
+request's searches and fields as step overrides on the run: the room's saved settings are not changed, so several people can
+research different things at once. Web search uses the server's own **SearXNG** (`SEARXNG_URL`, open-source metasearch in
+compose, internal network only), else DuckDuckGo where its robots.txt allows, else Google News.
+
 | Agent | What it does | Steps |
 | --- | --- | --- |
+| Web Researcher (`web_researcher`) | Searches the web for every `search_queries` line (`search_engine` web / news) and reads the `start_urls` websites' links; drops search engines, social sites, files and duplicates; at most `max_per_site` pages per website | `url_collect`, `@self` |
 | Deep Crawler (`deep_crawler`) | Breadth-first crawl from start URLs and/or the sitemap. Settings: `max_depth` (default 2, max 5), `max_pages` (100, max 2000), `same_site`, include/exclude patterns, `follow_pagination` (rel=next, "Next", `?page=N+1`, followed at the depth of the list), `use_sitemap`. One record per page tried: url, depth, status, title, h1, meta description, words, links out, found on, fetched at, content fingerprint, duplicate of, error. robots.txt refusals are recorded as blocked, never fetched | `@self` |
 | Structured Extractor (`field_extractor`) | Pages to rows. CSS rules (`selectors`: `field \| selector \| attr \| many`, or a JSON array), `row_selector` for repeated elements, then the page's own JSON-LD / microdata / Open Graph. The model (`ai_extract`, field names in `extract_fields`) runs only for fields still empty and its value is kept only if the page text shows it. `key_field` picks the row key | `url_source`, `page_fetch`, `html_extract`, `selector_extract`, `ai_extract`, `@self` |
 | Change Watcher (`change_watcher`) | Re-reads watched pages (`start_urls`, or the URLs of `source_dataset`), compares text blocks, headings, title and price-like numbers with the stored snapshot. First run = baseline (no changes). `watch_selector`, `ignore_patterns`, `min_changed_lines` cut noise. A 404/410 is a one-time "removed" change; timeouts are not changes. Notification is an external effect and waits for approval | `url_source`, `page_fetch`, `@self`, `change_notify` |

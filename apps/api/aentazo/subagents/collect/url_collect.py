@@ -2,7 +2,8 @@
 
   start_urls         the listed pages themselves (include_start_pages, default on) + their links (links.collect),
                      filtered by include_patterns / exclude_patterns, same site by default
-  search_queries     news search results (web.search: Google News RSS, published for syndication)
+  search_queries     search results (web.search: Google News RSS by default; search_engine "web" = the whole web through
+                     the server's SearXNG, else DuckDuckGo where allowed)
   search_from_items  one search per incoming item (its data.keyword or title); results carry data.for_keyword and
                      data.for_cluster (the item's cluster_id) and the incoming items pass through with data.plan_item;
                      nothing within `search_hours` → one retry over the last year (`widen_search`, default on), so
@@ -35,6 +36,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     hours = int(call.setting("search_hours", 720))
     from_items = bool(call.setting("search_from_items", False))
     widen = bool(call.setting("widen_search", True))
+    engine = str(call.setting("search_engine", "google_news") or "google_news")
 
     seen = {canonicalize(it.url) for it in items if it.url}
     collected: list[FlowItem] = []
@@ -73,7 +75,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         before = len(collected)
         try:
             results = await call.tool("web.search", summary=lambda r: {"results": len(r)}, query=query, region=region,
-                                      language=language, hours=window or hours, limit=per_query)
+                                      language=language, hours=window or hours, limit=per_query, engine=engine)
         except (FetchError, FeedParseError, RetryableError, ValueError) as exc:
             await call.log(f"Search '{query}' failed: {exc}", "warn")
             return 0

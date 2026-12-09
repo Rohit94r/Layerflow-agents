@@ -120,6 +120,9 @@ class StepWrite(Body):
     on_error: Literal["stop", "continue", "retry"] = "stop"
     retries: int = Field(default=0, ge=0, le=3)
     label: str | None = Field(default=None, max_length=120)
+    # Side step: it runs and saves its findings (audit, competitor topics…), but the NEXT step receives the same items
+    # this step received, not this step's output. For research steps placed before the main work.
+    side_step: bool = False
     # read-only fields the dashboard may echo back
     agent_name: str | None = None
     kind: str | None = None

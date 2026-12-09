@@ -19,19 +19,19 @@ from aentazo.models import Agent, DatasetRecord, Membership, PipelineRun, Tenant
 UNLIMITED = -1
 PLANS: dict[str, dict[str, Any]] = {
     "free": {"name": "Free", "price_inr_month": 0, "description": "One website with the SEO Room and the Lead Room.",
-             "limits": {"agents": 20, "runs_per_day": 50, "concurrent_runs": 1, "records": 1_000, "api_calls_per_day": 500,
+             "limits": {"agents": 20, "runs_per_day": 50, "concurrent_runs": 2, "records": 1_000, "api_calls_per_day": 500,
                         "members": 3, "premium_agents": False}},
     "starter": {"name": "Starter", "price_inr_month": 1_999, "description": "A small team automating one website.",
-                "limits": {"agents": 40, "runs_per_day": 300, "concurrent_runs": 2, "records": 10_000, "api_calls_per_day": 5_000,
+                "limits": {"agents": 40, "runs_per_day": 300, "concurrent_runs": 3, "records": 10_000, "api_calls_per_day": 5_000,
                            "members": 5, "premium_agents": False}},
     "pro": {"name": "Pro", "price_inr_month": 4_999, "description": "Premium agents, more runs and data.",
-            "limits": {"agents": 80, "runs_per_day": 1_500, "concurrent_runs": 3, "records": 100_000, "api_calls_per_day": 50_000,
+            "limits": {"agents": 80, "runs_per_day": 1_500, "concurrent_runs": 5, "records": 100_000, "api_calls_per_day": 50_000,
                        "members": 15, "premium_agents": True}},
     "business": {"name": "Business", "price_inr_month": 14_999, "description": "Many workflows across teams.",
-                 "limits": {"agents": 200, "runs_per_day": 10_000, "concurrent_runs": 6, "records": 1_000_000,
+                 "limits": {"agents": 200, "runs_per_day": 10_000, "concurrent_runs": 10, "records": 1_000_000,
                             "api_calls_per_day": 500_000, "members": 50, "premium_agents": True}},
     "enterprise": {"name": "Enterprise", "price_inr_month": None, "description": "Custom limits, self-hosting, SLAs.",
-                   "limits": {"agents": UNLIMITED, "runs_per_day": UNLIMITED, "concurrent_runs": 12, "records": UNLIMITED,
+                   "limits": {"agents": UNLIMITED, "runs_per_day": UNLIMITED, "concurrent_runs": UNLIMITED, "records": UNLIMITED,
                               "api_calls_per_day": UNLIMITED, "members": UNLIMITED, "premium_agents": True}},
 }
 BILLING_NOTE = ("Payment checkout is not implemented. Plan changes are made by a platform admin "
@@ -44,8 +44,21 @@ def plan_out(key: str) -> dict[str, Any]:
             "description": p["description"], "limits": dict(p["limits"])}
 
 
+# Limits a platform admin may set per workspace on top of its plan (Admin → Subscriptions). -1 = unlimited.
+OVERRIDABLE = ("agents", "concurrent_runs", "runs_per_day", "records", "members", "api_calls_per_day")
+
+
 def limits_of(tenant: Tenant) -> dict[str, Any]:
-    return (PLANS.get(tenant.plan or "free") or PLANS["free"])["limits"]
+    """The plan's limits, then the admin's per-workspace overrides. Full access = every limit unlimited and every
+    agent (premium included) available: for the operator's own team or a partner who must never be throttled."""
+    limits = dict((PLANS.get(tenant.plan or "free") or PLANS["free"])["limits"])
+    sub = (tenant.settings or {}).get("subscription") or {}
+    if sub.get("full_access"):
+        return {**{k: UNLIMITED for k in limits if k != "premium_agents"}, "premium_agents": True}
+    for k, v in (sub.get("limits") or {}).items():
+        if k in OVERRIDABLE and isinstance(v, int) and not isinstance(v, bool) and v >= UNLIMITED:
+            limits[k] = v
+    return limits
 
 
 class QuotaExceeded(ApiError):
@@ -159,7 +172,9 @@ async def usage(db: AsyncSession, tenant: Tenant) -> dict[str, Any]:
         if day in days:
             days[day]["api_calls"] = int(n)
     return {
-        "plan": plan_out(tenant.plan or "free"),
+        # The limits this workspace really has (plan + the admin's overrides / full access).
+        "plan": {**plan_out(tenant.plan or "free"), "limits": limits_of(tenant),
+                 "full_access": bool(((tenant.settings or {}).get("subscription") or {}).get("full_access"))},
         "period_start": month.isoformat(),
         "usage": {
             "agents": await scalar(select(func.count()).select_from(Agent).where(Agent.tenant_id == tid)),

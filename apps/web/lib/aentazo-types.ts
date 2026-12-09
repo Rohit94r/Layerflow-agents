@@ -397,6 +397,9 @@ export interface SiteChange {
   content_id: string | null;
   at: string | null;
   by?: string | null;
+  /** Articles: the cover image and a short summary. */
+  image?: string | null;
+  summary?: string | null;
   detail: Record<string, unknown> & {
     title_tag?: string | null;
     meta_description?: string | null;
@@ -441,4 +444,13 @@ export interface QuickSettingsOut {
   activated?: boolean;
   changed?: string[];
   fields: QuickSetting[];
+}
+
+/** GET /teams/{key}/report: what the room did in its latest finished run, in plain words. */
+export interface RoomReport {
+  team: string;
+  run: { id: string; name: string | null; status: string; started_at: string | null; finished_at: string | null; error: string | null } | null;
+  steps: { name: string; agent: string | null; status: string; items: number; summary: string | null; error: string | null }[];
+  articles: SiteChange[];
+  report: string | null;
 }

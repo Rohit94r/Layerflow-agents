@@ -70,3 +70,34 @@ async def test_cannot_disable_self(admin):
     me = (await admin.get(f"{API}/auth/me")).json()["user"]
     r = await admin.patch(f"{API}/admin/users/{me['id']}", json={"active": False})
     assert r.status_code == 400 and r.json()["error"]["code"] == "cannot_disable_self"
+
+
+async def test_custom_limits_and_full_access(admin):
+    """The admin sets how many agents / runs at once a workspace gets, or gives full access (everything unlimited)."""
+    from aentazo.platform.plans import limits_of
+
+    r = await admin.put(f"{API}/admin/subscriptions/acme", json={"plan": "starter", "limits": {"agents": 7, "concurrent_runs": -1}})
+    assert r.status_code == 200, r.text
+    row = r.json()
+    assert row["limit_overrides"] == {"agents": 7, "concurrent_runs": -1}
+    assert row["limits"]["agents"] == 7 and row["limits"]["concurrent_runs"] == -1 and row["limits"]["runs_per_day"] == 300
+    assert (await admin.put(f"{API}/admin/subscriptions/acme", json={"plan": "pro", "limits": {"bogus": 1}})).status_code == 422
+    assert (await admin.put(f"{API}/admin/subscriptions/acme", json={"plan": "pro", "limits": {"agents": -5}})).status_code == 422
+
+    r = await admin.put(f"{API}/admin/subscriptions/acme", json={"plan": "free", "full_access": True, "note": "my partner"})
+    row = r.json()
+    assert row["full_access"] and row["source"] == "complimentary"
+    assert all(v == -1 for k, v in row["limits"].items() if k != "premium_agents") and row["limits"]["premium_agents"] is True
+    usage = (await admin.get(f"{API}/usage")).json()
+    assert usage["plan"]["full_access"] is True and usage["plan"]["limits"]["concurrent_runs"] == -1, "the workspace sees its real limits"
+
+    exp = (utcnow() + timedelta(days=1)).isoformat()
+    await admin.put(f"{API}/admin/subscriptions/acme", json={"plan": "free", "full_access": True, "expires_at": exp})
+    async with session_factory()() as db:
+        t = (await db.execute(select(Tenant).where(Tenant.slug == "acme"))).scalar_one()
+        t.settings = {**t.settings, "subscription": {**t.settings["subscription"], "expires_at": (utcnow() - timedelta(minutes=1)).isoformat()}}
+        await db.commit()
+        assert await expire_subscriptions(db) == 1
+        await db.commit()
+        t = (await db.execute(select(Tenant).where(Tenant.slug == "acme"))).scalar_one()
+        assert limits_of(t)["concurrent_runs"] == 2, "full access ended: back to the Free plan's limits"

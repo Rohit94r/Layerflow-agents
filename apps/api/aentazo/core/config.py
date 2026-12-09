@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./aentazo.db"
     # Neon's direct (non-pooled) connection string for migrations; empty = DATABASE_URL.
     database_url_direct: str = ""
-    db_pool_size: int = 5
+    db_pool_size: int = 10
     db_echo: bool = False
 
     # Model
@@ -50,7 +50,10 @@ class Settings(BaseSettings):
     # Optional vision model (e.g. "moondream", "llava") for image alt text; empty = alt text from captions/context.
     model_vision: str = ""
     model_timeout_s: int = 600
-    model_concurrency: int = 1  # worker model lanes = runs executing at the same time
+    # Worker model lanes = runs executing at the same time across ALL workspaces. A run spends most of its time fetching
+    # pages or waiting for its turn on the model (MODEL_MAX_INFLIGHT), so many lanes are cheap: 16 lets 10+ users each
+    # start a run and see it working at once instead of "Queued".
+    model_concurrency: int = 16
     # Model requests in flight at once across this process (all lanes and parallel steps share it). Match Ollama's
     # OLLAMA_NUM_PARALLEL. 0 = same as model_concurrency × agent_parallelism.
     model_max_inflight: int = 0
@@ -65,6 +68,9 @@ class Settings(BaseSettings):
     fetch_user_agent: str = "AentazoBot/1.0 (+https://github.com/aentazo; set FETCH_USER_AGENT to your contact URL)"
     fetch_max_per_domain: int = 1
     fetch_global_concurrency: int = 4
+    # Private web search for the Web Scraper's research (SearXNG, open source, runs next to the app in Docker:
+    # http://searxng:8080). Empty = DuckDuckGo where its robots.txt allows us, else Google News.
+    searxng_url: str = ""
     fetch_timeout_s: float = 15.0
     fetch_max_bytes: int = 3 * 1024 * 1024
     fetch_cache_dir: Path = Path("./data/cache")

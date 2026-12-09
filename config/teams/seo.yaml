@@ -208,6 +208,29 @@ defaults:
                    live_checks_dataset: "@seo-live-checks"}
 
 workflows:
+  # The whole job, start to finish, with nobody to wait for: an AI editor (the Quality & Fact Gate with its model
+  # verdict switched on) decides which article goes live and which is held, and the report says why for each.
+  - key: seo_autopilot
+    name: SEO Autopilot
+    description: Audit your website → check competitors → local keywords for every city → trending topics → write the
+      blog → find images → SEO tags + schema → internal links → AI editor decides publish or hold → publish → check
+      the live page → report. No approval needed.
+    trigger: manual
+    require_approval: false
+    autopilot: true
+    steps:
+      - {agent: site_crawler, side_step: true, on_error: continue, overrides: {max_pages: 60}, label: Audit your website}
+      - {agent: competitor_watch, side_step: true, on_error: continue, label: Check your competitors}
+      - {agent: keyword_locale, on_error: continue, label: Local keywords for every city}
+      - {agent: topic_finder, label: Find trending topics}
+      - {agent: blog_writer, label: Write the blog}
+      - {agent: image_agent, label: Find images}
+      - {agent: seo_applier, label: SEO title and description}
+      - {agent: schema_agent, label: Structured data}
+      - {agent: internal_linking, on_error: continue, label: Internal links}
+      - {agent: quality_fact_gate, overrides: {rubric_blocks: true}, label: "AI editor: publish or hold"}
+      - {agent: publisher_verifier, overrides: {approve_publish: false}, label: Publish and check the live page}
+      - {agent: growth_advisor, on_error: continue, label: Report}
   - key: seo_content_team
     name: SEO Content Team
     description: Keyword map → topics with sources → evidence-backed blog → images → metadata + JSON-LD → internal links →
@@ -252,5 +275,6 @@ quick_settings:
   - {key: max_words, label: Longest article (words), targets: [blog_writer.max_words, quality_fact_gate.max_words]}
   - {key: banned_phrases, label: Words never to use, targets: [blog_writer.banned_phrases, quality_fact_gate.banned_phrases]}
   - {key: house_rules, label: House rules for the writer, targets: [blog_writer.custom_instructions]}
-  - {key: approve_publish, label: Ask me before anything is published, targets: [publisher_verifier.approve_publish]}
+  - {key: approve_publish, label: "Ask me before anything is published (SEO Content Team; SEO Autopilot never asks)", targets: [publisher_verifier.approve_publish]}
+  - {key: competitors, label: Competitor websites, help: "Their new posts become topic ideas, and SEO Autopilot checks them every run.", targets: [competitor_watch.competitor_sites]}
   - {key: max_pages, label: Pages to audit per crawl, targets: [site_crawler.max_pages]}

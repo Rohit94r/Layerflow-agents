@@ -10,6 +10,7 @@
 #   local-model  Ollama inside compose (default). Model on another machine? remove it and set OLLAMA_BASE_URL.
 #   local-db     a local Postgres instead of Neon (then DATABASE_URL=postgresql://aentazo:<POSTGRES_PASSWORD>@postgres:5432/aentazo)
 #
+# searxng ≤ 384 MB: the private web search the Web Scraper's research uses (internal only).
 # RAM budget on 16 GB (approx. peak, Neon hosts the database):
 #   ollama ≤ 10 GB (3B fast model + embedder warm ≈ 2.5 GB; the 7B writer ≈ 4.7 GB loads on demand, unloads after 30 min)
 #   api ≤ 768 MB · worker ≤ 1.5 GB · web ≤ 512 MB · caddy ≤ 128 MB · OS + page cache + 8 GB swap as a safety net.
@@ -20,6 +21,7 @@ x-app-env: &app-env
   DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (your Neon connection string) in .env}
   DATABASE_URL_DIRECT: ${DATABASE_URL_DIRECT:-}
   OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+  SEARXNG_URL: ${SEARXNG_URL:-http://searxng:8080}
   SITE_ROOT: /data/site
   ARTIFACTS_DIR: /data/artifacts
   FETCH_CACHE_DIR: /data/cache
@@ -71,6 +73,18 @@ services:
       timeout: 10s
       retries: 5
     mem_limit: ${OLLAMA_MEM_LIMIT:-10g}
+    logging: *logging
+
+  # Private web search (SearXNG, open source) for the Web Scraper's research. Internal network only, no published port.
+  searxng:
+    image: searxng/searxng:${SEARXNG_IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-change-me-in-env}
+      SEARXNG_BASE_URL: http://searxng:8080/
+    volumes:
+      - ./infra/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    mem_limit: 384m
     logging: *logging
 
   api:

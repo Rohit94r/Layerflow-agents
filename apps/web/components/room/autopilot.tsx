@@ -67,9 +67,13 @@ export function AutopilotPanel({ team }: { team: TeamSummary }) {
           </span>
         }
         subtitle={
-          on
-            ? "The room works on its own. Anything that changes your website still waits for your approval."
-            : "Off: workflows run only when you press Run now."
+          team.key === "seo"
+            ? on
+              ? "SEO Autopilot works on its own, around the clock: an AI editor decides which blogs are posted. Nothing waits for you."
+              : "Off. Switch on and SEO Autopilot audits, writes, posts and reports on its own, around the clock."
+            : on
+              ? "The room works on its own. Anything that changes your website still waits for your approval."
+              : "Off: workflows run only when you press Run now."
         }
         actions={<Toggle checked={on} label="Autopilot" disabled={!!perms.reason("agents.manage") || auto.isPending} onChange={(v) => apply(v)} />}
       />

@@ -154,8 +154,24 @@ def imgsite(path: str, method: str, host: str) -> httpx.Response | None:
     return None
 
 
+# A private SearXNG (tests set SEARXNG_URL=http://searx.internal): JSON results pointing at the shop, a social site, a
+# file, and the shop again (the Web Researcher keeps the shop pages, drops the rest).
+SEARX = "http://searx.internal"
+
+
+def searx(query: str) -> httpx.Response:
+    results = [{"url": f"{SHOP}/product/1", "title": "Product 1", "content": "Price and details"},
+               {"url": f"{SHOP}/product/2", "title": "Product 2", "content": "Price and details"},
+               {"url": "https://www.facebook.com/scrapershop", "title": "Scraper Shop on Facebook", "content": ""},
+               {"url": f"{SHOP}/catalogue.pdf", "title": "Catalogue", "content": ""},
+               {"url": f"{SHOP}/product/1", "title": "Product 1 again", "content": ""}]
+    return httpx.Response(200, json={"query": query, "results": results})
+
+
 def route(request: httpx.Request) -> httpx.Response | None:
     host, path = request.url.host, request.url.path
+    if host == "searx.internal" and path == "/search":
+        return searx(str(request.url.params.get("q") or ""))
     if host == "shop.scraper.example.com":
         return shop(path, request.url.query.decode() if isinstance(request.url.query, bytes) else str(request.url.query))
     if host == "blog.rival.example.com":

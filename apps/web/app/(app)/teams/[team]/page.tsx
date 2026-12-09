@@ -14,7 +14,10 @@ import { EventTicker } from "@/components/room/event-ticker";
 import s from "@/components/room/room.module.css";
 import { AutopilotPanel } from "@/components/room/autopilot";
 import { QuickSettings } from "@/components/room/quick-settings";
+import { BlogPosts } from "@/components/room/blog-posts";
+import { ResearchIntake } from "@/components/room/research-intake";
 import { RoomResults } from "@/components/room/results";
+import { RunReport } from "@/components/room/run-report";
 import { SiteChanges } from "@/components/room/site-changes";
 import { TeamFloor } from "@/components/room/team-floor";
 import { Banner, Button, Card, CardHeader, ErrorState, SkeletonRows } from "@/components/ui";
@@ -246,6 +249,7 @@ function TeamRoom() {
               </Link>
             </p>
           ) : null}
+          {team.key === "scraper" ? <ResearchIntake teamKey={team.key} /> : null}
           <TeamFloor teamKey={team.key} agents={team.agents} live={live.data} loaded={!live.isPending} />
           <p className="text-[12px] text-muted">
             Click an agent to open its own room and watch its helpers. {run ? null : "The room is quiet: nothing has run yet."}
@@ -266,8 +270,9 @@ function TeamRoom() {
               <QuickSettings teamKey={team.key} firstAgent={team.agents[0]?.key} />
             </div>
           </div>
+          {team.key === "seo" || team.key === "content" ? <BlogPosts teamKey={team.key} /> : null}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <SiteChanges teamKey={team.key} />
+            <RunReport teamKey={team.key} />
             <Card>
               <CardHeader
                 title="What is happening"
@@ -277,6 +282,7 @@ function TeamRoom() {
               <EventTicker events={live.data?.events ?? []} empty="No events yet." />
             </Card>
           </div>
+          <SiteChanges teamKey={team.key} />
           <RoomResults teamKey={team.key} />
           <ChatPanel
             key={`room:${team.key}`}

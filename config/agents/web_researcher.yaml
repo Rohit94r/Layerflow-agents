@@ -1,0 +1,44 @@
+key: web_researcher
+name: Web Researcher
+team: scraper
+kind: primary
+order: 5
+description: "Finds the pages that hold the data you asked for. It searches the whole web (the server's own SearXNG, else DuckDuckGo where allowed) and any websites you named, drops search engines, social sites and duplicates, keeps at most a few pages per website so one site cannot crowd the rest out, and hands the list to the Structured Extractor."
+plain_language: Searches the web for pages that have the data you want, then hands them to the extractor.
+doing: Searching the web for sources
+avatar: {color: "#0d9488", accessory: glasses}
+base: web_scraper
+runner: aentazo.agents.scraper.web_researcher.run
+contract: packages/contracts/schemas/agents/web_researcher.json
+model: none
+tools_allowlist: []
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 200, timeout_s: 1200, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: request, label: What you want, type: textarea, default: "", placeholder: "Engineering colleges in Pune with fees, placements and contact details"}
+  - {key: search_queries, label: Web searches, type: string_list, default: [], help: "One search per line. The research form fills these from your answers."}
+  - {key: start_urls, label: Websites to read, type: string_list, default: [], help: "Optional. Their pages and links are read too (same website only)."}
+  - key: search_engine
+    label: Search
+    type: select
+    default: web
+    options:
+      - {value: web, label: "The whole web"}
+      - {value: google_news, label: "News only"}
+  - {key: results_per_query, label: Results per search, type: number, default: 10, min: 1, max: 30}
+  - {key: max_urls, label: Max pages to read, type: number, default: 40, min: 1, max: 500}
+  - {key: max_per_site, label: Max pages from one website, type: number, default: 5, min: 1, max: 100}
+  - {key: same_site, label: Links from your websites stay on that website, type: boolean, default: true}
+  - {key: include_start_pages, label: Also read the websites' own pages, type: boolean, default: true}
+  - {key: include_patterns, label: Only links matching, type: string_list, default: []}
+  - {key: exclude_patterns, label: Skip links matching, type: string_list, default: []}
+  - {key: region, label: Region, type: text, default: IN}
+  - {key: language, label: Language, type: text, default: en}
+  - {key: search_hours, label: News only - newer than (hours), type: number, default: 8760, min: 1, max: 87600}
+sample_input: {text: "engineering colleges in Pune"}
+version: 1.0.0

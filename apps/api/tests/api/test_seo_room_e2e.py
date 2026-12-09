@@ -79,3 +79,40 @@ async def test_a_failed_quality_gate_is_explained_not_silent(authed, worker):
     art = (await authed.get(f"{API}/teams/seo/results")).json()["articles"][0]
     assert art["status"] == "draft" and any("words" in p for p in art["quality_problems"]), art["quality_problems"]
     assert not HOOK_INBOX
+
+
+async def test_autopilot_goes_from_website_to_a_published_article_without_any_approval(authed, worker):
+    """SEO Autopilot: audit + competitor check (side steps), keywords, topics, writing, images, SEO, AI editor, publish,
+    live check and report in ONE run with nobody approving. The client sees the article as posted, with its image, and a
+    plain step-by-step report."""
+    hook = (await authed.post(f"{API}/connections", json={"name": "Client site", "kind": "webhook",
+                                                           "config": {"url": "https://live.example.com/hook", "secret": "s3cret"}})).json()
+    report = await activate(authed, "seo", overrides={
+        "site_crawler": {"site_url": "https://facts.example.com"},
+        "keyword_locale": {"site_url": "https://facts.example.com", "cities": ["pune"], "courses": ["btech"],
+                           "seed_templates": ["best {course} colleges in {city}"]},
+        "topic_finder": {"feeds": [f"{TOPICS}/feed.xml"], "search_from_items": False, "min_fit": 0.3},
+        "publisher_verifier": {"connections": [hook["id"]]},  # its own setting still asks for approval: the workflow overrides it
+        "blog_writer": {"min_words": 150, "max_words": 1600},
+        "quality_fact_gate": {"min_words": 150},
+    })
+    run = (await authed.post(f"{API}/pipelines/{pipeline_id(report, 'seo_autopilot')}/run")).json()
+    await worker.drain()
+    run = (await authed.get(f"{API}/runs/{run['id']}")).json()
+    failed = [(s.get("label"), s.get("error")) for s in run["steps"] if s["status"] == "failed"]
+    assert run["status"] == "succeeded", (run["status"], failed)
+    assert [s["label"] for s in run["steps"]][:2] == ["Audit your website", "Check your competitors"]
+    assert run["steps"][0]["side_step"] and run["steps"][2]["items_in"] == run["steps"][0]["items_in"], \
+        "the keyword step starts from the run input, not from the crawled pages"
+
+    assert len(HOOK_INBOX) >= 1, "published with no human approval"
+    changes = (await authed.get(f"{API}/teams/seo/changes")).json()["items"]
+    # live_mismatch is still live (here the mocked site serves another host than the canonical): posted either way.
+    posted = [c for c in changes if c["kind"] == "article" and c["state"] in ("published", "verified", "live_mismatch")]
+    assert posted and posted[0]["image"], "the client sees the posted article with its image"
+
+    rep = (await authed.get(f"{API}/teams/seo/report")).json()
+    assert rep["run"]["id"] == run["id"] and rep["run"]["name"] == "SEO Autopilot"
+    assert [s["name"] for s in rep["steps"]][-3:] == ["AI editor: publish or hold", "Publish and check the live page", "Report"]
+    assert all(s["status"] in ("succeeded", "skipped") for s in rep["steps"]), rep["steps"]
+    assert any(a["state"] in ("published", "verified", "live_mismatch") for a in rep["articles"])

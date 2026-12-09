@@ -9,7 +9,7 @@ PROJECT="${COMPOSE_PROJECT:-layerflow-agents}"
 FILES=(-f docker-compose.yml)
 if [[ "${SHARED_PROXY:-}" == "1" ]] || grep -qs '^SHARED_PROXY=1' .env; then FILES+=(-f docker-compose.shared-proxy.yml); fi
 C=(docker compose -p "$PROJECT" "${FILES[@]}")
-SERVICES=(api worker web)
+SERVICES=(searxng api worker web)
 grep -qs '^COMPOSE_PROFILES=.*local-db' .env && SERVICES=(postgres "${SERVICES[@]}")
 grep -qs '^COMPOSE_PROFILES=.*local-model' .env && SERVICES=(ollama "${SERVICES[@]}")
 

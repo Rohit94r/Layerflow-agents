@@ -58,6 +58,8 @@ class Workflow:
     every_minutes: int | None
     require_approval: bool
     steps: tuple[dict[str, Any], ...]
+    # The workflow the room's Autopilot switch runs when the client does not pick workflows (e.g. SEO Autopilot).
+    autopilot: bool = False
 
     def out(self) -> dict[str, Any]:
         return {"key": self.key, "name": self.name, "description": self.description, "trigger": self.trigger,
@@ -131,7 +133,7 @@ def parse_team(data: Any, source: str) -> tuple[Team | None, list[str]]:
         steps = tuple({"agent": s} if isinstance(s, str) else dict(s) for s in w["steps"])
         workflows.append(Workflow(key=str(w["key"]), name=str(w["name"]), description=str(w.get("description") or ""), trigger=trigger,
                                   every_minutes=int(w["every_minutes"]) if w.get("every_minutes") else None,
-                                  require_approval=bool(w.get("require_approval", True)), steps=steps))
+                                  require_approval=bool(w.get("require_approval", True)), steps=steps, autopilot=bool(w.get("autopilot", False))))
     datasets = []
     for d in data.get("datasets") or []:
         if not isinstance(d, dict) or not d.get("slug") or not d.get("key_field") or not isinstance(d.get("fields"), list):
@@ -238,6 +240,13 @@ class Registry:
                         continue
                     if s.get("agent") not in self.agents or not self.agents[s["agent"]].is_primary:
                         self.problems.append(f"team {team.key}: workflow {w.key} step '{s.get('agent')}' is not a primary agent")
+                    elif s.get("overrides"):
+                        from aentazo.harness.bridge import config_schema as _schema
+
+                        known = {f["key"] for f in _schema(self.agents[s["agent"]], self)}
+                        for k in s["overrides"]:
+                            if k not in known:
+                                self.problems.append(f"team {team.key}: workflow {w.key} step '{s['agent']}' overrides unknown setting '{k}'")
         from aentazo.harness.bridge import config_schema
 
         for team in self.teams.values():

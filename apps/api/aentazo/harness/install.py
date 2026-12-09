@@ -151,8 +151,9 @@ async def activate_team(
             if agent is None:
                 ok = False
                 break
-            steps.append({"id": uuid.uuid4().hex, "type": "agent", "agent_id": str(agent.id), "overrides": {}, "condition": s.get("condition"),
-                          "on_error": s.get("on_error", "stop"), "retries": int(s.get("retries", 0)), "label": s.get("label")})
+            steps.append({"id": uuid.uuid4().hex, "type": "agent", "agent_id": str(agent.id), "overrides": dict(s.get("overrides") or {}),
+                          "condition": s.get("condition"), "on_error": s.get("on_error", "stop"), "retries": int(s.get("retries", 0)),
+                          "label": s.get("label"), "side_step": bool(s.get("side_step", False))})
         if not ok:
             report["skipped"].append(f"workflow {w.name} (an agent is missing)")
             continue
@@ -257,3 +258,20 @@ async def seed_playbooks(db: AsyncSession, tenant: Tenant, team_key: str, user_i
                                          agents=pb["agents"], note=BUILTIN_NOTE, created_by=user_id)
                 added.append(pb["name"])
     return added
+
+
+async def sync_installed_rooms(db: AsyncSession) -> list[str]:
+    """After a deploy: every room a workspace already activated gets what a newer room version added (new
+    workflows, agents and datasets). Idempotent and additive only: nothing the client created or changed is touched,
+    and quotas are not checked (the room was already granted). Caller commits. Returns "workspace: room" lines."""
+    done: list[str] = []
+    reg = get_registry()
+    for tenant in list((await db.execute(select(Tenant))).scalars()):
+        for key in list(((tenant.settings or {}).get("aentazo_teams") or {}).keys()):
+            if key not in reg.teams:
+                continue
+            report = await activate_team(db, tenant, key, check_quota=False)
+            added = [p["name"] for p in report["pipelines"] if p["created"]] + [a["key"] for a in report["agents"] if a["created"]]
+            if added:
+                done.append(f"{tenant.slug}: {key} + {', '.join(added)}")
+    return done

@@ -7,6 +7,7 @@ import type {
   AutopilotIn,
   FleetOut,
   QuickSettingsOut,
+  RoomReport,
   SiteChangesOut,
   TeamResults,
   AgentDetail,
@@ -113,6 +114,16 @@ export function useTeamChanges(key: string, enabled = true) {
     queryFn: () => get<SiteChangesOut>(`/teams/${key}/changes`),
     enabled,
     refetchInterval: 10_000,
+  });
+}
+
+/** The latest finished run of the room, step by step in plain words. */
+export function useTeamReport(key: string, enabled = true) {
+  return useQuery({
+    queryKey: ["teams", key, "report"] as const,
+    queryFn: () => get<RoomReport>(`/teams/${key}/report`),
+    enabled,
+    refetchInterval: 15_000,
   });
 }
 

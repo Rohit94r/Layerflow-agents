@@ -30,7 +30,7 @@ async def test_activate_seo_room_is_idempotent_and_creates_real_empty_datasets(a
     keys = {a["key"] for a in report["agents"]}
     assert {"site_crawler", "keyword_locale", "blog_writer", "publisher_verifier", "quality_fact_gate"} <= keys
     assert all(a["created"] for a in report["agents"])
-    assert {p["key"] for p in report["pipelines"]} == {"seo_content_team", "seo_site_team"}
+    assert {p["key"] for p in report["pipelines"]} == {"seo_autopilot", "seo_content_team", "seo_site_team"}
     assert {d["slug"] for d in report["datasets"]} >= {"seo-keyword-map", "seo-page-plan", "seo-audit", "seo-live-checks"}
     again = await activate(authed, "seo")
     assert not any(a["created"] for a in again["agents"]) and not any(p["created"] for p in again["pipelines"])
@@ -202,10 +202,15 @@ async def test_room_autopilot_stop_and_website_changes(authed):
     assert (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True})).status_code == 409, "not activated yet"
     await activate(authed, "seo")
     on = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True, "mode": "continuous", "every_minutes": 20})).json()
-    assert {w["key"] for w in on["workflows"]} == {"seo_content_team", "seo_site_team"}
+    assert {w["key"] for w in on["workflows"]} == {"seo_autopilot"}, "the room's autopilot workflow only: no duplicate work"
     assert all(w["trigger"] == "continuous" and w["every_minutes"] == 20 and w["enabled"] for w in on["workflows"])
     team = (await authed.get(f"{API}/teams/seo")).json()
-    assert all(w["autopilot"] and w["every_minutes"] == 20 for w in team["workflows"])
+    assert [w["key"] for w in team["workflows"] if w["autopilot"]] == ["seo_autopilot"]
+    both = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True, "mode": "continuous", "every_minutes": 20,
+                                                                   "workflows": ["seo_content_team", "seo_site_team"]})).json()
+    assert {w["key"] for w in both["workflows"]} == {"seo_content_team", "seo_site_team"}, "an explicit choice is respected"
+    again = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True, "mode": "continuous", "every_minutes": 20})).json()
+    assert {w["key"]: w["enabled"] for w in again["workflows"]} == {"seo_autopilot": True, "seo_content_team": False, "seo_site_team": False}
     off = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": False})).json()
     assert not any(w["enabled"] for w in off["workflows"])
     assert (await authed.post(f"{API}/teams/seo/stop")).json() == {"team": "seo", "stopped": 0}
@@ -258,14 +263,37 @@ async def test_quick_settings_set_several_agents_at_once_and_version_them(authed
 
 
 async def test_rooms_link_up_when_activated_later(authed):
-    """SEO first: its Topic Finder has no competitor dataset yet. Activating the Web Scraper Room fills that empty
-    reference (and never overwrites a value the client chose)."""
+    """SEO Autopilot uses the Web Scraper Room's Competitor Watch, so activating SEO already brings the competitor
+    datasets and links the Topic Finder to them. Activating the Web Scraper Room later changes nothing."""
     seo = await activate(authed, "seo")
+    assert "competitor_watch" in {a["key"] for a in seo["agents"]}
+    ds = next(d for d in seo["datasets"] if d["slug"] == "scraper-competitor-topics")
     tf = next(a for a in seo["agents"] if a["key"] == "topic_finder")
-    assert not (await authed.get(f"{API}/agents/{tf['id']}")).json()["config"].get("competitor_topics_dataset")
-    scraper = await activate(authed, "scraper")
-    ds = next(d for d in scraper["datasets"] if d["slug"] == "scraper-competitor-topics")
-    assert "Topic / Blog Finder.competitor_topics_dataset" in scraper["linked"]
     agent = (await authed.get(f"{API}/agents/{tf['id']}")).json()
     assert agent["config"]["competitor_topics_dataset"] == ds["id"]
     assert (await activate(authed, "scraper"))["linked"] == [], "already linked: nothing changes"
+
+
+async def test_rooms_activated_before_an_update_get_the_new_workflows(authed):
+    """Deploy path (cli bootstrap): a workspace that activated the SEO room before SEO Autopilot existed gets it, and
+    nothing the client already has is touched."""
+    from sqlalchemy import delete, select
+
+    from aentazo.core.db import session_factory
+    from aentazo.harness.install import sync_installed_rooms
+    from aentazo.models import Pipeline
+
+    await activate(authed, "seo")
+    async with session_factory()() as db:
+        await db.execute(delete(Pipeline).where(Pipeline.name == "SEO Autopilot"))
+        content = (await db.execute(select(Pipeline).where(Pipeline.name == "SEO Content Team"))).scalar_one()
+        content.description = "my own words"
+        await db.commit()
+    async with session_factory()() as db:
+        lines = await sync_installed_rooms(db)
+        await db.commit()
+    assert any("SEO Autopilot" in line for line in lines), lines
+    async with session_factory()() as db:
+        names = {p.name: p for p in (await db.execute(select(Pipeline))).scalars()}
+        assert "SEO Autopilot" in names and names["SEO Content Team"].description == "my own words"
+        assert await sync_installed_rooms(db) == [], "second sync: nothing to add"

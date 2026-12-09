@@ -717,9 +717,17 @@ async def autopilot(key: str, body: AutopilotBody, principal: Principal = Depend
     team = _team_or_404(get_registry(), key)
     pipes = {p.name: p for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == principal.tenant_id))).scalars()}
     changed = []
+    # No choice made: the room's autopilot workflow(s) if it has one (SEO Autopilot does the whole job, so running the
+    # other SEO workflows nonstop as well would only duplicate work), else every workflow.
+    chosen = list(body.workflows) or [w.key for w in team.workflows if w.autopilot]
     for w in team.workflows:
         p = pipes.get(w.name)
-        if p is None or (body.workflows and w.key not in body.workflows) or p.trigger_type == "webhook" or w.trigger == "webhook":
+        if p is None or p.trigger_type == "webhook" or w.trigger == "webhook":
+            continue
+        if chosen and w.key not in chosen:
+            if body.enabled and not body.workflows and p.trigger_type == "continuous" and p.enabled:
+                p.enabled = False  # an older room-wide autopilot left it looping: the autopilot workflow replaces it
+                changed.append({"key": w.key, "name": w.name, "pipeline_id": str(p.id), **_pipe_out(p)})
             continue
         if body.enabled:
             if (p.trigger_type, p.every_minutes) != (body.mode, body.every_minutes):
@@ -786,15 +794,18 @@ def _article_change(c: Any, checks: dict[str, dict[str, Any]], waiting: set[str]
     elif str(c.run_id) in waiting:
         state, reason = "awaiting_approval", "Waiting for your approval before it goes to the website"
     elif problems or q.get("passed") is False:
-        state, reason = "held", "Held back by the quality gate: " + "; ".join(problems)[:300]
+        state, reason = "held", "Not posted: the AI editor (quality gate) held it back: " + "; ".join(problems)[:300]
     elif any(p.get("status") == "manual" for p in pubs):
         state, reason = "manual", "Ready: your connection is manual, so a person has to post it"
     elif c.status == "approved":
-        state, reason = "approved", "Approved; publishes when a publishing connection is set up and the run continues"
+        state, reason = "approved", ("Ready to post, but no website connection is set up yet: add one under Connections "
+                                     "(WordPress, Next.js, Ghost or a webhook) and it is posted on the next run")
     else:
         state, reason = "draft", "Draft: not sent to the website yet"
     seo = c.seo or {}
     return {"id": f"content:{c.id}", "kind": "article", "content_id": str(c.id), "title": c.title, "state": state, "reason": reason,
+            "image": c.image_url or next((i.get("url") for i in c.images or [] if isinstance(i, dict) and i.get("url")), None),
+            "summary": (c.summary or "")[:300],
             "url": live or (check or {}).get("url"), "target": seo.get("canonical") or None, "run_id": str(c.run_id) if c.run_id else None,
             "detail": {"title_tag": seo.get("title_tag"), "meta_description": seo.get("meta_description"), "slug": c.slug,
                        "words": len(" ".join(str(v.get("body") or "") for v in c.variants or [] if isinstance(v, dict)).split()),
@@ -853,6 +864,55 @@ async def team_changes(key: str, limit: int = Query(200, ge=1, le=1000), princip
     for c in changes:
         counts[c["state"]] = counts.get(c["state"], 0) + 1
     return {"team": key, "items": changes[:limit], "counts": counts}
+
+
+# ---------------------------------------------------------------- plain-language report of the last run
+def _plain(msg: str) -> str:
+    """A log line without the harness prefix ("[1.2 blog_writer] …")."""
+    msg = str(msg or "")
+    return msg.split("] ", 1)[1] if msg.startswith("[") and "] " in msg else msg
+
+
+@router.get("/teams/{key}/report")
+async def team_report(key: str, run_id: str | None = None, principal: Principal = Depends(current_principal),
+                      db: AsyncSession = Depends(get_db)):
+    """What the room did in its latest finished (or chosen) run, step by step in plain words, for a non-technical
+    client: each step's result, what went live and what was held and why, and the written report if there is one."""
+    from aentazo.models import ContentItem
+
+    reg = get_registry()
+    team = _team_or_404(reg, key)
+    names = {w.name for w in team.workflows}
+    pipe_ids = {p.id for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == principal.tenant_id))).scalars() if p.name in names}
+    runs = [r for r in await _recent_runs(db, principal.tenant_id, 300) if r.pipeline_id in pipe_ids]
+    run = next((r for r in runs if str(r.id) == run_id), None) if run_id else \
+        next((r for r in runs if r.status in ("succeeded", "failed", "awaiting_approval", "cancelled")), None)
+    if run is None:
+        return {"team": key, "run": None, "steps": [], "articles": [], "report": None}
+    steps, report = [], None
+    for st in run.steps or []:
+        logs = [lg for lg in st.get("logs") or [] if isinstance(lg, dict)]
+        info = [_plain(lg.get("message")) for lg in logs if lg.get("level") in ("info", "warn")
+                and not str(lg.get("message") or "").startswith(("Resumed", "Side step"))]
+        out = (st.get("outputs") or {})
+        if out.get("report") and st.get("kind") in ("growth_advisor", "publisher_verifier"):
+            report = out["report"]
+        steps.append({"name": st.get("label") or st.get("agent_name") or "Step", "agent": st.get("agent_name"), "status": st.get("status"),
+                      "items": int(st.get("items_out") or 0), "summary": info[-1][:240] if info else None,
+                      "error": (st.get("error") or None) and str(st["error"])[:300]})
+    checks: dict[str, dict[str, Any]] = {}
+    ds = (await db.execute(select(Dataset).where(Dataset.tenant_id == principal.tenant_id, Dataset.slug == "seo-live-checks"))).scalar_one_or_none()
+    for r in await _records(db, ds, 2000):
+        if r.get("content_id"):
+            checks.setdefault(str(r["content_id"]), r)
+    waiting = {str(run.id)} if run.status == "awaiting_approval" else set()
+    arts = (await db.execute(select(ContentItem).where(ContentItem.tenant_id == principal.tenant_id, ContentItem.run_id == run.id)
+                             .order_by(ContentItem.created_at))).scalars()
+    pipe = await db.get(Pipeline, run.pipeline_id) if run.pipeline_id else None
+    return {"team": key,
+            "run": {"id": str(run.id), "name": pipe.name if pipe else None, "status": run.status, "started_at": iso(run.started_at or run.created_at), "finished_at": iso(run.finished_at),
+                    "error": run.error},
+            "steps": steps, "articles": [_article_change(c, checks, waiting) for c in arts], "report": report}
 
 
 # ---------------------------------------------------------------- quick settings (simple customisation)

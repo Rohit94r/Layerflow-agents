@@ -55,7 +55,9 @@ a valid manifest, an importable runner, a contract, a prompt when it uses a mode
 
 - Deterministic first, model second. A model output never overrides a rule.
 - Every external effect (publish, CRM push, notify, code patch) goes through `call.gate()`, and each effect needs its
-  own approval. Code patches always need a human and never touch dependencies, secrets, migrations or binaries.
+  own approval unless the workspace or the workflow switched that approval off (SEO Autopilot overrides `approve_publish`
+  and lets the Quality & Fact Gate with its model verdict decide). Code patches always need a human and never touch
+  dependencies, secrets, migrations or binaries.
 - Agents never call the network, datasets or connections directly: they use `call.tool()` only.
 - Every row, run, event, memory and config is workspace-scoped.
 - No dummy data in product paths: fixtures live under `apps/api/tests/` only. Every room starts empty and fills from real runs.

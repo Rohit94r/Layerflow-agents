@@ -5,7 +5,31 @@ added to the client's website.
 
 ## Autopilot (24/7)
 
-Every room page has an **Autopilot** card, and the **Fleet** page has one switch per room.
+Every room page has an **Autopilot** card, and the **Fleet** page has one switch per room. With no workflows chosen, the
+switch runs the room's **autopilot workflow** (`autopilot: true` in the team file) when it has one, and switches off
+other workflows a previous room-wide autopilot left looping; otherwise every workflow.
+
+### SEO Autopilot (website to published blog, no approval)
+
+`seo_autopilot` in `config/teams/seo.yaml` does the whole job in one run, and nothing waits for a person:
+
+| # | Step | Notes |
+| --- | --- | --- |
+| 1 | Audit your website (Site Crawler & Auditor, 60 pages) | side step: saves the audit and AI-search readiness, the next step gets the run input |
+| 2 | Check your competitors (Competitor Content Watch) | side step: new competitor posts become topic ideas (room setting *Competitor websites*) |
+| 3 | Local keywords for every city (Keyword & Locale Engine) | continues if the site has no cities / courses |
+| 4 | Find trending topics (Topic / Blog Finder) | backlog, Search Console, RSS, Google News, competitor topics |
+| 5–9 | Write, images, SEO tags, JSON-LD, internal links | |
+| 10 | AI editor: publish or hold (Quality & Fact Gate) | step override `rubric_blocks: true`: the rules AND the model's score (≥ 3/5) decide |
+| 11 | Publish and check the live page (Publisher & Verifier) | step override `approve_publish: false` |
+| 12 | Report (Growth Advisor) | |
+
+Step options used here: `side_step: true` (the step's output is saved by the step, the next step receives the same items
+this step received) and per-step `overrides` (settings for that workflow only), both available to any workflow.
+
+The room shows **Your blog posts** (picture, Posted / Not posted and why, *Read the blog* opens the full article with its
+images) and **What we did** (`GET /api/v1/teams/{room}/report`: each step of the latest run in plain words, what was
+posted or held and why, and the written report).
 
 | Mode | What it does |
 | --- | --- |

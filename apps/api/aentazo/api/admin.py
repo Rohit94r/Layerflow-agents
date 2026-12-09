@@ -19,7 +19,7 @@ from aentazo.core.db import utcnow
 from aentazo.core.deps import Principal, get_db, platform_admin
 from aentazo.core.errors import ApiError, not_found
 from aentazo.models import Agent, Membership, PipelineRun, Session, Tenant, User
-from aentazo.platform.plans import PLANS
+from aentazo.platform.plans import OVERRIDABLE, PLANS, UNLIMITED, limits_of
 from aentazo.api.accounts import Body
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -33,12 +33,15 @@ def subscription_of(t: Tenant) -> dict[str, Any]:
     sub.setdefault("expires_at", None)
     sub.setdefault("amount_inr", None)
     sub.setdefault("note", "")
+    sub.setdefault("full_access", False)
+    sub.setdefault("limits", {})
     return sub
 
 
 def _expired(t: Tenant) -> bool:
-    exp = subscription_of(t).get("expires_at")
-    if not exp or (t.plan or "free") == "free":
+    sub = subscription_of(t)
+    exp = sub.get("expires_at")
+    if not exp or ((t.plan or "free") == "free" and not sub.get("full_access")):
         return False
     try:
         return datetime.fromisoformat(exp) <= utcnow()
@@ -49,10 +52,10 @@ def _expired(t: Tenant) -> bool:
 async def expire_subscriptions(db: AsyncSession) -> int:
     """Move workspaces whose manual grant has ended back to Free. Caller commits."""
     n = 0
-    for t in (await db.execute(select(Tenant).where(Tenant.plan != "free"))).scalars():
+    for t in (await db.execute(select(Tenant))).scalars():
         if _expired(t):
             sub = subscription_of(t)
-            t.settings = {**(t.settings or {}), "subscription": {**sub, "source": "free", "expires_at": None,
+            t.settings = {**(t.settings or {}), "subscription": {**sub, "source": "free", "expires_at": None, "full_access": False, "limits": {},
                                                                  "note": f"Expired {sub.get('expires_at')} (was {t.plan}). {sub.get('note') or ''}".strip()}}
             audit(db, tenant_id=t.id, actor_type="system", actor_id=None, action="subscription.expired", entity="tenant",
                   entity_id=t.id, detail={"was": t.plan})
@@ -187,6 +190,7 @@ def _sub_row(t: Tenant, owner: User | None, runs_24h: int, members: int) -> dict
     sub = subscription_of(t)
     return {"slug": t.slug, "name": t.name, "status": t.status or "active", "plan": t.plan or "free", "source": sub["source"],
             "expires_at": sub["expires_at"], "amount_inr": sub["amount_inr"], "note": sub["note"],
+            "full_access": bool(sub.get("full_access")), "limit_overrides": dict(sub.get("limits") or {}), "limits": limits_of(t),
             "updated_at": sub.get("updated_at"), "created_at": _iso(t.created_at),
             "owner": {"email": owner.email, "name": owner.name} if owner else None, "members": members, "runs_24h": runs_24h}
 
@@ -213,6 +217,11 @@ class SubscriptionIn(Body):
     expires_at: datetime | None = None
     amount_inr: int | None = Field(default=None, ge=0, le=100_000_000)
     note: str = Field(default="", max_length=500)
+    # Everything unlimited, every agent available (no plan limit applies).
+    full_access: bool = False
+    # Per-workspace limits on top of the plan: agents, concurrent_runs, runs_per_day, records, members,
+    # api_calls_per_day. -1 = unlimited; a missing / null key = the plan's value.
+    limits: dict[str, int | None] = Field(default_factory=dict)
 
 
 @router.put("/subscriptions/{slug}")
@@ -221,19 +230,28 @@ async def admin_set_subscription(slug: str, body: SubscriptionIn, principal: Pri
     t = (await db.execute(select(Tenant).where(Tenant.slug == slug))).scalar_one_or_none()
     if t is None:
         raise not_found("workspace")
-    source = "free" if body.plan == "free" else (body.source if body.source != "free" else "complimentary")
-    exp = body.expires_at if body.plan != "free" else None
+    granted = body.plan != "free" or body.full_access
+    source = "free" if not granted else (body.source if body.source != "free" else "complimentary")
+    exp = body.expires_at if granted else None
     if exp is not None:
         exp = exp.replace(tzinfo=UTC) if exp.tzinfo is None else exp.astimezone(UTC)
         if exp <= utcnow():
             raise ApiError(400, "expiry_in_past", "The expiry date must be in the future")
+    bad = [k for k in body.limits if k not in OVERRIDABLE]
+    if bad:
+        raise ApiError(422, "unknown_limit", f"Not a limit you can set: {', '.join(bad)}")
+    limits = {k: int(v) for k, v in body.limits.items() if v is not None}
+    if any(v < UNLIMITED for v in limits.values()):
+        raise ApiError(422, "invalid_limit", "A limit is a number of 0 or more, or -1 for unlimited")
     old = t.plan
     t.plan = body.plan
     t.settings = {**(t.settings or {}), "subscription": {
         "source": source, "expires_at": _iso(exp), "amount_inr": body.amount_inr if source in ("cash", "paid") else None,
-        "note": body.note.strip(), "updated_at": utcnow().isoformat(), "updated_by": principal.user.email}}
+        "note": body.note.strip(), "updated_at": utcnow().isoformat(), "updated_by": principal.user.email,
+        "full_access": body.full_access, "limits": limits}}
     audit(db, tenant_id=t.id, actor_type="user", actor_id=principal.user.id, action="subscription.updated", entity="tenant", entity_id=t.id,
-          detail={"plan": body.plan, "was": old, "source": source, "expires_at": _iso(exp), "amount_inr": body.amount_inr})
+          detail={"plan": body.plan, "was": old, "source": source, "expires_at": _iso(exp), "amount_inr": body.amount_inr,
+                  "full_access": body.full_access, "limits": limits})
     await db.commit()
     owner = (await db.execute(select(User).where(User.tenant_id == t.id, User.role == "owner").order_by(User.created_at).limit(1))).scalar_one_or_none()
     return _sub_row(t, owner, 0, 0)
