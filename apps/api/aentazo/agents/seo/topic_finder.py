@@ -33,6 +33,10 @@ def matches(plan: FlowItem, src: FlowItem) -> float:
     if plan.data.get("cluster_id") and src.data.get("for_cluster") == plan.data.get("cluster_id"):
         return 1.0
     kws = plan_keywords(plan)
+    if src.data.get("web"):
+        # A whole-web result is not trusted just because it answered the search (a brand query also finds other
+        # companies with a similar name): it must fit the topic by its own words.
+        return fit(f"{src.title} {(src.text or '')[:3000]}", kws)
     if src.data.get("for_keyword") and str(src.data["for_keyword"]).lower() in {k.lower() for k in kws}:
         return 1.0
     return fit(f"{src.title} {(src.text or '')[:3000]}", kws)

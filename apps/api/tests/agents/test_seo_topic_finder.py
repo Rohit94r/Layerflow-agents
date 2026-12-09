@@ -75,3 +75,19 @@ async def test_a_slow_model_never_stalls_topic_ideas(tenant, monkeypatch):
     logs = [str(l.get("message") or "") for l in rctx.logs or []]
     assert any("page titles instead of the model" in m and "did not answer within 1s" in m for m in logs), logs
     assert any("new topic idea(s) from your website (site)" in m for m in logs), logs
+
+
+def test_a_web_source_must_fit_the_topic_by_its_own_words():
+    """Whole-web results for a brand query can be another company with a similar name: they count only when their own
+    words fit the topic (news results found for the keyword keep counting as before)."""
+    from aentazo.agents.seo.topic_finder import matches
+
+    plan = FlowItem(title="acme ai tools pricing", data={"plan_item": True, "keyword": "acme ai tools pricing",
+                                                         "keywords": ["acme ai tools pricing"]})
+    other = FlowItem(title="Acme3D Print Cost Calculator", url="https://acme3d.example.com", text="Free 3D print cost calculator.",
+                     data={"for_keyword": "acme ai tools pricing", "web": True})
+    right = FlowItem(title="Acme AI tools pricing explained", url="https://blog.example.com/acme",
+                     text="Acme pricing for AI tools: plans and per-seat costs.", data={"for_keyword": "acme ai tools pricing", "web": True})
+    news = FlowItem(title="Something else", url="https://news.example.com/x", data={"for_keyword": "acme ai tools pricing"})
+    assert matches(plan, other) < 0.3 <= matches(plan, right)
+    assert matches(plan, news) == 1.0
