@@ -11,6 +11,7 @@ from aentazo.harness.context import AgentCall
 from aentazo.subagents.plan.topic_rank import fit, is_plan_item, plan_keywords
 from aentazo.platform.flow import FlowItem
 from aentazo.services.slug import slugify
+from aentazo.services.text import content_tokens
 
 SOURCE_TEXT_CAP = 3000
 TOPIC_TEXT_CAP = 12000
@@ -29,14 +30,26 @@ def headline(keyword: str, top: FlowItem | None) -> str:
     return base[:140]
 
 
-def matches(plan: FlowItem, src: FlowItem) -> float:
+WEB_MIN_FIT = 0.6  # more than half of the topic words (2 of 2, 2 of 3, 3 of 4)
+
+
+def brand_tokens(domain: str | None) -> set[str]:
+    """'www.layerflow.dev' → {'layerflow'}: the client's own name, which says nothing about a web page's subject."""
+    host = (domain or "").lower().removeprefix("www.")
+    return set(content_tokens(host.split(".")[0])) if host else set()
+
+
+def matches(plan: FlowItem, src: FlowItem, brand: set[str] | None = None) -> float:
     if plan.data.get("cluster_id") and src.data.get("for_cluster") == plan.data.get("cluster_id"):
         return 1.0
     kws = plan_keywords(plan)
     if src.data.get("web"):
         # A whole-web result is not trusted just because it answered the search (a brand query also finds other
-        # companies with a similar name): it must fit the topic by its own words.
-        return fit(f"{src.title} {(src.text or '')[:3000]}", kws)
+        # companies with a similar name): more than half of the topic's own words, the client's brand left out, must be
+        # on the page.
+        words = [" ".join(t for t in content_tokens(k) if t not in (brand or set())) for k in kws]
+        score = fit(f"{src.title} {(src.text or '')[:3000]}", [w for w in words if w] or kws)
+        return score if score >= WEB_MIN_FIT else 0.0
     if src.data.get("for_keyword") and str(src.data["for_keyword"]).lower() in {k.lower() for k in kws}:
         return 1.0
     return fit(f"{src.title} {(src.text or '')[:3000]}", kws)
@@ -55,9 +68,10 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
 
     out: list[FlowItem] = []
     used: set[str] = set()
+    brand = brand_tokens(call.workspace_domain or call.site_url().split("//")[-1])
     if plans:
         for plan in plans:
-            ranked = sorted(((matches(plan, s), s) for s in sources if s.url not in used), key=lambda t: (-t[0], -int(t[1].data.get("score") or 0)))
+            ranked = sorted(((matches(plan, s, brand), s) for s in sources if s.url not in used), key=lambda t: (-t[0], -int(t[1].data.get("score") or 0)))
             chosen = [s for score, s in ranked if score >= min_fit][:per_topic]
             keyword = str(plan.data.get("keyword") or plan.title)
             if not chosen:

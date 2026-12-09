@@ -90,4 +90,11 @@ def test_a_web_source_must_fit_the_topic_by_its_own_words():
                      text="Acme pricing for AI tools: plans and per-seat costs.", data={"for_keyword": "acme ai tools pricing", "web": True})
     news = FlowItem(title="Something else", url="https://news.example.com/x", data={"for_keyword": "acme ai tools pricing"})
     assert matches(plan, other) < 0.3 <= matches(plan, right)
+    from aentazo.agents.seo.topic_finder import brand_tokens
+    brand = brand_tokens("www.acme.com")
+    assert brand == {"acme"}
+    lookalike = FlowItem(title="Acme3D tools for 3D printing", url="https://acme3d.example.com", text="Acme 3D printing tools catalogue.",
+                         data={"for_keyword": "acme ai tools pricing", "web": True})
+    assert matches(plan, lookalike, brand) == 0.0, "the brand name alone does not make a page fit"
+    assert matches(plan, right, brand) >= 0.5
     assert matches(plan, news) == 1.0
