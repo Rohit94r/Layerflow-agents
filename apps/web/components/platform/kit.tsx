@@ -502,6 +502,22 @@ export function Markdown({ text, className, serif }: { text: string; className?:
       i++;
       continue;
     }
+    // A fenced code block (```xml … ```): sitemaps, JSON-LD, prompts for coding agents. Shown as is.
+    if (line.trim().startsWith("```")) {
+      const code: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        code.push(lines[i]);
+        i++;
+      }
+      i++;
+      blocks.push(
+        <pre key={k++} className="my-2 max-h-80 overflow-auto rounded-lg border border-line bg-surface-2 p-3 font-mono text-[12px] leading-relaxed whitespace-pre-wrap text-ink">
+          <code>{code.join("\n")}</code>
+        </pre>,
+      );
+      continue;
+    }
     // An image on its own line: ![alt](url "credit · licence"), as the Image agent inserts it.
     const img = line.trim().match(/^!\[([^\]]*)\]\((\S+?)(?:\s+"([^"]*)")?\)$/);
     if (img) {

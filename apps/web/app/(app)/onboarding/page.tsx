@@ -1,22 +1,61 @@
 "use client";
 
-// Onboarding: the Client Onboarding agent reads the provider's website and proposes a configuration from what it
-// actually found (every value lists the page it came from). The client edits the proposal, picks the rooms, and
-// applying it activates those rooms with that configuration. Nothing is pre-filled or invented.
-import { ArrowRight, Check, ExternalLink, Globe, Plus, Rocket, X } from "lucide-react";
+// Onboarding wizard: one question per screen. The Client Onboarding agent reads the website first (sitemap, pages,
+// brand colours / fonts / logo, contacts, own photos, what to fix) and pre-fills every answer from what it actually
+// found; the client corrects anything, connects (or skips) services, picks the rooms and activates them. Answers are
+// saved with the business profile and become the agents' settings. Nothing is invented.
+import { ArrowLeft, ArrowRight, Check, ExternalLink, Globe, Plus, Rocket, SkipForward } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { BrandKitPreview, ChipEditor, CopyPromptButton, FixList, MultiChoice } from "@/components/onboarding/fields";
 import { usePermissions } from "@/components/platform/kit";
-import { Badge, Banner, Button, Card, CardHeader, Input, PageHeader, Spinner, cn, td, th } from "@/components/ui";
-import { useOnboardingApply, useOnboardingDiscover } from "@/lib/aentazo-api";
-import type { BusinessProfile, InstallReport, OnboardingProposal } from "@/lib/aentazo-types";
-import { errorMessage } from "@/lib/api";
+import { Badge, Banner, Button, Card, Input, PageHeader, Spinner, Toggle, cn } from "@/components/ui";
+import { useOnboardingApply, useOnboardingCatalog, useOnboardingDiscover } from "@/lib/aentazo-api";
+import type { InstallReport, OnboardingAnswers, OnboardingCatalog, OnboardingProposal } from "@/lib/aentazo-types";
+import { errorMessage, get } from "@/lib/api";
 import { titleCase } from "@/lib/format";
 
-const ROOMS = [
-  { key: "seo", name: "SEO Room", blurb: "Audit, keyword map per city, evidence-backed blogs, images, metadata, publish after approval, live checks." },
-  { key: "leads", name: "Lead Room", blurb: "Score every enquiry with fixed rules, route by city, push to your CRM after approval." },
-] as const;
+const PRODUCT_TYPES = ["Software / SaaS", "Online shop", "Local business / clinic / store", "College / courses", "Agency / services", "Blog / media", "Marketplace"];
+const SITE_TYPE_TO_PRODUCT: Record<string, string> = {
+  saas: "Software / SaaS",
+  ecommerce: "Online shop",
+  local_business: "Local business / clinic / store",
+  education: "College / courses",
+  agency: "Agency / services",
+  publisher: "Blog / media",
+};
+const AUDIENCES = ["Students", "Parents", "Families", "Working professionals", "Small businesses", "Enterprises", "Developers", "Shoppers", "Patients", "Local residents", "Tourists"];
+const GOALS = ["More leads / enquiries", "More sales", "Rank in my city", "Rank in more cities", "Get cited by AI search", "Fix technical SEO", "Publish blogs regularly", "Beat competitors"];
+const MARKETS = ["My city only", "Several cities", "Whole country", "Worldwide"];
+const TONES = [
+  { value: "professional", label: "Professional" },
+  { value: "friendly", label: "Friendly" },
+  { value: "conversational", label: "Conversational" },
+  { value: "authoritative", label: "Authoritative" },
+  { value: "neutral", label: "Neutral" },
+];
+const KEY_CONNECTIONS = ["nextjs", "wordpress", "google_search_console", "webhook", "ghost", "telegram", "slack"];
+
+interface ConnectionKind {
+  kind: string;
+  name: string;
+  description: string;
+}
+
+interface WizardState {
+  url: string;
+  brand: string;
+  answers: OnboardingAnswers;
+  rooms: string[];
+}
+
+const EMPTY: WizardState = {
+  url: "",
+  brand: "",
+  answers: { product_types: [], services: [], audiences: [], goals: [], markets: [], cities: [], competitors: [], avoid: [], tone: "professional", posts_per_week: 2, approve_publish: true, connections_skipped: [] },
+  rooms: ["seo"],
+};
 
 function normaliseUrl(raw: string): string {
   const v = raw.trim();
@@ -24,82 +63,50 @@ function normaliseUrl(raw: string): string {
   return /^https?:\/\//i.test(v) ? v : `https://${v}`;
 }
 
-/** Editable list of values: remove with ×, add with Enter. */
-function ChipEditor({ label, hint, values, onChange, placeholder }: { label: string; hint?: string; values: string[]; onChange: (v: string[]) => void; placeholder: string }) {
-  const [draft, setDraft] = useState("");
-  const add = () => {
-    const v = draft.trim();
-    if (v && !values.includes(v)) onChange([...values, v]);
-    setDraft("");
-  };
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      add();
-    }
-  };
+function Question({ title, help, children }: { title: string; help?: ReactNode; children: ReactNode }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-baseline justify-between gap-2">
-        <p className="text-xs font-medium text-ink-2">{label}</p>
-        <span className="text-[11.5px] text-muted tabular">{values.length}</span>
-      </div>
-      <div className="flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-line-strong bg-surface p-1.5">
-        {values.map((v) => (
-          <span key={v} className="chip" data-active="true">
-            {v}
-            <button type="button" onClick={() => onChange(values.filter((x) => x !== v))} className="rounded-full text-current opacity-70 hover:opacity-100" aria-label={`Remove ${v}`}>
-              <X className="size-3" />
-            </button>
-          </span>
-        ))}
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={onKey}
-          onBlur={add}
-          placeholder={placeholder}
-          aria-label={`Add to ${label}`}
-          className="h-7 min-w-[140px] flex-1 bg-transparent px-1.5 text-[13px] text-ink placeholder:text-muted focus:outline-none"
-        />
-      </div>
-      {hint ? <p className="mt-1 text-xs text-muted">{hint}</p> : null}
+      <h2 className="text-[20px] leading-snug font-semibold text-ink">{title}</h2>
+      {help ? <p className="mt-1 max-w-2xl text-[13.5px] text-ink-2">{help}</p> : null}
+      <div className="mt-5">{children}</div>
     </div>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string | null | undefined }) {
+function Summary({ label, value }: { label: string; value: string | string[] | number | boolean | undefined | null }) {
+  const text = Array.isArray(value) ? value.join(", ") : typeof value === "boolean" ? (value ? "Yes" : "No") : value;
   return (
-    <div className="min-w-0">
-      <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">{label}</p>
-      <p className={cn("mt-0.5 text-[13px]", value ? "text-ink" : "text-muted")}>{value || "not found"}</p>
+    <div className="grid grid-cols-[160px_1fr] gap-3 py-1.5 text-[13px]">
+      <span className="text-muted">{label}</span>
+      <span className={text ? "text-ink" : "text-muted"}>{text || "—"}</span>
     </div>
   );
 }
 
-function Reports({ reports }: { reports: InstallReport[] }) {
+function Reports({ reports, catalog }: { reports: InstallReport[]; catalog?: OnboardingCatalog }) {
   return (
-    <Card className="p-4">
+    <Card className="p-5">
       <div className="flex items-center gap-2">
-        <span className="flex size-7 items-center justify-center rounded-full bg-ok text-white">
+        <span className="flex size-8 items-center justify-center rounded-full bg-ok text-white">
           <Check className="size-4" strokeWidth={2.6} />
         </span>
-        <p className="text-[15px] font-semibold text-ink">Rooms activated</p>
+        <div>
+          <p className="text-[16px] font-semibold text-ink">You are all set</p>
+          <p className="text-[12.5px] text-ink-2">Open a room and press Run. You can watch every agent work and see what it changed.</p>
+        </div>
       </div>
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
         {reports.map((r) => {
-          const room = ROOMS.find((x) => x.key === r.team);
+          const room = catalog?.rooms.find((x) => x.key === r.team);
+          const agents = r.agents.filter((a) => a.created).length;
           return (
             <div key={r.team} className="rounded-xl border border-line p-4">
               <p className="text-[14px] font-semibold text-ink">{room?.name ?? titleCase(r.team)}</p>
               <p className="mt-1 text-[12.5px] text-ink-2">
-                {r.agents.filter((a) => a.created).length} agent{r.agents.filter((a) => a.created).length === 1 ? "" : "s"} added ·{" "}
-                {r.pipelines.filter((p) => p.created).length} workflow{r.pipelines.filter((p) => p.created).length === 1 ? "" : "s"} ·{" "}
-                {r.datasets.filter((d) => d.created).length} empty dataset{r.datasets.filter((d) => d.created).length === 1 ? "" : "s"}
+                {agents} agent{agents === 1 ? "" : "s"} added · {r.pipelines.filter((p) => p.created).length} workflow(s) · {r.datasets.filter((d) => d.created).length} empty dataset(s)
               </p>
-              {r.skipped.length ? <p className="mt-1 text-[12px] text-muted">Already there: {r.skipped.join(", ")}</p> : null}
               <Link href={`/teams/${r.team}`} className="mt-3 inline-flex items-center gap-1 text-[13px] font-medium text-accent hover:underline">
-                Open the room <ArrowRight className="size-3.5" />
+                Open the room and press Run <ArrowRight className="size-3.5" />
               </Link>
             </div>
           );
@@ -113,255 +120,453 @@ export default function OnboardingPage() {
   const perms = usePermissions();
   const discover = useOnboardingDiscover();
   const apply = useOnboardingApply();
-  const [url, setUrl] = useState("");
+  const catalog = useOnboardingCatalog();
+  const kinds = useQuery({ queryKey: ["connection-kinds"], queryFn: async () => (await get<{ items: ConnectionKind[] }>("/connection-kinds")).items });
+  const [state, setState] = useState<WizardState>(EMPTY);
+  const [step, setStep] = useState(0);
   const [proposal, setProposal] = useState<OnboardingProposal | null>(null);
-  const [cities, setCities] = useState<string[]>([]);
-  const [courses, setCourses] = useState<string[]>([]);
-  const [templates, setTemplates] = useState<string[]>([]);
-  const [feeds, setFeeds] = useState<string[]>([]);
-  const [rooms, setRooms] = useState<string[]>(["seo", "leads"]);
-  const result = discover.data;
+  const [readFor, setReadFor] = useState<string>("");
+  const [prefilled, setPrefilled] = useState(false);
+  const manage = perms.reason("agents.manage");
 
-  const read = (e: FormEvent) => {
-    e.preventDefault();
-    const target = normaliseUrl(url);
+  const a = state.answers;
+  const setAnswers = (patch: Partial<OnboardingAnswers>) => setState((s) => ({ ...s, answers: { ...s.answers, ...patch } }));
+
+  // Resume an earlier onboarding: its answers, website and rooms pre-fill the wizard (once).
+  useEffect(() => {
+    const saved = catalog.data?.onboarding;
+    if (prefilled || !catalog.data) return;
+    setPrefilled(true);
+    if (saved) {
+      setState((s) => ({
+        ...s,
+        url: s.url || saved.website || "",
+        answers: { ...s.answers, ...saved.answers },
+        rooms: saved.rooms?.length ? saved.rooms : s.rooms,
+      }));
+    } else if (catalog.data.website) {
+      setState((s) => ({ ...s, url: s.url || catalog.data!.website || "" }));
+    }
+  }, [catalog.data, prefilled]);
+
+  const read = () => {
+    const target = normaliseUrl(state.url);
     if (!target) return;
+    if (target === readFor && (proposal || discover.isError || discover.data)) {
+      setStep(1);
+      return;
+    }
     setProposal(null);
     apply.reset();
     discover.mutate(target, {
       onSuccess: (r) => {
+        setReadFor(target);
         if (r.ok && r.proposal) {
-          setProposal(r.proposal);
-          setCities(r.proposal.cities);
-          setCourses(r.proposal.courses);
-          setTemplates(r.proposal.seed_templates);
-          setFeeds(r.proposal.feeds);
+          const p = r.proposal;
+          setProposal(p);
+          const prof = p.profile;
+          setState((s) => {
+            const ans = s.answers;
+            const fill = (cur: string[] | undefined, found: string[]) => (cur && cur.length ? cur : found);
+            const product = prof?.site_type ? SITE_TYPE_TO_PRODUCT[prof.site_type] : undefined;
+            return {
+              ...s,
+              brand: s.brand || p.brand_name || prof?.brand || "",
+              answers: {
+                ...ans,
+                product_types: fill(ans.product_types, product ? [product] : []),
+                services: fill(ans.services, prof?.offerings ?? []),
+                audiences: fill(ans.audiences, prof?.audience ? [prof.audience] : []),
+                cities: fill(ans.cities, p.cities.map(titleCase)),
+                markets: fill(ans.markets, prof ? (prof.local ? [p.cities.length > 1 ? "Several cities" : "My city only"] : ["Whole country"]) : []),
+              },
+            };
+          });
         }
+        setStep(1);
       },
     });
   };
 
+  const fixes = proposal?.site_fixes ?? [];
+  const steps = useMemo(
+    () => [
+      { key: "website", label: "Website" },
+      { key: "found", label: "What we found" },
+      { key: "product", label: "Product type" },
+      { key: "services", label: "Services" },
+      { key: "customers", label: "Customers" },
+      { key: "goals", label: "Goals" },
+      { key: "where", label: "Where you serve" },
+      { key: "competitors", label: "Competitors" },
+      { key: "voice", label: "Writing" },
+      { key: "connections", label: "Connections" },
+      { key: "rooms", label: "Rooms" },
+      { key: "fixes", label: "Fixes" },
+      { key: "review", label: "Review" },
+    ],
+    [],
+  );
+  const current = steps[step].key;
+  const last = step === steps.length - 1;
+  const done = Boolean(apply.data);
+
+  const next = () => {
+    if (current === "website") return read();
+    if (!last) setStep((s) => s + 1);
+  };
+  const back = () => setStep((s) => Math.max(0, s - 1));
+
   const activate = () => {
-    if (!proposal) return;
-    apply.mutate({ website: proposal.website, cities, courses, seed_templates: templates, feeds, teams: rooms, profile: proposal.profile ?? null });
+    const website = normaliseUrl(state.url) || proposal?.website || "";
+    const profile = proposal?.profile ? { ...proposal.profile, brand: state.brand || proposal.profile.brand } : null;
+    apply.mutate({
+      website,
+      cities: (a.cities ?? []).map((c) => c.toLowerCase()),
+      courses: proposal?.courses ?? [],
+      seed_templates: proposal?.seed_templates ?? [],
+      feeds: proposal?.feeds ?? [],
+      teams: state.rooms,
+      profile,
+      answers: a,
+    });
   };
 
-  const manage = perms.reason("agents.manage");
+  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter" || e.shiftKey || done) return;
+    const el = e.target as HTMLElement;
+    if (el.tagName === "TEXTAREA" || el.tagName === "BUTTON" || el.tagName === "A") return;
+    if (el.tagName === "INPUT" && el.getAttribute("data-wizard-next") !== "true") return;
+    e.preventDefault();
+    if (!last) next();
+  };
+
+  const toggleSkip = (kind: string) =>
+    setAnswers({ connections_skipped: (a.connections_skipped ?? []).includes(kind) ? (a.connections_skipped ?? []).filter((k) => k !== kind) : [...(a.connections_skipped ?? []), kind] });
+
+  const shownKinds = (kinds.data ?? []).filter((k) => KEY_CONNECTIONS.includes(k.kind) || proposal?.suggested_connections.includes(k.kind));
+  const pct = Math.round(((step + 1) / steps.length) * 100);
 
   return (
-    <div className="w-full max-w-none">
-      <PageHeader
-        title="Onboard a website"
-        subtitle="The onboarding agent reads the site (sitemap, pages, feeds) and proposes a configuration from what it actually finds. You review and edit every value before any room is activated."
-      />
+    <div className="w-full max-w-3xl" onKeyDown={onKey}>
+      <PageHeader title="Set up your workspace" subtitle="A few quick questions. We read your website first, so most answers are already filled in — just check them." />
 
-      {/* Step 1: website */}
-      <Card className="p-4">
-        <form onSubmit={read} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="block flex-1">
-            <span className="mb-1 block text-xs font-medium text-ink-2">Website</span>
-            <span className="relative block">
-              <Globe className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-              <Input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://www.your-college-site.com" className="h-10 pl-9" required />
-            </span>
-          </label>
-          <Button type="submit" variant="primary" size="lg" loading={discover.isPending} disabledReason={manage} icon={<Rocket className="size-4" />}>
-            Read the site
-          </Button>
-        </form>
-        <p className="mt-2 text-xs text-muted">Public pages only. robots.txt and per-domain rate limits are respected; nothing is posted to the site.</p>
-      </Card>
-
-      {discover.isPending ? (
-        <Card className="mt-6 flex items-center gap-3 p-4">
-          <Spinner />
-          <div>
-            <p className="text-[13.5px] font-medium text-ink">Reading the website…</p>
-            <p className="text-[12.5px] text-muted">Sitemap → pages → text extraction → proposal. Small sites take under a minute.</p>
-          </div>
-        </Card>
-      ) : null}
-
-      {discover.isError ? (
-        <Banner tone="bad" title="Could not run the onboarding agent" className="mt-6">
-          {errorMessage(discover.error)}
-        </Banner>
-      ) : null}
-
-      {result && !result.ok ? (
-        <Card className="mt-6 overflow-hidden">
-          <Banner tone="bad" title="The site could not be read" className="m-4">
-            {result.error ?? "No usable pages were found."}
-          </Banner>
-          {result.logs.length ? (
-            <ol className="space-y-1 px-5 pb-4 font-mono text-[12px]">
-              {result.logs.slice(-12).map((l, i) => (
-                <li key={i} className={l.level === "error" ? "text-bad" : l.level === "warn" ? "text-warn" : "text-ink-2"}>
-                  {l.message}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-        </Card>
-      ) : null}
-
-      {/* Step 2: review the proposal */}
-      {proposal ? (
-        <div className="mt-6 space-y-4">
-          <Card>
-            <CardHeader title="What the agent found" subtitle={`${proposal.pages_read} page${proposal.pages_read === 1 ? "" : "s"} read on ${proposal.domain ?? proposal.website}`} />
-            <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Fact label="Brand" value={proposal.brand_name} />
-              <Fact label="Platform" value={proposal.platform && proposal.platform !== "unknown" ? titleCase(proposal.platform) : null} />
-              <Fact label="Suggested schedule" value={proposal.schedule} />
-              <Fact label="Sitemaps" value={proposal.sitemaps.length ? `${proposal.sitemaps.length} found` : null} />
-            </div>
-            {proposal.brand_voice ? (
-              <div className="border-t border-line px-5 py-4">
-                <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Brand voice</p>
-                <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{proposal.brand_voice}</p>
-              </div>
-            ) : null}
-            {proposal.suggested_connections.length || proposal.dataset_fields.length ? (
-              <div className="grid gap-4 border-t border-line px-5 py-4 sm:grid-cols-2">
-                <div>
-                  <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Suggested connections</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {proposal.suggested_connections.length ? proposal.suggested_connections.map((c) => <Badge key={c}>{c}</Badge>) : <span className="text-[13px] text-muted">none</span>}
-                  </div>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Local data fields seen on the site</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {proposal.dataset_fields.length ? proposal.dataset_fields.map((f) => <Badge key={f}>{f.replace(/_/g, " ")}</Badge>) : <span className="text-[13px] text-muted">none</span>}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </Card>
-
-          {proposal.profile ? <ProfileCard profile={proposal.profile} /> : null}
-
-          <Card>
-            <CardHeader title="Your configuration" subtitle="Edit anything. These values become the rules of the Keyword & Locale Engine and the Topic Finder." />
-            <div className="grid gap-4 p-4 md:grid-cols-2">
-              <ChipEditor label="Cities" values={cities} onChange={setCities} placeholder="Add a city" hint={proposal.profile && !proposal.profile.local ? "Optional. Your business is not city-based, so leave this empty unless you serve specific cities." : "City slugs like pune, mumbai. Only cities found on the site are proposed."} />
-              <ChipEditor label="Courses" values={courses} onChange={setCourses} placeholder="Add a course" hint={proposal.profile && !proposal.profile.local ? "Optional. Only for colleges and course providers." : "e.g. btech, mba, bca"} />
-              <ChipEditor label="Seed keyword templates" values={templates} onChange={setTemplates} placeholder="best {course} colleges in {city}" hint="Use {city} and {course} as placeholders." />
-              <ChipEditor label="News / blog feeds" values={feeds} onChange={setFeeds} placeholder="https://…/feed" hint="RSS or Atom feeds the Topic Finder may read." />
-            </div>
-          </Card>
-
-          {proposal.evidence.length ? (
-            <Card className="overflow-hidden">
-              <CardHeader title="Where each value came from" subtitle="The agent only proposes what it read. Check a source if a value looks wrong." />
-              <div className="max-h-[360px] overflow-auto">
-                <table className="data-table w-full text-[13px]">
-                  <thead>
-                    <tr>
-                      <th className={th}>Field</th>
-                      <th className={th}>Value</th>
-                      <th className={th}>Found on</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {proposal.evidence.map((ev, i) => (
-                      <tr key={`${ev.field}-${ev.value}-${i}`}>
-                        <td className={cn(td, "text-ink-2")}>{titleCase(ev.field)}</td>
-                        <td className={cn(td, "font-medium text-ink")}>{ev.value}</td>
-                        <td className={td}>
-                          <a href={ev.found_on} target="_blank" rel="noopener noreferrer" className="inline-flex max-w-[360px] items-center gap-1 text-[12.5px] text-ink-2 hover:text-accent" title={ev.found_on}>
-                            <span className="truncate">{ev.found_on}</span>
-                            <ExternalLink className="size-3 shrink-0" aria-hidden />
-                          </a>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-          ) : null}
-
-          {/* Step 3: rooms */}
-          <Card className="p-4">
-            <p className="text-[14px] font-semibold text-ink">Activate rooms</p>
-            <p className="mt-0.5 text-[12.5px] text-ink-2">Each room installs its agents, empty datasets and workflows. Publishing, CRM pushes and code changes always wait for approval.</p>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              {ROOMS.map((r) => {
-                const on = rooms.includes(r.key);
-                return (
-                  <button
-                    key={r.key}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setRooms((xs) => (on ? xs.filter((x) => x !== r.key) : [...xs, r.key]))}
-                    className={cn("lift flex items-start gap-3 rounded-xl border p-4 text-left", on ? "border-accent/50 bg-accent-soft" : "border-line bg-surface hover:border-line-strong")}
-                  >
-                    <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border", on ? "border-accent bg-accent-solid text-accent-ink" : "border-line-strong bg-surface")}>
-                      {on ? <Check className="size-3.5" strokeWidth={3} /> : null}
-                    </span>
-                    <span>
-                      <span className="block text-[14px] font-semibold text-ink">{r.name}</span>
-                      <span className="mt-0.5 block text-[12.5px] text-ink-2">{r.blurb}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-5 flex flex-wrap items-center gap-3">
-              <Button
-                variant="primary"
-                size="lg"
-                icon={<Plus className="size-4" />}
-                loading={apply.isPending}
-                disabledReason={manage ?? (!rooms.length ? "Pick at least one room" : null)}
-                onClick={activate}
-              >
-                Activate {rooms.length === 1 ? "1 room" : `${rooms.length} rooms`}
-              </Button>
-              <span className="text-[12.5px] text-muted">You can change every setting later in each agent&apos;s Customise tab (versioned).</span>
-            </div>
-            {apply.isError ? (
-              <Banner tone="bad" title="Activation failed" className="mt-4">
-                {errorMessage(apply.error)}
-              </Banner>
-            ) : null}
-          </Card>
-
-          {apply.data ? <Reports reports={apply.data.reports} /> : null}
+      <div className="mb-4">
+        <div className="mb-1.5 flex items-center justify-between text-[12px] text-muted">
+          <span>
+            Step {step + 1} of {steps.length} · {steps[step].label}
+          </span>
+          <span className="tabular">{pct}%</span>
         </div>
-      ) : null}
-    </div>
-  );
-}
-
-function ProfileCard({ profile }: { profile: BusinessProfile }) {
-  return (
-    <Card>
-      <CardHeader title="What your business is" subtitle={profile.site_type_label} />
-      <div className="space-y-3 px-5 pb-4">
-        {profile.summary ? <p className="text-[13px] leading-relaxed text-ink-2">{profile.summary}</p> : null}
-        {profile.audience ? <p className="text-[12.5px] text-muted">For: {profile.audience}</p> : null}
-        {profile.topics.length ? (
-          <div>
-            <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Subjects blogs will cover</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">{profile.topics.slice(0, 12).map((t) => <Badge key={t}>{t}</Badge>)}</div>
-          </div>
-        ) : null}
-        <div>
-          <p className="text-[11px] font-semibold tracking-wider text-muted uppercase">Features for your site</p>
-          <ul className="mt-1.5 space-y-1">
-            {Object.entries(profile.features).map(([k, f]) => (
-              <li key={k} className="text-[12.5px] text-ink-2">
-                <span className={f.on ? "font-medium text-emerald-700" : "font-medium text-muted"}>{f.on ? "On" : "Skipped"}</span>
-                {" · "}
-                <span className="font-medium">{k.replace(/_/g, " ")}</span>: {f.why}
-              </li>
-            ))}
-          </ul>
+        <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+          <div className="h-full rounded-full bg-accent-solid transition-all" style={{ width: `${pct}%` }} />
         </div>
       </div>
-    </Card>
+
+      {done ? (
+        <Reports reports={apply.data!.reports} catalog={catalog.data} />
+      ) : (
+        <Card className="p-6">
+          {current === "website" ? (
+            <Question title="What is your website?" help="We read your public pages (sitemap, text, colours, fonts, logo, contact details and photos). robots.txt is respected and nothing is posted to your site.">
+              <span className="relative block">
+                <Globe className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
+                <Input
+                  autoFocus
+                  data-wizard-next="true"
+                  value={state.url}
+                  onChange={(e) => setState((s) => ({ ...s, url: e.target.value }))}
+                  placeholder="https://www.your-site.com"
+                  className="h-11 pl-9 text-[14px]"
+                />
+              </span>
+              {discover.isPending ? (
+                <div className="mt-4 flex items-center gap-3 rounded-xl border border-line bg-surface-2 p-4">
+                  <Spinner />
+                  <div>
+                    <p className="text-[13.5px] font-medium text-ink">Reading your website…</p>
+                    <p className="text-[12.5px] text-muted">Sitemap → pages → brand colours and fonts → what to fix. Small sites take under a minute.</p>
+                  </div>
+                </div>
+              ) : null}
+            </Question>
+          ) : null}
+
+          {current === "found" ? (
+            <Question title="Here is what we found" help="Correct anything that looks wrong. Your agents use these details in every blog, picture and page.">
+              {discover.isError || (discover.data && !discover.data.ok) ? (
+                <Banner tone="warn" title="We could not read the site" className="mb-4">
+                  {discover.isError ? errorMessage(discover.error) : discover.data?.error ?? "No usable pages were found."} You can still answer the questions; the room reads the site again on its first run.
+                </Banner>
+              ) : null}
+              <label className="block max-w-md">
+                <span className="mb-1 block text-xs font-medium text-ink-2">Brand name</span>
+                <Input value={state.brand} onChange={(e) => setState((s) => ({ ...s, brand: e.target.value }))} placeholder="Your brand" data-wizard-next="true" />
+              </label>
+              {proposal?.profile ? (
+                <div className="mt-4 rounded-xl border border-line p-4">
+                  <p className="text-[13px] font-semibold text-ink">{proposal.profile.site_type_label}</p>
+                  {proposal.profile.summary ? <p className="mt-1 text-[13px] leading-relaxed text-ink-2">{proposal.profile.summary}</p> : null}
+                  <p className="mt-1 text-[12px] text-muted">{proposal.pages_read} page(s) read{proposal.platform && proposal.platform !== "unknown" ? ` · built with ${titleCase(proposal.platform)}` : ""}</p>
+                </div>
+              ) : null}
+              <div className="mt-4 rounded-xl border border-line p-4">
+                <BrandKitPreview kit={proposal?.brand_kit} imagesFound={proposal?.images_found} />
+              </div>
+            </Question>
+          ) : null}
+
+          {current === "product" ? (
+            <Question title="What do you sell?" help="Pick everything that fits. It decides which SEO features switch on (city pages only for local businesses, comparisons for products…).">
+              <MultiChoice options={PRODUCT_TYPES} values={a.product_types ?? []} onChange={(v) => setAnswers({ product_types: v })} />
+            </Question>
+          ) : null}
+
+          {current === "services" ? (
+            <Question title="Your main products or services" help="The writers build blogs and city pages around these. Press Enter after each one.">
+              <ChipEditor values={a.services ?? []} onChange={(v) => setAnswers({ services: v })} placeholder="e.g. Teeth whitening" />
+            </Question>
+          ) : null}
+
+          {current === "customers" ? (
+            <Question title="Who are your customers?" help="Blogs are written for these people.">
+              <MultiChoice options={AUDIENCES} values={a.audiences ?? []} onChange={(v) => setAnswers({ audiences: v })} />
+            </Question>
+          ) : null}
+
+          {current === "goals" ? (
+            <Question title="What do you want from SEO?" help="Pick your goals. The report each week measures progress against them.">
+              <MultiChoice options={GOALS} values={a.goals ?? []} onChange={(v) => setAnswers({ goals: v })} />
+            </Question>
+          ) : null}
+
+          {current === "where" ? (
+            <Question title="Where are your customers?" help="Every city you list gets its own city page, built and checked by the Location & Geo SEO Manager (with schema and a location sitemap). Big cities you did not list are only suggested.">
+              <MultiChoice options={MARKETS} values={a.markets ?? []} onChange={(v) => setAnswers({ markets: v })} allowOther={false} />
+              <div className="mt-5">
+                <p className="mb-1.5 text-xs font-medium text-ink-2">Cities you serve</p>
+                <ChipEditor values={a.cities ?? []} onChange={(v) => setAnswers({ cities: v })} placeholder="Add a city, e.g. Pune" hint="Leave empty if you sell online everywhere." />
+              </div>
+            </Question>
+          ) : null}
+
+          {current === "competitors" ? (
+            <Question title="Who are your competitors?" help="Optional. Their new posts become topic ideas and SEO Autopilot checks them every run.">
+              <ChipEditor values={a.competitors ?? []} onChange={(v) => setAnswers({ competitors: v })} placeholder="https://competitor.com" />
+            </Question>
+          ) : null}
+
+          {current === "voice" ? (
+            <Question title="How should we write?">
+              <div className="space-y-5">
+                <div>
+                  <p className="mb-2 text-xs font-medium text-ink-2">Tone of voice</p>
+                  <div className="flex flex-wrap gap-2">
+                    {TONES.map((t) => (
+                      <button
+                        key={t.value}
+                        type="button"
+                        aria-pressed={a.tone === t.value}
+                        onClick={() => setAnswers({ tone: t.value })}
+                        className={cn("rounded-full border px-3.5 py-1.5 text-[13px]", a.tone === t.value ? "border-accent bg-accent-soft font-medium text-ink" : "border-line bg-surface text-ink-2 hover:border-line-strong")}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="mb-1.5 text-xs font-medium text-ink-2">Words we must never use</p>
+                  <ChipEditor values={a.avoid ?? []} onChange={(v) => setAnswers({ avoid: v })} placeholder="e.g. cheapest" />
+                </div>
+                <label className="block max-w-[220px]">
+                  <span className="mb-1 block text-xs font-medium text-ink-2">Blogs per week</span>
+                  <Input type="number" min={0} max={50} value={a.posts_per_week ?? 0} onChange={(e) => setAnswers({ posts_per_week: Number(e.target.value) || 0 })} data-wizard-next="true" />
+                </label>
+                <Toggle checked={Boolean(a.approve_publish)} onChange={(v) => setAnswers({ approve_publish: v })} label="Ask me before anything is published" />
+              </div>
+            </Question>
+          ) : null}
+
+          {current === "connections" ? (
+            <Question title="Connect your tools" help="Connections let the room publish to your site and read Search Console. Connect what you have now and skip the rest — you can add them any time.">
+              {kinds.isPending ? (
+                <Spinner />
+              ) : shownKinds.length ? (
+                <ul className="divide-y divide-line rounded-xl border border-line">
+                  {shownKinds.map((k) => {
+                    const suggested = proposal?.suggested_connections.includes(k.kind);
+                    const skipped = (a.connections_skipped ?? []).includes(k.kind);
+                    return (
+                      <li key={k.kind} className={cn("flex flex-wrap items-center gap-3 px-4 py-3", skipped && "opacity-60")}>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[13.5px] font-medium text-ink">
+                            {k.name} {suggested ? <Badge tone="accent">Recommended for your site</Badge> : null} {skipped ? <Badge>Skipped</Badge> : null}
+                          </p>
+                          <p className="mt-0.5 text-[12.5px] text-ink-2">{k.description}</p>
+                        </div>
+                        <a href={`/connections?kind=${encodeURIComponent(k.kind)}`} target="_blank" rel="noopener noreferrer">
+                          <Button size="sm" variant="secondary" icon={<ExternalLink className="size-3.5" />}>
+                            Connect
+                          </Button>
+                        </a>
+                        <Button size="sm" variant="ghost" onClick={() => toggleSkip(k.kind)}>
+                          {skipped ? "Undo skip" : "Skip for now"}
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-[13px] text-muted">No connection types are available on this server.</p>
+              )}
+            </Question>
+          ) : null}
+
+          {current === "rooms" ? (
+            <Question title="Which agent rooms do you want?" help="Each room installs its agents, empty datasets and workflows. Nothing runs until you press Run.">
+              {catalog.isPending ? (
+                <Spinner />
+              ) : (
+                <div className="grid gap-3 md:grid-cols-2">
+                  {(catalog.data?.rooms ?? []).map((r) => {
+                    const on = state.rooms.includes(r.key);
+                    return (
+                      <button
+                        key={r.key}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setState((s) => ({ ...s, rooms: on ? s.rooms.filter((x) => x !== r.key) : [...s.rooms, r.key] }))}
+                        className={cn("lift flex items-start gap-3 rounded-xl border p-4 text-left", on ? "border-accent/50 bg-accent-soft" : "border-line bg-surface hover:border-line-strong")}
+                      >
+                        <span className={cn("mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border", on ? "border-accent bg-accent-solid text-accent-ink" : "border-line-strong bg-surface")}>
+                          {on ? <Check className="size-3.5" strokeWidth={3} /> : null}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-center gap-1.5 text-[14px] font-semibold text-ink">
+                            {r.name}
+                            {r.recommended ? <Badge tone="accent">Recommended</Badge> : null}
+                            {r.activated ? <Badge tone="ok">Active</Badge> : null}
+                          </span>
+                          <span className="mt-0.5 block text-[12.5px] text-ink-2">{r.tagline}</span>
+                          <span className="mt-0.5 block text-[11.5px] text-muted">{r.agents} agents</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {(catalog.data?.coming_soon ?? []).map((r) => (
+                    <div key={r.key} className="flex cursor-not-allowed items-start gap-3 rounded-xl border border-dashed border-line bg-surface-2 p-4 opacity-70" aria-disabled="true">
+                      <span className="mt-0.5 size-5 shrink-0 rounded-md border border-line" />
+                      <span>
+                        <span className="flex items-center gap-1.5 text-[14px] font-semibold text-ink-2">
+                          {r.name} <Badge>Coming soon</Badge>
+                        </span>
+                        <span className="mt-0.5 block text-[12.5px] text-muted">{r.tagline}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Question>
+          ) : null}
+
+          {current === "fixes" ? (
+            <Question title="What to fix on your website" help="We checked the pages we read. Hand this to whoever edits your site — or let your coding agent do it.">
+              {fixes.length ? (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap gap-2 text-[13px]">
+                    <Badge tone="bad">{proposal?.fix_summary?.critical ?? 0} critical</Badge>
+                    <Badge tone="warn">{proposal?.fix_summary?.major ?? 0} major</Badge>
+                    <Badge>{proposal?.fix_summary?.minor ?? 0} minor</Badge>
+                    <span className="text-muted">on {proposal?.fix_summary?.pages ?? fixes.length} page(s)</span>
+                  </div>
+                  <div className="rounded-xl border border-accent/40 bg-accent-soft p-4">
+                    <CopyPromptButton prompt={proposal?.fix_prompt ?? ""} />
+                    <ol className="mt-3 list-decimal space-y-0.5 pl-5 text-[13px] text-ink-2">
+                      <li>Copy the prompt.</li>
+                      <li>Paste it into Claude Code, Cursor or send it to your developer.</li>
+                      <li>Deploy the changes to your site.</li>
+                      <li>Run the SEO room: it checks the live pages and confirms each fix.</li>
+                    </ol>
+                  </div>
+                  <FixList fixes={fixes} />
+                </div>
+              ) : (
+                <p className="text-[13.5px] text-ink-2">{proposal ? "The pages we read have no SEO issues to fix right now. The SEO room audits the whole site on its first run." : "We could not read your site yet, so there is nothing to show. The SEO room audits the whole site on its first run."}</p>
+              )}
+            </Question>
+          ) : null}
+
+          {current === "review" ? (
+            <Question title="Ready to go?" help="Check your answers, then activate. You can change everything later in each room's settings.">
+              <div className="divide-y divide-line rounded-xl border border-line px-4 py-2">
+                <Summary label="Website" value={normaliseUrl(state.url)} />
+                <Summary label="Brand" value={state.brand} />
+                <Summary label="You sell" value={a.product_types} />
+                <Summary label="Services" value={a.services} />
+                <Summary label="Customers" value={a.audiences} />
+                <Summary label="Goals" value={a.goals} />
+                <Summary label="Markets" value={a.markets} />
+                <Summary label="Cities (city pages)" value={a.cities} />
+                <Summary label="Competitors" value={a.competitors} />
+                <Summary label="Tone" value={a.tone} />
+                <Summary label="Never use" value={a.avoid} />
+                <Summary label="Blogs per week" value={a.posts_per_week} />
+                <Summary label="Approve before publishing" value={a.approve_publish} />
+                <Summary label="Skipped connections" value={a.connections_skipped} />
+                <Summary label="Rooms" value={state.rooms.map((k) => catalog.data?.rooms.find((r) => r.key === k)?.name ?? titleCase(k))} />
+              </div>
+              {apply.isError ? (
+                <Banner tone="bad" title="Activation failed" className="mt-4">
+                  {errorMessage(apply.error)}
+                </Banner>
+              ) : null}
+            </Question>
+          ) : null}
+
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <Button variant="ghost" icon={<ArrowLeft className="size-4" />} onClick={back} disabledReason={step === 0 ? "This is the first step" : null}>
+              Back
+            </Button>
+            <div className="flex items-center gap-2">
+              {current !== "website" && !last ? (
+                <Button variant="ghost" icon={<SkipForward className="size-4" />} onClick={() => setStep((s) => s + 1)}>
+                  Skip
+                </Button>
+              ) : null}
+              {current === "website" && (discover.isError || (discover.data && !discover.data.ok)) ? (
+                <Button variant="ghost" icon={<SkipForward className="size-4" />} onClick={() => setStep(1)} disabledReason={!state.url.trim() ? "Enter your website first" : null}>
+                  Continue anyway
+                </Button>
+              ) : null}
+              {last ? (
+                <Button
+                  variant="primary"
+                  size="lg"
+                  icon={<Plus className="size-4" />}
+                  loading={apply.isPending}
+                  disabledReason={manage ?? (!state.rooms.length ? "Pick at least one room" : !state.url.trim() ? "Enter your website (step 1)" : null)}
+                  onClick={activate}
+                >
+                  Activate {state.rooms.length === 1 ? "1 room" : `${state.rooms.length} rooms`}
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  size="lg"
+                  icon={current === "website" ? <Rocket className="size-4" /> : <ArrowRight className="size-4" />}
+                  loading={discover.isPending}
+                  disabledReason={current === "website" ? (manage ?? (!state.url.trim() ? "Enter your website" : null)) : null}
+                  onClick={next}
+                >
+                  {current === "website" ? "Read my website" : "Next"}
+                </Button>
+              )}
+            </div>
+          </div>
+          <p className="mt-2 text-right text-[11.5px] text-muted">Tip: press Enter to go to the next step.</p>
+        </Card>
+      )}
+    </div>
   );
 }

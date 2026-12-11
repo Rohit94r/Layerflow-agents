@@ -101,9 +101,19 @@ async def test_autopilot_goes_from_website_to_a_published_article_without_any_ap
     run = (await authed.get(f"{API}/runs/{run['id']}")).json()
     failed = [(s.get("label"), s.get("error")) for s in run["steps"] if s["status"] == "failed"]
     assert run["status"] == "succeeded", (run["status"], failed)
-    assert [s["label"] for s in run["steps"]][:3] == ["Understand your business", "Audit your website", "Check your competitors"]
-    assert run["steps"][0]["side_step"] and run["steps"][2]["items_in"] == run["steps"][0]["items_in"], \
+    assert [s["label"] for s in run["steps"]][:4] == ["Understand your business", "Audit your website",
+                                                      "City pages (skipped if your business is not city-based)", "Check your competitors"]
+    assert run["steps"][2]["status"] == "succeeded", "the city page step checks the college's city pages"
+    assert run["steps"][0]["side_step"] and run["steps"][3]["items_in"] == run["steps"][0]["items_in"], \
         "the keyword step starts from the run input, not from the crawled pages"
+
+    live = (await authed.get(f"{API}/teams/seo/live", params={"run_id": run["id"]})).json()
+    results = {s["kind"]: s.get("result") for s in live["run"]["steps"]}
+    meta = [c for c in results["seo_applier"]["changes"] if c["kind"] == "meta"]
+    assert meta and any(f["name"] == "Title tag" and f["value"] for f in meta[0]["fields"]), "the room shows which meta tags were set"
+    assert any(c["kind"] == "images" for c in results["image_agent"]["changes"]), "and which pictures were placed"
+    assert results["geo_location"]["report"].startswith("# Location pages")
+    assert all(s.get("result") for s in live["run"]["steps"] if s["status"] == "succeeded"), "every finished agent shows its output"
 
     assert len(HOOK_INBOX) >= 1, "published with no human approval"
     changes = (await authed.get(f"{API}/teams/seo/changes")).json()["items"]

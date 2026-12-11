@@ -17,6 +17,8 @@ import type {
   OnboardingApplyIn,
   OnboardingApplyOut,
   OnboardingDiscoverOut,
+  OnboardingCatalog,
+  FixPromptOut,
   RegistryOut,
   RoomLive,
   TeamDetail,
@@ -95,6 +97,21 @@ export function useOnboardingApply() {
   return useMutation({
     mutationFn: (body: OnboardingApplyIn) => post<OnboardingApplyOut>("/onboarding/apply", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: roomKeys.teams }),
+  });
+}
+
+/** Rooms to offer in onboarding (installable + coming soon) and the answers of an earlier onboarding. */
+export function useOnboardingCatalog() {
+  return useQuery({ queryKey: ["onboarding", "catalog"] as const, queryFn: () => get<OnboardingCatalog>("/onboarding/catalog") });
+}
+
+/** One prompt for the client's own coding agent with every open fix the room found (saved rows only). */
+export function useFixPrompt(key: string, enabled = true) {
+  return useQuery({
+    queryKey: ["teams", key, "fix-prompt"] as const,
+    queryFn: () => get<FixPromptOut>(`/teams/${key}/fix-prompt`),
+    enabled,
+    refetchInterval: 30_000,
   });
 }
 

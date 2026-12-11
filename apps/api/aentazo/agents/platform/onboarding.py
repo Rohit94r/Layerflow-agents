@@ -16,11 +16,15 @@ from pydantic import BaseModel, Field
 
 from aentazo.harness.budgets import BudgetExceeded
 from aentazo.harness.context import AgentCall
+from aentazo.seo import brand as brandkit
+from aentazo.seo import fixprompt
 from aentazo.seo import profile as biz
 from aentazo.seo.cities import display_name, mentioned
 from aentazo.platform.extract import page_text, parse_html
 from aentazo.platform.flow import FlowItem
-from aentazo.queue.jobs import JobError
+from aentazo.platform.tools import ToolNotAllowed
+from aentazo.queue.jobs import JobError, RetryableError
+from aentazo.services.fetcher import FetchError
 from aentazo.services.htmlmeta import parse_page
 from aentazo.services.text import word_count
 
@@ -197,11 +201,37 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         call.notes.append(f"Cities are mentioned but the site is not city-based ({profile['site_type_label']}); city pages are not proposed")
         templates = []
 
+    # ---- brand kit (colours, fonts, logo, contacts) and the site's own pictures, read from the pages + their CSS
+    kit, library = await read_brand(call, [(it.url or "", html_cache.get(it.url or "") or "") for it in pages], brand)
+    for c in (kit["colors"].get("evidence") or [])[:3]:
+        ev("brand_colors", c["found_on"], f"{c['value']} ({c['why']})")
+    for f in (kit["fonts"].get("evidence") or [])[:2]:
+        ev("brand_fonts", f["found_on"], f"{f['value']} ({f['why']})")
+    if kit["logo"].get("url"):
+        ev("logo", kit["logo"]["found_on"], kit["logo"]["url"])
+    for e in kit["contacts"]["emails"][:3]:
+        ev("emails", e["found_on"], e["value"])
+    for ph in kit["contacts"]["phones"][:3]:
+        ev("phones", ph["found_on"], ph["value"])
+    if kit["contacts"].get("address"):
+        adr = kit["contacts"]["address"]
+        ev("address", adr.get("found_on") or site, adr.get("text") or ", ".join(str(v) for k, v in adr.items() if k != "found_on"))
+    if library:
+        ev("image_library", site, f"{len(library)} picture(s) of your own with a description")
+    profile["brand_kit"] = kit
+    profile["image_library"] = library
+    profile["platform"] = platform
+
+    # ---- what to fix on the site right now (audit of the pages read) + one prompt for the client's coding agent
+    fixes = fixprompt.site_fixes([(it.url or "", html_cache.get(it.url or "") or "") for it in pages])
+    fix_text = fixprompt.coding_prompt(site, platform, fixes) if fixes else ""
+
     proposal: dict[str, Any] = {
         "website": site, "domain": urlsplit(site).hostname if site else None, "brand_name": brand, "brand_voice": voice,
         "cities": cities, "courses": courses, "seed_templates": templates, "feeds": feeds, "sitemaps": sitemaps, "platform": platform,
         "suggested_connections": connections, "dataset_fields": fields, "schedule": schedule, "pages_read": len(texts),
-        "evidence": evidence, "profile": profile,
+        "evidence": evidence, "profile": profile, "brand_kit": kit, "images_found": len(library),
+        "site_fixes": fixes[:30], "fix_summary": fixprompt.summary(fixes), "fix_prompt": fix_text,
     }
     await call.log(f"Read {len(texts)} page(s): {len(cities)} city(ies), {len(courses)} course(s), {len(feeds)} feed(s), platform {platform}")
     call.output("report", "\n".join([f"# Onboarding proposal for {proposal['domain'] or site}", "",
@@ -233,3 +263,23 @@ async def describe_business(call: AgentCall, profile: dict[str, Any], all_text: 
     profile["summary"] = out.summary.strip()
     profile["audience"] = out.audience.strip()
     profile["offerings"] = [o.strip() for o in out.offerings if o.strip() and set(re.findall(r"[a-z0-9]{3,}", o.lower())) & site_words][:8]
+
+
+async def read_brand(call: AgentCall, pages: list[tuple[str, str]], brand: str | None) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Brand kit + image library from the fetched pages and up to 3 of the site's own stylesheets. A stylesheet that
+    cannot be read is skipped (the kit is then built from the HTML alone)."""
+    pages = [(u, h) for u, h in pages if u and h]
+    css: list[tuple[str, str]] = []
+    for url in brandkit.stylesheets(pages):
+        try:
+            res = await call.tool("web.fetch", summary=lambda r: {"status": r.status}, url=url, robots=False, stylesheet=True)
+            css.append((url, (res.text or "")[:400_000]))
+        except (FetchError, RetryableError, ToolNotAllowed, ValueError) as exc:
+            await call.log(f"Stylesheet not read ({url[:80]}): {str(exc)[:100]}", "warn")
+    kit = brandkit.brand_kit(pages, css, brand=brand)
+    library = brandkit.image_library(pages)
+    colors = kit["colors"]
+    await call.log(f"Brand kit: colour {colors.get('primary') or 'not found'}, font {kit['fonts'].get('heading') or 'not found'}, "
+                   f"logo {'found' if kit['logo'].get('url') else 'not found'}, {len(kit['contacts']['emails'])} email(s), "
+                   f"{len(library)} own picture(s)")
+    return kit, library

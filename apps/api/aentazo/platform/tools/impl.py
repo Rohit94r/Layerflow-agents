@@ -17,9 +17,14 @@ from aentazo.services.fetcher import FetchError, FetchResult
 
 # ---------------------------------------------------------------- web
 @tool("web.fetch")
-async def web_fetch(rctx, url: str, robots: bool = True, plain_text: bool = False) -> FetchResult:
-    """`plain_text` also accepts text/plain (robots.txt, llms.txt); everything else keeps the page-type allowlist."""
-    kw = {"accept": ("text/plain", "text/html", "text/markdown")} if plain_text else {}
+async def web_fetch(rctx, url: str, robots: bool = True, plain_text: bool = False, stylesheet: bool = False) -> FetchResult:
+    """`plain_text` also accepts text/plain (robots.txt, llms.txt); `stylesheet` accepts text/css (the brand kit reads
+    the site's own CSS for colours and fonts); everything else keeps the page-type allowlist."""
+    kw: dict[str, Any] = {}
+    if plain_text:
+        kw["accept"] = ("text/plain", "text/html", "text/markdown")
+    if stylesheet:
+        kw["accept"] = ("text/css", "text/plain")
     return await rctx.fetcher.get(url, respect_robots=robots, use_cache=False, **kw)
 
 
@@ -332,10 +337,25 @@ async def image_search(rctx, provider: str, query: str, limit: int = 10) -> list
 
     from aentazo.platform import media as m
 
-    url = m.openverse_url(query, limit) if provider == "openverse" else m.wikimedia_url(query, limit)
-    res = await rctx.fetcher.get(url, respect_robots=False, use_cache=True, accept=("application/json",))
+    from aentazo.core.config import get_settings
+
+    s = get_settings()
+    headers: dict[str, str] | None = None
+    if provider == "pexels":
+        if not s.pexels_api_key:
+            raise ValueError("Pexels is not set up (PEXELS_API_KEY is empty)")
+        url, parse, headers = m.pexels_url(query, limit), m.parse_pexels, {"Authorization": s.pexels_api_key}
+    elif provider == "unsplash":
+        if not s.unsplash_access_key:
+            raise ValueError("Unsplash is not set up (UNSPLASH_ACCESS_KEY is empty)")
+        url, parse, headers = m.unsplash_url(query, limit), m.parse_unsplash, {"Authorization": f"Client-ID {s.unsplash_access_key}"}
+    elif provider == "openverse":
+        url, parse = m.openverse_url(query, limit), m.parse_openverse
+    else:
+        url, parse = m.wikimedia_url(query, limit), m.parse_wikimedia
+    res = await rctx.fetcher.get(url, respect_robots=False, use_cache=True, accept=("application/json",), headers=headers)
     data = json.loads(res.text or "{}")
-    return (m.parse_openverse if provider == "openverse" else m.parse_wikimedia)(data)[:limit]
+    return parse(data)[:limit]
 
 
 IMAGE_ACCEPT = ("image/jpeg", "image/png", "image/webp", "image/gif")

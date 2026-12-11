@@ -13,6 +13,7 @@ from typing import Any
 from aentazo.harness.context import AgentCall
 from aentazo.platform.flow import FlowItem
 from aentazo.platform.media import media
+from aentazo.platform.tools import ToolNotAllowed
 from aentazo.services.fetcher import FetchError
 
 
@@ -47,8 +48,19 @@ def insert_after(md: str, heading: str, block: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
 
+MATCH = {"own_site": "your own photo", "brand_template": "branded picture", "pexels": "stock photo", "unsplash": "stock photo",
+         "openverse": "open-licence photo", "wikimedia": "open-licence photo"}
+
+
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     inserted = empty = 0
+    kit: dict[str, Any] = {}
+    if any(c.get("render") for it in items for cs in (it.data.get("image_candidates") or {}).values() for c in cs or []):
+        try:
+            prof = (await call.tool("workspace.profile", summary=lambda r: {"saved": bool(r.get("profile"))})).get("profile") or {}
+            kit = prof.get("brand_kit") or {}
+        except ToolNotAllowed:
+            kit = {}
 
     async def place(item: FlowItem) -> FlowItem:
         nonlocal inserted, empty
@@ -62,12 +74,18 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             placed = None
             last_error = None
             for cand in candidates.get(sid) or []:
-                if md and f"]({cand['url']}" in md:
+                if md and cand.get("url") and f"]({cand['url']}" in md:
                     continue  # already in the article (a resumed run)
                 try:
-                    up = await call.tool("image.upload", summary=lambda r: {"bytes": r.get("bytes"), "dry_run": r.get("dry_run", False)},
-                                         url=cand["url"], alt=cand.get("alt"), credit=cand.get("credit"), license=cand.get("license"))
-                except (FetchError, ValueError) as exc:
+                    if cand.get("render"):
+                        up = await call.tool("image.render", summary=lambda r: {"bytes": r.get("bytes"), "font": r.get("font")},
+                                             brand_kit=kit, **cand["render"])
+                        up["url"] = up.get("url") or f"brand-template:{up.get('sha256', '')[:16]}"
+                        cand = {**cand, "url": up["url"]}
+                    else:
+                        up = await call.tool("image.upload", summary=lambda r: {"bytes": r.get("bytes"), "dry_run": r.get("dry_run", False)},
+                                             url=cand["url"], alt=cand.get("alt"), credit=cand.get("credit"), license=cand.get("license"))
+                except (FetchError, ValueError, ToolNotAllowed) as exc:
                     last_error = str(exc)[:160]
                     await call.log(f"Upload failed for {cand['url'][:80]}: {last_error}", "warn")
                     continue
@@ -76,7 +94,10 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                                thumb_url=cand.get("thumb_url"), license=cand.get("license"), license_url=cand.get("license_url"),
                                credit=cand.get("credit"), width=cand.get("width"), height=cand.get("height"), alt=cand.get("alt"))
                 record.update({"slot": sid, "source_url": cand["url"], "hash": cand.get("hash"), "stored": not up.get("dry_run", False),
-                               "path": up.get("path"), "sha256": up.get("sha256"), "after_heading": slot.get("after_heading") or ""})
+                               "path": up.get("path"), "sha256": up.get("sha256"), "after_heading": slot.get("after_heading") or "",
+                               "relevance": cand.get("relevance"), "match": MATCH.get(str(cand.get("source")), "stock photo")})
+                if cand.get("render"):
+                    record["font"] = up.get("font")
                 placed = record
                 break
             if placed is None:
@@ -85,7 +106,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                 empty += 1
                 continue
             no_image.pop(sid, None)
-            if md:
+            if md and not str(placed["url"]).startswith("brand-template:"):  # a test run renders nothing to link to
                 md = insert_after(md, str(slot.get("after_heading") or ""), image_markdown(placed))
             images.append(placed)
             inserted += 1

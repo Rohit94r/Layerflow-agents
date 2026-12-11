@@ -1,0 +1,56 @@
+key: geo_location
+name: Location & Geo SEO Manager
+team: seo
+kind: primary
+order: 15
+description: >
+  Manages city (location) pages end to end: finds every city page in the sitemap, checks its local SEO (city in title,
+  H1 and meta, LocalBusiness / Service JSON-LD, NAP phone consistency, map or geo, breadcrumb, length, freshness) and
+  flags copy-paste city pages (doorway risk); picks target cities (the ones you serve, then the big cities of your state
+  and the metros), plans every missing city page with URL, title, meta, H1, outline and JSON-LD behind a doorway
+  guard, writes sitemap-locations.xml with timestamps and one prompt your coding agent can apply.
+plain_language: Builds and fixes your city pages (Pune, Mumbai, Delhi…) properly, with schema, a location sitemap and a ready prompt for your developer.
+doing: Checking and planning your city pages
+avatar: {color: "#0e7490", accessory: headset}
+base: site_auditor
+runner: aentazo.agents.seo.geo_location.run
+contract: packages/contracts/schemas/agents/geo_location.json
+model: none
+tools_allowlist: [web.fetch, workspace.profile, dataset.upsert]
+budgets: {max_model_calls: 1, max_tokens: 1, max_tool_calls: 200, timeout_s: 1200, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - key: site_url
+    label: Website URL
+    type: text
+    default: ""
+    placeholder: "https://www.example.com"
+    help: "Empty = the workspace website."
+  - key: target_cities
+    label: Cities you serve
+    type: string_list
+    placeholder: pune
+    default: []
+    help: "Every city listed here gets a page (you confirm you serve it). Others are only suggested."
+  - {key: expand_big_cities, label: Suggest the big cities of my state and the metros, type: boolean, default: true}
+  - {key: max_cities, label: Most cities to plan, type: number, default: 15, min: 1, max: 100}
+  - {key: allow_over_50, label: Allow more than 50 city pages, type: boolean, default: false,
+     help: "Past 50 location pages search engines look hard for doorway pages. Switch on only if every page has real local content."}
+  - key: url_pattern
+    label: City page URL pattern
+    type: text
+    default: ""
+    placeholder: "/locations/{city}"
+    help: "Empty = learnt from your existing city pages (else /locations/{city})."
+  - {key: service_name, label: Service named on city pages, type: text, default: "", placeholder: "Dental clinic",
+     help: "Empty = your main offering from the business profile."}
+  - {key: max_pages, label: Sitemap URLs to read, type: number, default: 500, min: 10, max: 5000}
+  - {key: max_check_pages, label: City pages to check per run, type: number, default: 25, min: 1, max: 200}
+  - {key: locations_dataset, label: Locations dataset, type: dataset, default: "", help: "One row per city (seo-locations)."}
+sample_input: {url: "https://www.example.com"}
+version: 1.0.0

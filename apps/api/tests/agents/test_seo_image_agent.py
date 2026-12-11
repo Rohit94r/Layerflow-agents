@@ -33,10 +33,16 @@ async def test_every_slot_filled_or_explained_with_licence_and_alt(tenant):
     assert all(n.get("reason") for n in empty.values())
     for img in placed.values():
         assert img["alt"].strip() and len(img["alt"]) <= 125
-        assert img["license"] and is_open(img["license"]) and img["credit"]
+        if img["match"] == "branded picture":
+            assert img["license"] == "Generated (brand template)"
+        else:
+            assert img["license"] and is_open(img["license"]) and img["credit"]
+    assert placed["hero"]["match"] == "open-licence photo", "the campus slot gets a real campus photo"
+    assert placed["s2"]["match"] == "branded picture", "no off-topic photo for 'students in a lab'"
     assert "hero" in placed and out[0].image_url == placed["hero"]["url"]
     md = out[0].formats["article"]
-    assert all(f"]({img['url']}" in md for img in placed.values()), "every recorded image is in the article"
+    real = [img for img in placed.values() if img["match"] != "branded picture"]
+    assert all(f"]({img['url']}" in md for img in real), "every recorded photo is in the article (a test run renders no file)"
     assert data["image_check"]["ok"] is True and data["image_check"]["images"] == len(placed)
     assert [r["key"] for r in step["substeps"]] == ["image_search", "alt_text_write", "image_insert", "image_agent"]
     assert check_output(get_registry().get("image_agent"), out) == []

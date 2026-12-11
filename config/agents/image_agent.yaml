@@ -4,10 +4,11 @@ team: seo
 kind: primary
 order: 50
 description: >
-  Finds openly licensed images for every image slot of an article, writes alt text, stores each image in the
-  workspace media folder, inserts it with credit and licence, and checks every inserted image actually loads. An
-  empty slot is always recorded with the reason.
-plain_language: Adds free-to-use pictures to each article, with credits, and checks they load.
+  Finds a picture that really fits every image slot of an article: the client's own website photos first, then
+  free-to-use stock photos that match the section's words (off-topic pictures are rejected), and the client's branded
+  picture template (brand colours, font, logo) when nothing fits. Writes alt text, stores each image in the workspace
+  media folder, inserts it with credit and licence, and checks every inserted image actually loads.
+plain_language: Adds pictures that really fit each article (your own photos first, else matching stock photos or a branded picture) and checks they load.
 doing: Choosing and placing pictures
 avatar: {color: "#db2777", accessory: beanie}
 base: image_finder
@@ -17,7 +18,7 @@ model: fast
 prompts: {system: prompts/agents/image_agent.md}
 temperature: 0.1
 max_tokens: 120
-tools_allowlist: [image.hash]
+tools_allowlist: [image.hash, image.render, workspace.profile]
 budgets: {max_model_calls: 60, max_tokens: 60000, max_tool_calls: 600, timeout_s: 2400, max_items: 20}
 retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
 approval: {}
@@ -29,11 +30,20 @@ config:
     label: Image sources
     type: multiselect
     default: [openverse, wikimedia]
+    help: "Pexels and Unsplash are added automatically when PEXELS_API_KEY / UNSPLASH_ACCESS_KEY are set on the server."
     options:
       - {value: openverse, label: Openverse}
       - {value: wikimedia, label: Wikimedia Commons}
+      - {value: pexels, label: Pexels (needs API key)}
+      - {value: unsplash, label: Unsplash (needs API key)}
   - {key: min_width, label: Minimum image width (px), type: number, default: 600, min: 0, max: 4000}
   - {key: require_open_license, label: Only openly licensed images (CC0 / public domain / CC BY / CC BY-SA), type: boolean,
      default: true}
+  - {key: use_own_images, label: Use photos from my own website first, type: boolean, default: true,
+     help: "Your own pictures whose description matches the section are the exact match for your brand."}
+  - {key: min_relevance, label: How closely a photo must match (0-1), type: number, default: 0.34, min: 0, max: 1,
+     help: "Share of the section's key words a photo's title, tags or alt text must contain. Higher = stricter."}
+  - {key: brand_fallback, label: Create a branded picture when no photo fits, type: boolean, default: true,
+     help: "Your colours, font, logo and the section title on the same template every time."}
 effect: none
-version: 1.0.0
+version: 1.1.0

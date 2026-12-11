@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     # Private web search for the Web Scraper's research (SearXNG, open source, runs next to the app in Docker:
     # http://searxng:8080). Empty = DuckDuckGo where its robots.txt allows us, else Google News.
     searxng_url: str = ""
+    # Optional free-to-use stock photo APIs for the image agent (empty = not used). Both licences allow commercial
+    # use without attribution; the credit is still recorded.
+    pexels_api_key: str = ""
+    unsplash_access_key: str = ""
     fetch_timeout_s: float = 15.0
     fetch_max_bytes: int = 3 * 1024 * 1024
     fetch_cache_dir: Path = Path("./data/cache")

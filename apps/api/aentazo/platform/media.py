@@ -99,9 +99,53 @@ def parse_openverse(data: dict[str, Any]) -> list[dict[str, Any]]:
             continue
         lic = normalize_license(r.get("license"), r.get("license_version"))
         creator = r.get("creator")
-        out.append(media(r["url"], source="openverse", page_url=r.get("foreign_landing_url"), thumb_url=r.get("thumbnail"), license=lic,
-                         license_url=r.get("license_url"), credit=(f"{creator} / {r.get('provider') or r.get('source') or 'Openverse'}" if creator else None),
-                         width=_int(r.get("width")), height=_int(r.get("height")), alt=r.get("title")))
+        m = media(r["url"], source="openverse", page_url=r.get("foreign_landing_url"), thumb_url=r.get("thumbnail"), license=lic,
+                  license_url=r.get("license_url"), credit=(f"{creator} / {r.get('provider') or r.get('source') or 'Openverse'}" if creator else None),
+                  width=_int(r.get("width")), height=_int(r.get("height")), alt=r.get("title"))
+        m["tags"] = [str(t.get("name")) for t in r.get("tags") or [] if isinstance(t, dict) and t.get("name")][:20]
+        out.append(m)
+    return out
+
+
+def pexels_url(query: str, limit: int = 10) -> str:
+    return f"https://api.pexels.com/v1/search?query={quote_plus(query)}&per_page={limit}&orientation=landscape"
+
+
+def parse_pexels(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Pexels licence: free for commercial use, no attribution required (the photographer is still credited)."""
+    out = []
+    for r in data.get("photos") or []:
+        src = r.get("src") or {}
+        url = src.get("large2x") or src.get("large") or src.get("original")
+        if not url:
+            continue
+        m = media(url, source="pexels", page_url=r.get("url"), thumb_url=src.get("medium") or src.get("small"), license="Pexels License",
+                  license_url="https://www.pexels.com/license/", credit=f"{r.get('photographer') or 'Photographer'} / Pexels",
+                  width=_int(r.get("width")), height=_int(r.get("height")), alt=r.get("alt") or None)
+        m["tags"] = re.findall(r"[a-z]+", str(r.get("url") or "").rsplit("/photo/", 1)[-1].lower())
+        out.append(m)
+    return out
+
+
+def unsplash_url(query: str, limit: int = 10) -> str:
+    return f"https://api.unsplash.com/search/photos?query={quote_plus(query)}&per_page={limit}&orientation=landscape&content_filter=high"
+
+
+def parse_unsplash(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """Unsplash licence: free for commercial use, no attribution required (the photographer is still credited)."""
+    out = []
+    for r in data.get("results") or []:
+        urls = r.get("urls") or {}
+        url = urls.get("regular") or urls.get("full")
+        if not url:
+            continue
+        user = (r.get("user") or {}).get("name") or "Photographer"
+        m = media(url, source="unsplash", page_url=(r.get("links") or {}).get("html"), thumb_url=urls.get("small") or urls.get("thumb"),
+                  license="Unsplash License", license_url="https://unsplash.com/license", credit=f"{user} / Unsplash",
+                  width=_int(r.get("width")), height=_int(r.get("height")), alt=r.get("alt_description") or r.get("description"))
+        m["tags"] = [str(t.get("title")) for t in r.get("tags") or [] if isinstance(t, dict) and t.get("title")][:20]
+        m["description"] = r.get("description") or ""
+        out.append(m)
     return out
 
 

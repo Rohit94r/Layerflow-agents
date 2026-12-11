@@ -15,6 +15,7 @@ class City:
     name: str
     state: str
     aliases: tuple[str, ...]
+    tier: int = 2
 
     def names(self) -> tuple[str, ...]:
         return tuple(dict.fromkeys([self.slug.replace("-", " "), self.name.lower(), *(a.lower() for a in self.aliases)]))
@@ -29,7 +30,7 @@ def _load(path: str) -> tuple[City, ...]:
         return ()
     data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     return tuple(City(slug=str(c["slug"]), name=str(c.get("name") or c["slug"]), state=str(c.get("state") or ""),
-                      aliases=tuple(str(a) for a in c.get("aliases") or [])) for c in data.get("cities") or [] if isinstance(c, dict))
+                      aliases=tuple(str(a) for a in c.get("aliases") or []), tier=int(c.get("tier") or 2)) for c in data.get("cities") or [] if isinstance(c, dict))
 
 
 def cities(region: str = "india") -> tuple[City, ...]:

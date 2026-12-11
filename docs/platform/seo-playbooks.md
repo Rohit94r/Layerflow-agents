@@ -22,6 +22,7 @@ playbooks; no code was copied verbatim. Its MIT notice applies to those adapted 
 | seo-cluster / seo-programmatic | Hub-and-spoke linking, cannibalisation rule, scaled-content quality gates (unique share, batches) | playbooks `search-intent-and-clusters`, `scaled-content-quality` |
 | seo-schema | Retired and active schema types; mark up only what is visible | playbook `structured-data-honesty` |
 | seo-technical / seo-images | Check order, Core Web Vitals thresholds, image rules | playbooks `technical-site-checks`, `image-seo` |
+| seo-local / seo-sitemap | Swap test and 60% unique content for city pages, 30/50 location-page gates, LocalBusiness `@id` + `branchOf`, service-area businesses use `areaServed` and no map, location sitemap with lastmod | `aentazo/seo/geopages.py` → **Location & Geo SEO Manager**; playbook `local-city-pages` |
 
 Not adopted: SERP scraping, paid data APIs and backlink tools (they need paid or scraped sources); our room uses your own
 site, news sources and your Search Console data instead.
@@ -42,3 +43,20 @@ Content Team: Search Console Analyst → Topic Idea Finder → sources → ranki
 metadata → JSON-LD → links → quality gate → publish (approval) → live verification → growth report.
 
 Site Team: crawl → **AI-Search Readiness Auditor** → audit → metadata fixes → structured data → internal links → report.
+
+## Location pages, brand kit and pictures (December 2026)
+
+- **Location & Geo SEO Manager** (`geo_location`, side step of every SEO workflow): finds city pages in the sitemap, checks
+  each one (city in title / H1 / meta, local JSON-LD, NAP, map or geo, length, freshness, doorway duplicates), plans the
+  missing ones behind the doorway guard (ready only for cities the client serves or has an office in; metros and big
+  cities of the home state stay suggestions), writes `sitemap-locations.xml` with lastmod and one prompt for the
+  client's coding agent. Rows go to the `seo-locations` dataset. Not city-based and no cities named: skipped with the reason.
+- **Brand kit** (`seo/brand.py`): onboarding reads colours (theme-color, CSS variables, most used colours), fonts (Google
+  Fonts, font-family), logo, emails, phones, socials, address and geo from the site and its own CSS, plus the site's own
+  described pictures (image library). Saved in the business profile with the questionnaire answers.
+- **Pictures** (`seo/imagematch.py`, `image_search`): the client's own photo when its description fits the slot, else
+  stock photos (Openverse, Wikimedia; Pexels / Unsplash when `PEXELS_API_KEY` / `UNSPLASH_ACCESS_KEY` are set) scored
+  against the slot's words (below `min_relevance` = rejected), else the branded template (`seo/brandimage.py`, tool
+  `image.render`: brand colours, heading font, logo, section title, 1200×630, same layout every time).
+- **Fix-it prompt** (`seo/fixprompt.py`, `GET /teams/{key}/fix-prompt`, also in the onboarding proposal): every open page
+  and city fix as one platform-aware prompt for Claude Code / Cursor / a developer. Built from saved rows only.

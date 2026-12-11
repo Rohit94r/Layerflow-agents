@@ -85,7 +85,8 @@ TOOLS: dict[str, ToolInfo] = {
                  "web", [], _obj(url=S, same_site=B, include=ARR, exclude=ARR), _obj(links=ARR), timeout_s=30),
         ToolInfo("doc.read", "Read a document", "Download a PDF (within the size cap) and extract its text page by page.", "web",
                  ["network:public"], _obj(url=S, max_pages=N), _obj(text=S, pages=N, title=S), timeout_s=120, retries=1),
-        ToolInfo("image.search", "Search open-license images", "Openverse and Wikimedia Commons search with licence and credit.", "web",
+        ToolInfo("image.search", "Search free-to-use images", "Openverse, Wikimedia Commons, and Pexels / Unsplash when their API key is "
+                 "set: licence, credit and tags for every picture.", "web",
                  ["network:public"], _obj(provider=S, query=S, limit=N), _obj(images=ARR), timeout_s=45, retries=1),
         ToolInfo("image.hash", "Fingerprint an image", "Download a thumbnail (size-capped) and compute a perceptual dHash.", "web",
                  ["network:public"], _obj(url=S), _obj(hash=S), timeout_s=30),

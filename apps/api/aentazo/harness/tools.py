@@ -9,6 +9,7 @@ an audit row for side effects. Test runs (persist=False) never write or call out
     indexnow.submit   notify IndexNow search engines about new or updated URLs
     gsc.import        parse a Google Search Console CSV export (performance report) into rows
     image.probe       size, type and HTTP status of an image without downloading it (HEAD / 1-byte ranged GET)
+    image.render      render the client's branded image template (brand colours, font, logo) into the media folder
 """
 
 from __future__ import annotations
@@ -65,6 +66,10 @@ NEW_TOOLS = (
     ToolInfo("workspace.profile", "Save the business profile", "Read, or save, what the business is (type, summary, audience, "
              "offerings, subjects, which SEO features fit). Every agent's prompt includes it.", "data", ["data:write"], _obj(profile=OBJ),
              _obj(profile=OBJ, saved=B), timeout_s=30),
+    ToolInfo("image.render", "Render a branded image", "Render the client's branded picture template (brand colours, heading font, "
+             "logo, title) as a 1200x630 PNG in the workspace media folder. Used when no real photo fits a slot.", "media",
+             ["media:write"], _obj(title=S, eyebrow=S, brand_kit=OBJ, domain=S), _obj(path=S, url=S, bytes=N, sha256=S, font=S),
+             timeout_s=60, retries=0, side_effects=True),
     ToolInfo("runs.pending", "List runs waiting for approval", "Runs paused for a human decision, with the paused step, its sub-steps "
              "and the run's draft content (read-only).", "data", ["runs:read"], _obj(limit=N), _obj(items=ARR), timeout_s=30),
 )
@@ -120,6 +125,80 @@ def _sniff(data: bytes) -> str | None:
     if data[:6] in (b"GIF87a", b"GIF89a"):
         return "gif"
     return None
+
+
+# ---------------------------------------------------------------- image.render
+FONT_MAX_BYTES = 2 * 1024 * 1024
+LOGO_MAX_BYTES = 1024 * 1024
+OLD_BROWSER_UA = "Mozilla/5.0 (Windows NT 6.1) AppleWebKit/534.30 (KHTML, like Gecko) Safari/534.30"  # Google Fonts then serves TTF
+
+
+async def _brand_font(rctx, family: str | None) -> tuple[bytes | None, str]:
+    """The brand's heading font as TrueType bytes (Google Fonts, cached on disk); None when it cannot be loaded."""
+    from aentazo.core.config import get_settings
+    from aentazo.seo.brandimage import font_file_url, google_font_css_url
+    from aentazo.services.fetcher import FetchError
+
+    if not family:
+        return None, "system font (no brand font found)"
+    folder = get_settings().site_root / "_fonts"
+    safe = re.sub(r"[^a-z0-9]+", "-", family.lower()).strip("-")
+    cached = folder / f"{safe}-700.ttf"
+    if cached.is_file() and cached.stat().st_size > 0:
+        return cached.read_bytes(), family
+    try:
+        css = await rctx.fetcher.get(google_font_css_url(family), respect_robots=False, use_cache=True, accept=("text/css",),
+                                     headers={"User-Agent": OLD_BROWSER_UA})
+        file_url = font_file_url(css.text or "")
+        if not file_url:
+            return None, f"system font ({family} is not a Google Font)"
+        res = await rctx.fetcher.get(file_url, respect_robots=False, use_cache=False, accept=("font/ttf", "font/otf", "application/octet-stream",
+                                     "font/sfnt", "application/x-font-ttf"), max_bytes=FONT_MAX_BYTES)
+    except (FetchError, ValueError):
+        return None, f"system font ({family} could not be downloaded)"
+    data = res.content
+    if data[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true"):
+        return None, f"system font ({family} file is not TrueType)"
+    folder.mkdir(parents=True, exist_ok=True)
+    cached.write_bytes(data)
+    return data, family
+
+
+@tool("image.render")
+async def image_render(rctx, title: str, eyebrow: str = "", brand_kit: dict[str, Any] | None = None, domain: str = "") -> dict[str, Any]:
+    """The branded template from seo/brandimage.py with the brand kit read from the client's site (colours, fonts,
+    logo). Saved in <SITE_ROOT>/<workspace>/media/ like an uploaded image. A test run renders but stores nothing."""
+    from aentazo.core.config import get_settings
+    from aentazo.seo.brandimage import render
+    from aentazo.services.fetcher import FetchError
+
+    kit = brand_kit or {}
+    colors = kit.get("colors") or {}
+    fonts = kit.get("fonts") or {}
+    heading, font_used = await _brand_font(rctx, fonts.get("heading") or fonts.get("body"))
+    logo_bytes = None
+    logo_url = (kit.get("logo") or {}).get("url")
+    if logo_url and not str(logo_url).lower().endswith(".svg"):
+        try:
+            res = await rctx.fetcher.get(str(logo_url), respect_robots=False, use_cache=True, accept=tuple(IMAGE_TYPES), max_bytes=LOGO_MAX_BYTES)
+            logo_bytes = res.content
+        except (FetchError, ValueError):
+            logo_bytes = None
+    data = render(title=title, eyebrow=eyebrow, brand=str(kit.get("name") or ""), domain=domain, primary=colors.get("primary"),
+                  secondary=colors.get("secondary"), heading_font=heading, body_font=heading, logo=logo_bytes)
+    digest = hashlib.sha256(data).hexdigest()
+    meta = {"bytes": len(data), "sha256": digest, "font": font_used, "primary": colors.get("primary"), "logo": bool(logo_bytes),
+            "width": 1200, "height": 630}
+    if not rctx.persist:
+        return {"dry_run": True, "path": None, "url": None, **meta}
+    s = get_settings()
+    folder = s.site_root / rctx.tenant.slug / "media"
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"brand-{digest[:24]}.png"
+    path = folder / name
+    if not path.exists():
+        path.write_bytes(data)
+    return {"path": path.as_posix(), "url": f"{s.app_base_url.rstrip('/')}/site/{rctx.tenant.slug}/media/{name}", **meta}
 
 
 # ---------------------------------------------------------------- repo.read / repo.patch (GitHub over a REST API connection)
@@ -370,7 +449,8 @@ async def gsc_query(rctx, dimensions: list[str] | None = None, days: int = 28, r
 
 # ---------------------------------------------------------------- workspace.profile
 PROFILE_KEYS = ("website", "brand", "site_type", "site_type_label", "signals", "local", "cities", "courses", "description", "headings",
-                "topics", "summary", "audience", "offerings", "features", "pages_read")
+                "topics", "summary", "audience", "offerings", "features", "pages_read", "brand_kit", "image_library", "platform",
+                "answers")
 
 
 async def load_profile(tenant_id: Any) -> dict[str, Any] | None:

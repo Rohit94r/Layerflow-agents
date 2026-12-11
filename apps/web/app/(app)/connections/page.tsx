@@ -133,7 +133,12 @@ export default function ConnectionsPage() {
   const kindMap = new Map((kinds.data?.items ?? []).map((k) => [k.kind, k]));
 
   const [gscResult] = useState<string | null>(() => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("gsc")));
+  // /connections?kind=wordpress (from the onboarding wizard) opens the connect form for that kind straight away.
   const [drawer, setDrawer] = useState<DrawerState>({ mode: "closed" });
+  useEffect(() => {
+    const kind = new URLSearchParams(window.location.search).get("kind");
+    if (kind) setDrawer({ mode: "create", kind: kind as ConnectionKind });
+  }, []);
   const [toDelete, setToDelete] = useState<Connection | null>(null);
 
   const remove = useAction((c: Connection) => del(`/connections/${c.id}`), {

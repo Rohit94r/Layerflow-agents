@@ -1,56 +1,57 @@
 # Reference list of Indian cities for the Keyword & Locale Engine and the onboarding agent (detects which of these
 # a provider's website actually mentions). Reference data, not sample data: add cities freely.
 # slug: url-safe key · name: display name · state · aliases: other spellings people search for
+# tier: 1 = metro (largest search demand; the Location agent offers these first), 2 = other large city
 region: IN
 language: en
 cities:
-  - {slug: mumbai, name: Mumbai, state: Maharashtra, aliases: [bombay, navi mumbai, thane]}
-  - {slug: delhi, name: Delhi, state: Delhi, aliases: [new delhi, delhi ncr, ncr]}
-  - {slug: bangalore, name: Bengaluru, state: Karnataka, aliases: [bengaluru, bangalore]}
-  - {slug: hyderabad, name: Hyderabad, state: Telangana, aliases: [secunderabad]}
-  - {slug: chennai, name: Chennai, state: Tamil Nadu, aliases: [madras]}
-  - {slug: kolkata, name: Kolkata, state: West Bengal, aliases: [calcutta]}
-  - {slug: pune, name: Pune, state: Maharashtra, aliases: [poona, pimpri chinchwad]}
-  - {slug: ahmedabad, name: Ahmedabad, state: Gujarat, aliases: [gandhinagar]}
-  - {slug: jaipur, name: Jaipur, state: Rajasthan, aliases: []}
-  - {slug: lucknow, name: Lucknow, state: Uttar Pradesh, aliases: []}
-  - {slug: chandigarh, name: Chandigarh, state: Chandigarh, aliases: [mohali, panchkula]}
-  - {slug: noida, name: Noida, state: Uttar Pradesh, aliases: [greater noida]}
-  - {slug: gurgaon, name: Gurugram, state: Haryana, aliases: [gurgaon, gurugram]}
-  - {slug: indore, name: Indore, state: Madhya Pradesh, aliases: []}
-  - {slug: bhopal, name: Bhopal, state: Madhya Pradesh, aliases: []}
-  - {slug: nagpur, name: Nagpur, state: Maharashtra, aliases: []}
-  - {slug: nashik, name: Nashik, state: Maharashtra, aliases: [nasik]}
-  - {slug: surat, name: Surat, state: Gujarat, aliases: []}
-  - {slug: vadodara, name: Vadodara, state: Gujarat, aliases: [baroda]}
-  - {slug: kochi, name: Kochi, state: Kerala, aliases: [cochin, ernakulam]}
-  - {slug: thiruvananthapuram, name: Thiruvananthapuram, state: Kerala, aliases: [trivandrum]}
-  - {slug: coimbatore, name: Coimbatore, state: Tamil Nadu, aliases: []}
-  - {slug: madurai, name: Madurai, state: Tamil Nadu, aliases: []}
-  - {slug: vellore, name: Vellore, state: Tamil Nadu, aliases: []}
-  - {slug: mysore, name: Mysuru, state: Karnataka, aliases: [mysore, mysuru]}
-  - {slug: mangalore, name: Mangaluru, state: Karnataka, aliases: [mangalore, mangaluru]}
-  - {slug: manipal, name: Manipal, state: Karnataka, aliases: [udupi]}
-  - {slug: visakhapatnam, name: Visakhapatnam, state: Andhra Pradesh, aliases: [vizag]}
-  - {slug: vijayawada, name: Vijayawada, state: Andhra Pradesh, aliases: []}
-  - {slug: bhubaneswar, name: Bhubaneswar, state: Odisha, aliases: []}
-  - {slug: patna, name: Patna, state: Bihar, aliases: []}
-  - {slug: ranchi, name: Ranchi, state: Jharkhand, aliases: []}
-  - {slug: guwahati, name: Guwahati, state: Assam, aliases: []}
-  - {slug: dehradun, name: Dehradun, state: Uttarakhand, aliases: []}
-  - {slug: kanpur, name: Kanpur, state: Uttar Pradesh, aliases: []}
-  - {slug: varanasi, name: Varanasi, state: Uttar Pradesh, aliases: [banaras, kashi]}
-  - {slug: prayagraj, name: Prayagraj, state: Uttar Pradesh, aliases: [allahabad]}
-  - {slug: amritsar, name: Amritsar, state: Punjab, aliases: []}
-  - {slug: ludhiana, name: Ludhiana, state: Punjab, aliases: []}
-  - {slug: jalandhar, name: Jalandhar, state: Punjab, aliases: []}
-  - {slug: kota, name: Kota, state: Rajasthan, aliases: []}
-  - {slug: udaipur, name: Udaipur, state: Rajasthan, aliases: []}
-  - {slug: jodhpur, name: Jodhpur, state: Rajasthan, aliases: []}
-  - {slug: raipur, name: Raipur, state: Chhattisgarh, aliases: []}
-  - {slug: goa, name: Goa, state: Goa, aliases: [panaji, margao]}
-  - {slug: aurangabad, name: Chhatrapati Sambhajinagar, state: Maharashtra, aliases: [aurangabad]}
-  - {slug: kolhapur, name: Kolhapur, state: Maharashtra, aliases: []}
-  - {slug: jammu, name: Jammu, state: Jammu and Kashmir, aliases: []}
-  - {slug: srinagar, name: Srinagar, state: Jammu and Kashmir, aliases: []}
-  - {slug: shimla, name: Shimla, state: Himachal Pradesh, aliases: []}
+  - {slug: mumbai, name: Mumbai, state: Maharashtra, aliases: [bombay, navi mumbai, thane], tier: 1}
+  - {slug: delhi, name: Delhi, state: Delhi, aliases: [new delhi, delhi ncr, ncr], tier: 1}
+  - {slug: bangalore, name: Bengaluru, state: Karnataka, aliases: [bengaluru, bangalore], tier: 1}
+  - {slug: hyderabad, name: Hyderabad, state: Telangana, aliases: [secunderabad], tier: 1}
+  - {slug: chennai, name: Chennai, state: Tamil Nadu, aliases: [madras], tier: 1}
+  - {slug: kolkata, name: Kolkata, state: West Bengal, aliases: [calcutta], tier: 1}
+  - {slug: pune, name: Pune, state: Maharashtra, aliases: [poona, pimpri chinchwad], tier: 1}
+  - {slug: ahmedabad, name: Ahmedabad, state: Gujarat, aliases: [gandhinagar], tier: 1}
+  - {slug: jaipur, name: Jaipur, state: Rajasthan, aliases: [], tier: 2}
+  - {slug: lucknow, name: Lucknow, state: Uttar Pradesh, aliases: [], tier: 2}
+  - {slug: chandigarh, name: Chandigarh, state: Chandigarh, aliases: [mohali, panchkula], tier: 2}
+  - {slug: noida, name: Noida, state: Uttar Pradesh, aliases: [greater noida], tier: 2}
+  - {slug: gurgaon, name: Gurugram, state: Haryana, aliases: [gurgaon, gurugram], tier: 2}
+  - {slug: indore, name: Indore, state: Madhya Pradesh, aliases: [], tier: 2}
+  - {slug: bhopal, name: Bhopal, state: Madhya Pradesh, aliases: [], tier: 2}
+  - {slug: nagpur, name: Nagpur, state: Maharashtra, aliases: [], tier: 2}
+  - {slug: nashik, name: Nashik, state: Maharashtra, aliases: [nasik], tier: 2}
+  - {slug: surat, name: Surat, state: Gujarat, aliases: [], tier: 2}
+  - {slug: vadodara, name: Vadodara, state: Gujarat, aliases: [baroda], tier: 2}
+  - {slug: kochi, name: Kochi, state: Kerala, aliases: [cochin, ernakulam], tier: 2}
+  - {slug: thiruvananthapuram, name: Thiruvananthapuram, state: Kerala, aliases: [trivandrum], tier: 2}
+  - {slug: coimbatore, name: Coimbatore, state: Tamil Nadu, aliases: [], tier: 2}
+  - {slug: madurai, name: Madurai, state: Tamil Nadu, aliases: [], tier: 2}
+  - {slug: vellore, name: Vellore, state: Tamil Nadu, aliases: [], tier: 2}
+  - {slug: mysore, name: Mysuru, state: Karnataka, aliases: [mysore, mysuru], tier: 2}
+  - {slug: mangalore, name: Mangaluru, state: Karnataka, aliases: [mangalore, mangaluru], tier: 2}
+  - {slug: manipal, name: Manipal, state: Karnataka, aliases: [udupi], tier: 2}
+  - {slug: visakhapatnam, name: Visakhapatnam, state: Andhra Pradesh, aliases: [vizag], tier: 2}
+  - {slug: vijayawada, name: Vijayawada, state: Andhra Pradesh, aliases: [], tier: 2}
+  - {slug: bhubaneswar, name: Bhubaneswar, state: Odisha, aliases: [], tier: 2}
+  - {slug: patna, name: Patna, state: Bihar, aliases: [], tier: 2}
+  - {slug: ranchi, name: Ranchi, state: Jharkhand, aliases: [], tier: 2}
+  - {slug: guwahati, name: Guwahati, state: Assam, aliases: [], tier: 2}
+  - {slug: dehradun, name: Dehradun, state: Uttarakhand, aliases: [], tier: 2}
+  - {slug: kanpur, name: Kanpur, state: Uttar Pradesh, aliases: [], tier: 2}
+  - {slug: varanasi, name: Varanasi, state: Uttar Pradesh, aliases: [banaras, kashi], tier: 2}
+  - {slug: prayagraj, name: Prayagraj, state: Uttar Pradesh, aliases: [allahabad], tier: 2}
+  - {slug: amritsar, name: Amritsar, state: Punjab, aliases: [], tier: 2}
+  - {slug: ludhiana, name: Ludhiana, state: Punjab, aliases: [], tier: 2}
+  - {slug: jalandhar, name: Jalandhar, state: Punjab, aliases: [], tier: 2}
+  - {slug: kota, name: Kota, state: Rajasthan, aliases: [], tier: 2}
+  - {slug: udaipur, name: Udaipur, state: Rajasthan, aliases: [], tier: 2}
+  - {slug: jodhpur, name: Jodhpur, state: Rajasthan, aliases: [], tier: 2}
+  - {slug: raipur, name: Raipur, state: Chhattisgarh, aliases: [], tier: 2}
+  - {slug: goa, name: Goa, state: Goa, aliases: [panaji, margao], tier: 2}
+  - {slug: aurangabad, name: Chhatrapati Sambhajinagar, state: Maharashtra, aliases: [aurangabad], tier: 2}
+  - {slug: kolhapur, name: Kolhapur, state: Maharashtra, aliases: [], tier: 2}
+  - {slug: jammu, name: Jammu, state: Jammu and Kashmir, aliases: [], tier: 2}
+  - {slug: srinagar, name: Srinagar, state: Jammu and Kashmir, aliases: [], tier: 2}
+  - {slug: shimla, name: Shimla, state: Himachal Pradesh, aliases: [], tier: 2}

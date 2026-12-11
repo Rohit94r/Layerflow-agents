@@ -218,6 +218,14 @@ def prompt_block(profile: dict[str, Any] | None) -> str:
         lines.append(f"- Audience: {profile['audience']}")
     if profile.get("topics"):
         lines.append(f"- Subjects on the site: {', '.join(map(str, profile['topics'][:10]))}")
+    ans = profile.get("answers") if isinstance(profile.get("answers"), dict) else {}
+    for key, label in (("product_types", "What they sell"), ("audiences", "Target customers"), ("goals", "SEO goals"),
+                       ("markets", "Markets"), ("tone", "Tone of voice"), ("avoid", "Never say / never write about")):
+        v = ans.get(key)
+        if isinstance(v, list) and v:
+            lines.append(f"- {label}: {', '.join(map(str, v[:10]))}")
+        elif isinstance(v, str) and v.strip():
+            lines.append(f"- {label}: {v.strip()[:300]}")
     if profile.get("local"):
         lines.append(f"- Local business: yes ({', '.join(map(str, (profile.get('cities') or [])[:8]))})")
     else:

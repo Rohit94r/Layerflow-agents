@@ -18,7 +18,10 @@ import { BlogPosts } from "@/components/room/blog-posts";
 import { ResearchIntake } from "@/components/room/research-intake";
 import { RoomResults } from "@/components/room/results";
 import { RunReport } from "@/components/room/run-report";
+import { FixPromptCard } from "@/components/room/fix-prompt";
+import { RunNotifier } from "@/components/room/run-notifier";
 import { SiteChanges } from "@/components/room/site-changes";
+import { StepFeed } from "@/components/room/step-feed";
 import { TeamFloor } from "@/components/room/team-floor";
 import { Banner, Button, Card, CardHeader, ErrorState, SkeletonRows } from "@/components/ui";
 import { useActivateTeam, useRoomLive, useTeam } from "@/lib/aentazo-api";
@@ -229,11 +232,14 @@ function TeamRoom() {
           </div>
           <p className="mt-1 max-w-2xl text-[13.5px] text-ink-2">{team.tagline}</p>
         </div>
-        {run ? (
-          <Link href={`/runs/${run.id}`} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-2 hover:text-ink">
-            Full run log <ExternalLink className="size-3.5" aria-hidden />
-          </Link>
-        ) : null}
+        <div className="flex items-center gap-3">
+          {team.activated ? <RunNotifier live={live.data} roomName={team.name} /> : null}
+          {run ? (
+            <Link href={`/runs/${run.id}`} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-2 hover:text-ink">
+              Full run log <ExternalLink className="size-3.5" aria-hidden />
+            </Link>
+          ) : null}
+        </div>
       </div>
 
       {!team.activated ? (
@@ -255,6 +261,7 @@ function TeamRoom() {
           <p className="text-[12px] text-muted">
             Click an agent to open its own room and watch its helpers. {run ? null : "The room is quiet: nothing has run yet."}
           </p>
+          <StepFeed live={live.data} />
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <Card>
               <CardHeader title="Workflows" subtitle="Start a workflow and watch the agents pass the work along." />
@@ -284,6 +291,7 @@ function TeamRoom() {
             </Card>
           </div>
           <SiteChanges teamKey={team.key} />
+          {team.key === "seo" ? <FixPromptCard teamKey={team.key} /> : null}
           <RoomResults teamKey={team.key} />
           <ChatPanel
             key={`room:${team.key}`}

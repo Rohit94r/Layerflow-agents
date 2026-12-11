@@ -188,7 +188,25 @@ export interface BudgetSnapshot {
 }
 
 /** Run step with the harness extras (the base RunStep fields stay as they are). */
+/** One concrete thing a step changed or produced (GET /teams/{key}/live → step.result.changes). */
+export type StepChange =
+  | { kind: "meta"; title: string; fields: { name: string; value: string }[]; issues: string[] }
+  | { kind: "code"; title: string; status: string | null; files: string[]; diff: string; snippet: string; pr_url: string | null; reason: string | null }
+  | { kind: "schema"; title: string; types: string[]; json: Record<string, unknown>[]; issues: string[] }
+  | { kind: "images"; title: string; images: { url: string; alt: string | null; match: string | null; credit: string | null; license: string | null; slot: string | null }[]; empty: string[] }
+  | { kind: "city_page"; title: string; city: string; status: "live" | "needs_fixes" | "planned" | "opportunity"; url: string; score: number | null; fixes: string[]; plan: { title: string; meta_description: string; h1: string; missing: string[] } | null }
+  | { kind: "article"; title: string; words: number; excerpt: string };
+
+/** A finished step's output for the room's step-by-step feed. */
+export interface StepResult {
+  summary: string | null;
+  report: string | null; // markdown
+  changes: StepChange[];
+}
+
 export interface HarnessRunStepExtras {
+  result?: StepResult | null;
+  side_step?: boolean | null;
   substeps?: SubStepRow[] | null;
   budget?: BudgetSnapshot | null;
   tools_used?: string[] | null;
@@ -313,6 +331,67 @@ export interface OnboardingProposal {
   pages_read: number;
   evidence: { field: string; found_on: string; value: string }[]; // where each proposal came from
   profile?: BusinessProfile | null;
+  brand_kit?: BrandKit | null;
+  images_found?: number;
+  site_fixes?: SiteFix[];
+  fix_summary?: { pages: number; critical: number; major: number; minor: number };
+  fix_prompt?: string; // paste into the client's own coding agent
+}
+
+/** Colours, fonts, logo and contact details read from the client's site (seo/brand.py). */
+export interface BrandKit {
+  name: string | null;
+  colors: { primary: string | null; secondary: string | null; palette: string[]; text_on_primary: string | null; evidence: { value: string; found_on: string; why: string }[] };
+  fonts: { heading: string | null; body: string | null; google_fonts: string[]; all: string[] };
+  logo: { url: string | null; found_on: string | null; why: string };
+  contacts: {
+    emails: { value: string; found_on: string }[];
+    phones: { value: string; found_on: string }[];
+    socials: Record<string, string>;
+    address: (Record<string, string> & { found_on?: string; text?: string }) | null;
+    geo: { latitude: number; longitude: number } | null;
+  };
+}
+
+export interface SiteFix {
+  url: string;
+  title: string | null;
+  findings: { check: string; label: string; severity: "critical" | "major" | "minor"; evidence: string; fix: string }[];
+}
+
+/** The onboarding questionnaire (all optional; saved with the business profile and turned into agent settings). */
+export interface OnboardingAnswers {
+  product_types?: string[];
+  services?: string[];
+  audiences?: string[];
+  goals?: string[];
+  markets?: string[];
+  cities?: string[];
+  competitors?: string[];
+  tone?: string;
+  avoid?: string[];
+  posts_per_week?: number;
+  approve_publish?: boolean;
+  languages?: string[];
+  connections_skipped?: string[];
+  notes?: string;
+}
+
+/** GET /onboarding/catalog */
+export interface OnboardingCatalog {
+  rooms: { key: string; name: string; tagline: string; color: string; icon: string; activated: boolean; agents: number; recommended: boolean }[];
+  coming_soon: { key: string; name: string; tagline: string }[];
+  onboarding: { answers: OnboardingAnswers; rooms: string[]; website: string; completed_at: string } | null;
+  website: string | null;
+  brand_kit: BrandKit | null;
+  answers: OnboardingAnswers;
+}
+
+/** GET /teams/{key}/fix-prompt */
+export interface FixPromptOut {
+  prompt: string;
+  summary: { pages: number; critical: number; major: number; minor: number; city_pages: number };
+  pages: SiteFix[];
 }
 
 /** What the business is and which SEO features fit it (seo/profile.py). Saved in the workspace; every agent reads it. */
@@ -346,6 +425,7 @@ export interface OnboardingApplyIn {
   feeds: string[];
   teams: string[]; // e.g. ["seo", "leads"]
   profile?: BusinessProfile | null;
+  answers?: OnboardingAnswers | null;
 }
 
 export interface OnboardingApplyOut {

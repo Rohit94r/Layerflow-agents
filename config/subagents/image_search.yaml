@@ -5,17 +5,17 @@ kind: subagent
 group: create
 order: 30
 description: >
-  Finds openly licensed images for every image slot on Openverse and Wikimedia Commons - CC0, public domain, CC BY
-  or CC BY-SA only, wide enough, near-duplicates removed by perceptual hash, never the same picture twice. An empty
-  slot is recorded with the reason.
-plain_language: Looks for free-to-use photos that fit each part of the article.
+  Finds the best fitting free-to-use picture for every image slot: the client's own website photos first (exact
+  brand match), then Openverse / Wikimedia Commons (and Pexels / Unsplash when keys are set) scored against the slot's
+  words so off-topic pictures are rejected, and the client's branded picture template when nothing fits.
+plain_language: Finds a picture that really fits each part of the article (your own photos first).
 doing: Searching openly licensed photos
 avatar: {color: "#ec4899", accessory: antenna}
 base: image_finder
 runner: aentazo.subagents.create.image_search.run
 contract: packages/contracts/schemas/agents/image_search.json
 model: none
-tools_allowlist: [image.search, image.hash]
+tools_allowlist: [image.search, image.hash, workspace.profile]
 budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 400, timeout_s: 1200, max_items: 50}
 retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
 approval: {}

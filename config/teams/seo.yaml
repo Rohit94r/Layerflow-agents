@@ -16,6 +16,7 @@ description: >
 agents:
   - business_profile
   - site_crawler
+  - geo_location
   - keyword_locale
   - topic_finder
   - blog_writer
@@ -36,6 +37,9 @@ compositions:
     - sitemap_read
     - page_fetch
     - {use: geo_audit, on_error: skip}
+    - "@self"
+  geo_location:
+    - sitemap_read
     - "@self"
   keyword_locale:
     - {use: local_facts, on_error: skip}
@@ -190,6 +194,21 @@ datasets:
       - {key: score, label: Score, type: number}
       - {key: details, label: Details, type: text}
       - {key: recommendation, label: What to do, type: text}
+  - slug: seo-locations
+    name: Location pages
+    key_field: city
+    description: One row per city — its live page and score, or the page planned for it, and the next step (Location & Geo SEO Manager).
+    fields:
+      - {key: city, label: City, type: text}
+      - {key: city_name, label: City name, type: text}
+      - {key: tier, label: Tier (1 = metro), type: number}
+      - {key: status, label: Status (live / needs_fixes / planned / opportunity), type: text}
+      - {key: page_url, label: Page, type: url}
+      - {key: score, label: Local SEO score, type: number}
+      - {key: issues, label: Issues, type: list}
+      - {key: title, label: Title, type: text}
+      - {key: lastmod, label: Last modified, type: text}
+      - {key: next_step, label: Next step, type: text}
   - slug: seo-live-checks
     name: SEO live verification
     key_field: url
@@ -206,6 +225,7 @@ datasets:
 # Agent settings filled in at activation ("@slug" = the id of the dataset above, or of a workspace dataset).
 defaults:
   site_crawler: {audit_dataset: "@seo-audit", geo_dataset: "@seo-geo-audit"}
+  geo_location: {locations_dataset: "@seo-locations"}
   keyword_locale: {keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan", local_dataset: "@seo-local-facts"}
   topic_finder: {page_plan_dataset: "@seo-page-plan", ideas_dataset: "@seo-topic-ideas", gsc_dataset: "@seo-gsc-opportunities",
                  competitor_topics_dataset: "@scraper-competitor-topics"}
@@ -219,7 +239,7 @@ workflows:
   # verdict switched on) decides which article goes live and which is held, and the report says why for each.
   - key: seo_autopilot
     name: SEO Autopilot
-    description: Understand your business → audit your website → check competitors → city keywords (only for city-based
+    description: Understand your business → audit your website → city pages → check competitors → city keywords (only for city-based
       businesses) → trending topics → write the
       blog → find images → SEO tags + schema → internal links → AI editor decides publish or hold → publish → check
       the live page → report. No approval needed.
@@ -229,6 +249,7 @@ workflows:
     steps:
       - {agent: business_profile, side_step: true, on_error: continue, label: Understand your business}
       - {agent: site_crawler, side_step: true, on_error: continue, overrides: {max_pages: 60}, label: Audit your website}
+      - {agent: geo_location, side_step: true, on_error: continue, label: "City pages (skipped if your business is not city-based)"}
       - {agent: competitor_watch, side_step: true, on_error: continue, label: Check your competitors}
       - {agent: keyword_locale, on_error: continue, label: "City keywords (skipped if your business is not city-based)"}
       - {agent: topic_finder, label: Find trending topics}
@@ -248,6 +269,7 @@ workflows:
     require_approval: true
     steps:
       - {agent: business_profile, side_step: true, on_error: continue, label: Understand your business}
+      - {agent: geo_location, side_step: true, on_error: continue, label: City pages}
       - keyword_locale
       - topic_finder
       - blog_writer
@@ -260,13 +282,14 @@ workflows:
       - growth_advisor
   - key: seo_site_team
     name: SEO Site Team
-    description: Weekly crawl and audit → metadata fixes and code diffs (dry run until approved) → structured data →
+    description: Weekly crawl and audit → city pages check → metadata fixes and code diffs (dry run until approved) → structured data →
       internal-link gaps → prioritised growth report.
     trigger: schedule
     every_minutes: 10080
     require_approval: true
     steps:
       - site_crawler
+      - {agent: geo_location, side_step: true, on_error: continue, label: City pages}
       - seo_applier
       - schema_agent
       - internal_linking
@@ -288,3 +311,4 @@ quick_settings:
   - {key: approve_publish, label: "Ask me before anything is published (SEO Content Team; SEO Autopilot never asks)", targets: [publisher_verifier.approve_publish]}
   - {key: competitors, label: Competitor websites, help: "Their new posts become topic ideas, and SEO Autopilot checks them every run.", targets: [competitor_watch.competitor_sites]}
   - {key: max_pages, label: Pages to audit per crawl, targets: [site_crawler.max_pages]}
+  - {key: target_cities, label: Cities you serve (each gets a city page), targets: [geo_location.target_cities]}

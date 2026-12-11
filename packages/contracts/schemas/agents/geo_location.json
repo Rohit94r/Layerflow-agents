@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/geo_location.json",
+  "title": "Location & Geo SEO Manager",
+  "input": {
+    "description": "The site's pages from sitemap_read (nothing else needed).",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per city: a checked live city page, or a planned / suggested new city page.",
+    "type": "object",
+    "required": [
+      "city",
+      "status",
+      "url",
+      "findings",
+      "kind"
+    ],
+    "properties": {
+      "city": {
+        "type": "string",
+        "minLength": 1
+      },
+      "status": {
+        "enum": [
+          "live",
+          "needs_fixes",
+          "planned",
+          "opportunity"
+        ]
+      },
+      "url": {
+        "type": "string",
+        "minLength": 1
+      },
+      "score": {
+        "type": [
+          "integer",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 100
+      },
+      "kind": {
+        "enum": [
+          "location_check",
+          "location_plan"
+        ]
+      },
+      "findings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "check",
+            "severity",
+            "evidence",
+            "fix"
+          ],
+          "properties": {
+            "check": {
+              "type": "string"
+            },
+            "severity": {
+              "enum": [
+                "critical",
+                "major",
+                "minor"
+              ]
+            },
+            "evidence": {
+              "type": "string",
+              "minLength": 1
+            },
+            "fix": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "plan": {
+        "type": "object",
+        "required": [
+          "url",
+          "title",
+          "meta_description",
+          "h1",
+          "jsonld",
+          "status"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "meta_description": {
+            "type": "string"
+          },
+          "h1": {
+            "type": "string"
+          },
+          "jsonld": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "status": {
+            "enum": [
+              "ready",
+              "opportunity"
+            ]
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "fix_prompt": {
+        "type": "string"
+      },
+      "sitemap_xml": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  }
+}

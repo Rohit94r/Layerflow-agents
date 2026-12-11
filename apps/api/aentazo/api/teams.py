@@ -50,6 +50,36 @@ class ApplyBody(BaseModel):
     feeds: list[str] = Field(default_factory=list, max_length=50)
     teams: list[str] = Field(default_factory=lambda: ["seo"], max_length=10)
     profile: dict[str, Any] | None = None  # the business profile from discovery (what the business is, which features fit)
+    answers: dict[str, Any] | None = None  # the onboarding questionnaire (product types, customers, goals, cities, tone, …)
+
+
+ANSWER_KEYS = {"product_types": list, "audiences": list, "goals": list, "markets": list, "cities": list, "services": list,
+               "competitors": list, "tone": str, "avoid": list, "posts_per_week": int, "approve_publish": bool, "languages": list,
+               "connections_skipped": list, "notes": str}
+
+
+def clean_answers(raw: dict[str, Any] | None) -> dict[str, Any]:
+    """Known questionnaire keys only, typed and capped (lists of short strings, short text)."""
+    out: dict[str, Any] = {}
+    for key, kind in ANSWER_KEYS.items():
+        v = (raw or {}).get(key)
+        if v in (None, "", []):
+            continue
+        if kind is list:
+            items = v if isinstance(v, list) else str(v).replace(",", "\n").splitlines()
+            vals = [str(x).strip()[:120] for x in items if str(x).strip()]
+            if vals:
+                out[key] = list(dict.fromkeys(vals))[:30]
+        elif kind is str:
+            out[key] = str(v).strip()[:1000]
+        elif kind is int:
+            try:
+                out[key] = max(0, min(50, int(v)))
+            except (TypeError, ValueError):
+                continue
+        elif kind is bool:
+            out[key] = bool(v)
+    return out
 
 
 # ---------------------------------------------------------------- helpers
@@ -285,8 +315,11 @@ async def team_live(key: str, run_id: str | None = None, agent: str | None = Non
     if run is None:
         return {"team": key, "run": None, "events": [], "pending_approval": False}
     events = await events_query(db, principal.tenant_id, after=None, limit=80, run_id=run.id)
-    return {"team": key, "run": run_out(run, names.get(run.pipeline_id or run.agent_id, "Run")), "events": events,
-            "pending_approval": run.status == "awaiting_approval"}
+    out = run_out(run, names.get(run.pipeline_id or run.agent_id, "Run"))
+    for row, raw in zip(out["steps"], run.steps or [], strict=False):
+        if raw.get("status") in ("succeeded", "failed", "awaiting_approval"):
+            row["result"] = step_result(raw)
+    return {"team": key, "run": out, "events": events, "pending_approval": run.status == "awaiting_approval"}
 
 
 # ---------------------------------------------------------------- keyword map + leads
@@ -422,10 +455,48 @@ SEO_ONBOARDING_KEYS = {
 }
 
 
+# questionnaire answer → (agent kind, setting). Values that do not fit a setting's options are dropped by validation.
+ANSWER_TARGETS = {
+    "cities": (("geo_location", "target_cities"),),
+    "competitors": (("competitor_watch", "competitor_sites"),),
+    "avoid": (("blog_writer", "banned_phrases"), ("quality_fact_gate", "banned_phrases")),
+    "approve_publish": (("publisher_verifier", "approve_publish"),),
+    "services": (("geo_location", "service_name"),),
+}
+TONES = {"professional", "conversational", "authoritative", "friendly", "neutral"}
+
+
+def _answer_overrides(answers: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    if not answers.get("services") and answers.get("product_types"):
+        answers = {**answers, "services": answers["product_types"][:1]}
+    for key, targets in ANSWER_TARGETS.items():
+        if key not in answers:
+            continue
+        for kind, setting in targets:
+            info = AGENT_KINDS.get(kind)
+            if info is None or setting not in {f["key"] for f in info.config_schema}:
+                continue
+            value = answers[key]
+            if setting == "service_name":
+                value = value[0] if isinstance(value, list) and value else value
+            out.setdefault(kind, {})[setting] = value
+    tone = str(answers.get("tone") or "").lower()
+    if tone in TONES and "blog_writer" in AGENT_KINDS:
+        out.setdefault("blog_writer", {})["tone"] = tone
+    if answers.get("audiences") and "blog_writer" in AGENT_KINDS:
+        out.setdefault("blog_writer", {})["audience"] = ", ".join(answers["audiences"][:4])[:200]
+    if answers.get("posts_per_week") and "topic_finder" in AGENT_KINDS and "topics_per_run" in {f["key"] for f in AGENT_KINDS["topic_finder"].config_schema}:
+        out.setdefault("topic_finder", {})["topics_per_run"] = max(1, min(10, int(answers["posts_per_week"])))
+    return out
+
+
 def _onboarding_overrides(body: ApplyBody, website: str) -> dict[str, dict[str, Any]]:
     values = {"cities": body.cities, "courses": body.courses, "seed_templates": body.seed_templates, "site_url": website,
               "feeds": body.feeds, "service_cities": body.cities, "active_courses": body.courses}
     out: dict[str, dict[str, Any]] = {}
+    for kind, cfg in _answer_overrides(clean_answers(body.answers)).items():
+        out[kind] = dict(cfg)
     for kind, keys in SEO_ONBOARDING_KEYS.items():
         info = AGENT_KINDS.get(kind)
         if info is None:
@@ -433,7 +504,7 @@ def _onboarding_overrides(body: ApplyBody, website: str) -> dict[str, dict[str, 
         schema = {f["key"] for f in info.config_schema}
         cfg = {k: values[k] for k in keys if k in schema and values.get(k) not in (None, "", [])}
         if cfg:
-            out[kind] = cfg
+            out[kind] = {**out.get(kind, {}), **cfg}
     return out
 
 
@@ -447,8 +518,19 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
     tenant.website = tenant.website or website
     tenant.domain = tenant.domain or urlsplit(website).hostname
     overrides = _onboarding_overrides(body, website)
+    answers = clean_answers(body.answers)
     if isinstance(body.profile, dict) and body.profile.get("site_type"):
-        save_profile(tenant, body.profile)
+        save_profile(tenant, {**body.profile, **({"answers": answers} if answers else {})})
+    elif answers:
+        current = dict((tenant.settings or {}).get("business_profile") or {})
+        save_profile(tenant, {**current, "answers": answers, "website": current.get("website") or website})
+    if answers or body.answers is not None:
+        from datetime import UTC, datetime
+
+        settings = dict(tenant.settings or {})
+        settings["onboarding"] = {"answers": answers, "rooms": list(dict.fromkeys(body.teams)), "website": website,
+                                  "completed_at": datetime.now(UTC).isoformat()}
+        tenant.settings = settings
     reports = []
     for key in dict.fromkeys(body.teams):
         if key not in reg.teams:
@@ -485,6 +567,64 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
           entity_id=tenant.id, detail={"message": f"Onboarding applied for {website}: rooms {', '.join(body.teams)}"})
     await db.commit()
     return {"reports": reports}
+
+
+# Rooms shown in onboarding as "coming soon": planned, not installable yet (no agents behind them).
+COMING_SOON = (
+    {"key": "social", "name": "Social Media Room", "tagline": "Turns every published blog into posts for LinkedIn, Instagram and X."},
+    {"key": "ads", "name": "Ads Room", "tagline": "Search and social ad copy from your best pages, with budgets you approve."},
+    {"key": "reviews", "name": "Reviews & Reputation Room", "tagline": "Collects and answers Google reviews, flags bad ones."},
+    {"key": "email", "name": "Email Room", "tagline": "Newsletters from your new posts, sent to your list after approval."},
+    {"key": "analytics", "name": "Analytics Room", "tagline": "Search Console + GA4 in one weekly plain-language report."},
+)
+
+
+@router.get("/onboarding/catalog")
+async def onboarding_catalog(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """What the onboarding wizard offers: every installable room (with what it does and whether it is on), the rooms
+    coming soon, and the saved answers of an earlier onboarding (to resume or edit)."""
+    reg = get_registry()
+    tenant = await db.get(Tenant, principal.tenant_id)
+    active = activated_teams(tenant)
+    rooms = [{"key": t.key, "name": t.name, "tagline": t.tagline, "color": t.color, "icon": t.icon, "activated": t.key in active,
+              "agents": len(t.agents), "recommended": t.key in ("seo", "images")}
+             for t in reg.ordered_teams() if t.key != "platform"]
+    settings = tenant.settings or {}
+    prof = settings.get("business_profile") or {}
+    return {"rooms": rooms, "coming_soon": list(COMING_SOON), "onboarding": settings.get("onboarding"),
+            "website": tenant.website, "brand_kit": prof.get("brand_kit"), "answers": prof.get("answers") or {}}
+
+
+@router.get("/teams/{key}/fix-prompt")
+async def team_fix_prompt(key: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """One prompt for the client's own coding agent with every open fix the room found: page audit findings (seo-audit)
+    and city page work (seo-locations). Built from saved rows only."""
+    from aentazo.seo import fixprompt
+
+    reg = get_registry()
+    _team_or_404(reg, key)
+    tenant = await db.get(Tenant, principal.tenant_id)
+    async def rows(slug: str) -> list[dict[str, Any]]:
+        ds = (await db.execute(select(Dataset).where(Dataset.tenant_id == tenant.id, Dataset.slug == slug))).scalar_one_or_none()
+        return await _records(db, ds, 2000)
+
+    audit_rows = await rows("seo-audit")
+    loc_rows = await rows("seo-locations")
+    fixes = fixprompt.rows_to_fixes(audit_rows)
+    extra = []
+    todo_loc = [r for r in loc_rows if r.get("status") in ("needs_fixes", "planned")]
+    if todo_loc:
+        lines = ["## City (location) pages"]
+        for r in todo_loc[:40]:
+            verb = "Create" if r.get("status") == "planned" else "Fix"
+            lines.append(f"- {verb} {r.get('page_url')}: {r.get('next_step')}")
+        lines.append("Every city page needs unique local content, LocalBusiness or Service JSON-LD with the city, and an entry in "
+                     "/sitemap-locations.xml with <lastmod>. Full details are in the Location & Geo SEO Manager's last report.")
+        extra.append("\n".join(lines))
+    prof = (tenant.settings or {}).get("business_profile") or {}
+    site = tenant.website or prof.get("website") or (f"https://{tenant.domain}" if tenant.domain else "your website")
+    prompt = fixprompt.coding_prompt(site, prof.get("platform"), fixes, extra=extra) if (fixes or extra) else ""
+    return {"prompt": prompt, "summary": {**fixprompt.summary(fixes), "city_pages": len(todo_loc)}, "pages": fixes[:50]}
 
 
 # ---------------------------------------------------------------- automatic setup from the connected website
@@ -898,6 +1038,59 @@ def _plain(msg: str) -> str:
     """A log line without the harness prefix ("[1.2 blog_writer] …")."""
     msg = str(msg or "")
     return msg.split("] ", 1)[1] if msg.startswith("[") and "] " in msg else msg
+
+
+REPORT_CAP = 16_000
+
+
+def step_changes(kind: str | None, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The concrete things a step changed or produced, from its output preview, in a form a client reads: meta tags
+    (title, description, canonical, slug), structured data, code diffs or snippets, images placed and city pages."""
+    out: list[dict[str, Any]] = []
+    for it in items[:10]:
+        d = it.get("data") or {}
+        title = str(it.get("title") or "")[:160]
+        seo = d.get("seo") if isinstance(d.get("seo"), dict) else None
+        if seo and kind in ("seo_applier", "schema_agent"):
+            if kind == "seo_applier":
+                fields = [{"name": n, "value": seo.get(k)} for n, k in (("Title tag", "title_tag"), ("Meta description", "meta_description"),
+                                                                        ("Canonical", "canonical_url"), ("URL slug", "slug"), ("H1", "h1"))
+                          if seo.get(k)]
+                out.append({"kind": "meta", "title": title, "fields": fields, "issues": seo.get("issues") or []})
+                patch = d.get("patch") if isinstance(d.get("patch"), dict) else {}
+                if patch.get("diff") or patch.get("snippet"):
+                    out.append({"kind": "code", "title": title, "status": patch.get("status"), "files": patch.get("files") or [],
+                                "diff": (patch.get("diff") or "")[:8000], "snippet": (patch.get("snippet") or "")[:4000],
+                                "pr_url": patch.get("pr_url"), "reason": patch.get("reason")})
+            else:
+                blocks = seo.get("json_ld") or []
+                if blocks:
+                    out.append({"kind": "schema", "title": title, "types": [str(b.get("@type")) for b in blocks if isinstance(b, dict)],
+                                "json": blocks[:4], "issues": seo.get("schema_issues") or []})
+        if kind == "image_agent" and d.get("images"):
+            out.append({"kind": "images", "title": title, "images": [
+                {"url": i.get("url"), "alt": i.get("alt"), "match": i.get("match"), "credit": i.get("credit"), "license": i.get("license"),
+                 "slot": i.get("slot")} for i in d["images"][:6] if isinstance(i, dict)],
+                "empty": [n.get("reason") for n in d.get("no_image") or [] if isinstance(n, dict)][:4]})
+        if kind == "geo_location" and d.get("kind"):
+            plan = d.get("plan") if isinstance(d.get("plan"), dict) else {}
+            out.append({"kind": "city_page", "title": title, "city": d.get("city"), "status": d.get("status"), "url": d.get("url"),
+                        "score": d.get("score"), "fixes": [f.get("fix") for f in d.get("findings") or [] if isinstance(f, dict)][:4],
+                        "plan": {k: plan.get(k) for k in ("title", "meta_description", "h1", "missing")} if plan else None})
+        if kind == "blog_writer" and (it.get("formats") or {}).get("article"):
+            out.append({"kind": "article", "title": title, "words": len(str(it["formats"]["article"]).split()),
+                        "excerpt": str(it["formats"]["article"])[:600]})
+    return out
+
+
+def step_result(st: dict[str, Any]) -> dict[str, Any]:
+    """One step's output for the room's step-by-step feed: the last plain log line, its written report and changes."""
+    logs = [lg for lg in st.get("logs") or [] if isinstance(lg, dict)]
+    info = [_plain(lg.get("message")) for lg in logs if lg.get("level") in ("info", "warn")
+            and not str(lg.get("message") or "").startswith(("Resumed", "Side step"))]
+    report = (st.get("outputs") or {}).get("report")
+    return {"summary": info[-1][:300] if info else None, "report": str(report)[:REPORT_CAP] if report else None,
+            "changes": step_changes(st.get("kind"), [i for i in st.get("output") or [] if isinstance(i, dict)])}
 
 
 @router.get("/teams/{key}/report")
