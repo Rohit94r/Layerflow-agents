@@ -2,7 +2,7 @@
 // Data hooks for the harness API (rooms, agents, keyword map, leads, onboarding). Real data only: every hook reads
 // the backend; nothing is simulated in the browser.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { get, post, put } from "./api";
+import { del, get, post, put } from "./api";
 import type {
   AutopilotIn,
   FleetOut,
@@ -18,6 +18,9 @@ import type {
   OnboardingApplyOut,
   OnboardingDiscoverOut,
   OnboardingCatalog,
+  OnboardingAnswers,
+  OnboardingDraft,
+  WorkspaceAsset,
   FixPromptOut,
   RegistryOut,
   RoomLive,
@@ -103,6 +106,36 @@ export function useOnboardingApply() {
 /** Rooms to offer in onboarding (installable + coming soon) and the answers of an earlier onboarding. */
 export function useOnboardingCatalog() {
   return useQuery({ queryKey: ["onboarding", "catalog"] as const, queryFn: () => get<OnboardingCatalog>("/onboarding/catalog") });
+}
+
+/** Save the wizard half-way; nothing is activated. */
+export function useOnboardingDraft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { website: string; answers: OnboardingAnswers; rooms: string[]; step: number }) => post<{ draft: OnboardingDraft }>("/onboarding/draft", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["onboarding", "catalog"] }),
+  });
+}
+
+/** Image and blog templates uploaded at onboarding. */
+export function useOnboardingAssets() {
+  return useQuery({ queryKey: ["onboarding", "assets"] as const, queryFn: () => get<{ items: WorkspaceAsset[]; max_per_kind: number }>("/onboarding/assets") });
+}
+
+export function useUploadAsset() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { kind: WorkspaceAsset["kind"]; filename: string; content_type: string; data_base64: string }) => post<WorkspaceAsset>("/onboarding/assets", body),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["onboarding", "assets"] }),
+  });
+}
+
+export function useDeleteAsset() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => del<{ ok: boolean }>(`/onboarding/assets/${id}`),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["onboarding", "assets"] }),
+  });
 }
 
 /** One prompt for the client's own coding agent with every open fix the room found (saved rows only). */

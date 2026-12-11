@@ -228,3 +228,25 @@ export function FixList({ fixes }: { fixes: SiteFix[] }) {
     </ul>
   );
 }
+
+/** One-click suggestions that add to a chip list (values already added are hidden). */
+export function SuggestChips({ label = "Suggestions", options, values, onAdd }: { label?: string; options: string[]; values: string[]; onAdd: (v: string) => void }) {
+  const left = options.filter((o) => !values.some((v) => v.toLowerCase() === o.toLowerCase()));
+  if (!left.length) return null;
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      <span className="text-[11.5px] text-muted">{label}:</span>
+      {left.slice(0, 10).map((o) => (
+        <button
+          key={o}
+          type="button"
+          onClick={() => onAdd(o)}
+          className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2.5 py-0.5 text-[12px] text-ink-2 hover:border-accent hover:text-accent"
+        >
+          <Plus className="size-3" />
+          {o}
+        </button>
+      ))}
+    </div>
+  );
+}

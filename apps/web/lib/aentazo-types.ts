@@ -361,20 +361,67 @@ export interface SiteFix {
 
 /** The onboarding questionnaire (all optional; saved with the business profile and turned into agent settings). */
 export interface OnboardingAnswers {
-  product_types?: string[];
+  // 1. business overview
+  business_name?: string;
+  description?: string;
   services?: string[];
+  usp?: string;
+  product_types?: string[];
+  // 2. target persona
+  ideal_customer?: string;
+  industries?: string[];
+  job_titles?: string[];
+  business_type?: string;
+  pain_points?: string;
   audiences?: string[];
-  goals?: string[];
-  markets?: string[];
+  // 3. SEO & location
+  primary_keywords?: string[];
+  secondary_keywords?: string[];
+  avoid_keywords?: string[];
   cities?: string[];
+  markets?: string[];
   competitors?: string[];
+  goals?: string[];
+  // 5. categories & content
+  categories?: string[];
   tone?: string;
+  content_length?: string;
   avoid?: string[];
+  ctas?: string[];
+  // 6. publishing
+  publish_frequency?: string;
+  posts_per_period?: number;
   posts_per_week?: number;
   approve_publish?: boolean;
+  platform?: string;
   languages?: string[];
+  internal_links?: string[];
   connections_skipped?: string[];
   notes?: string;
+}
+
+/** A file uploaded at onboarding (GET/POST /onboarding/assets). */
+export interface WorkspaceAsset {
+  id: string;
+  kind: "image_template" | "blog_template";
+  filename: string;
+  content_type: string;
+  size: number;
+  created_at: string | null;
+  url?: string;
+  width?: number | null;
+  height?: number | null;
+  title?: string | null;
+  words?: number | null;
+  headings?: string[];
+}
+
+export interface OnboardingDraft {
+  answers: OnboardingAnswers;
+  website: string;
+  rooms: string[];
+  step: number;
+  saved_at: string;
 }
 
 /** GET /onboarding/catalog */
@@ -382,6 +429,7 @@ export interface OnboardingCatalog {
   rooms: { key: string; name: string; tagline: string; color: string; icon: string; activated: boolean; agents: number; recommended: boolean }[];
   coming_soon: { key: string; name: string; tagline: string }[];
   onboarding: { answers: OnboardingAnswers; rooms: string[]; website: string; completed_at: string } | null;
+  draft: OnboardingDraft | null;
   website: string | null;
   brand_kit: BrandKit | null;
   answers: OnboardingAnswers;

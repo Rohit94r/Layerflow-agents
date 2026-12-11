@@ -5,6 +5,7 @@ simulated: a room shows what its last real run did, or that nothing has run yet.
 
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import timedelta
 from typing import Any
@@ -21,7 +22,7 @@ from aentazo.core.audit import audit
 from aentazo.core.db import utcnow
 from aentazo.core.deps import Principal, current_principal, get_db, require
 from aentazo.core.errors import ApiError, not_found
-from aentazo.models import Agent, AgentVersion, Dataset, DatasetRecord, Pipeline, PipelineRun, Tenant
+from aentazo.models import Agent, AgentVersion, Dataset, DatasetRecord, Pipeline, PipelineRun, Tenant, WorkspaceAsset
 from aentazo.platform import stats as st
 from aentazo.platform.catalog import AGENT_KINDS, ConfigError, validate_config
 from aentazo.platform.serializers import agent_out, iso, run_out, webhook_url
@@ -53,15 +54,31 @@ class ApplyBody(BaseModel):
     answers: dict[str, Any] | None = None  # the onboarding questionnaire (product types, customers, goals, cities, tone, …)
 
 
-ANSWER_KEYS = {"product_types": list, "audiences": list, "goals": list, "markets": list, "cities": list, "services": list,
-               "competitors": list, "tone": str, "avoid": list, "posts_per_week": int, "approve_publish": bool, "languages": list,
-               "connections_skipped": list, "notes": str}
+# questionnaire key → (type, max length of a text value). Lists hold up to 30 short strings.
+ANSWER_KEYS: dict[str, tuple[type, int]] = {
+    # 1. business overview
+    "business_name": (str, 120), "description": (str, 3000), "services": (list, 0), "usp": (str, 600),
+    "product_types": (list, 0),
+    # 2. target persona
+    "ideal_customer": (str, 1000), "industries": (list, 0), "job_titles": (list, 0), "business_type": (str, 40),
+    "pain_points": (str, 1000), "audiences": (list, 0),
+    # 3. SEO & location
+    "primary_keywords": (list, 0), "secondary_keywords": (list, 0), "avoid_keywords": (list, 0), "cities": (list, 0),
+    "markets": (list, 0), "competitors": (list, 0), "goals": (list, 0),
+    # 5. categories & content
+    "categories": (list, 0), "tone": (str, 40), "content_length": (str, 40), "avoid": (list, 0), "ctas": (list, 0),
+    # 6. publishing
+    "publish_frequency": (str, 40), "posts_per_period": (int, 0), "posts_per_week": (int, 0), "approve_publish": (bool, 0),
+    "platform": (str, 40), "languages": (list, 0), "internal_links": (list, 0), "connections_skipped": (list, 0),
+    "notes": (str, 1000),
+}
+FREQUENCY_PER_WEEK = {"daily": 7.0, "3x a week": 3.0, "twice a week": 2.0, "weekly": 1.0, "every two weeks": 0.5, "monthly": 0.25}
 
 
 def clean_answers(raw: dict[str, Any] | None) -> dict[str, Any]:
     """Known questionnaire keys only, typed and capped (lists of short strings, short text)."""
     out: dict[str, Any] = {}
-    for key, kind in ANSWER_KEYS.items():
+    for key, (kind, cap) in ANSWER_KEYS.items():
         v = (raw or {}).get(key)
         if v in (None, "", []):
             continue
@@ -71,7 +88,9 @@ def clean_answers(raw: dict[str, Any] | None) -> dict[str, Any]:
             if vals:
                 out[key] = list(dict.fromkeys(vals))[:30]
         elif kind is str:
-            out[key] = str(v).strip()[:1000]
+            text = str(v).strip()[:cap]
+            if text:
+                out[key] = text
         elif kind is int:
             try:
                 out[key] = max(0, min(50, int(v)))
@@ -79,7 +98,22 @@ def clean_answers(raw: dict[str, Any] | None) -> dict[str, Any]:
                 continue
         elif kind is bool:
             out[key] = bool(v)
+    # "2 per week" / "1 per day": one number for the schedule (blogs per week)
+    freq = str(out.get("publish_frequency") or "").lower()
+    if freq in FREQUENCY_PER_WEEK and out.get("posts_per_period"):
+        out["posts_per_week"] = max(1, min(50, round(out["posts_per_period"] * FREQUENCY_PER_WEEK[freq])))
     return out
+
+
+def word_range(text: str) -> tuple[int, int] | None:
+    """'1,200 – 1,500 words' → (1200, 1500)."""
+    nums = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", text or "")]
+    nums = [n for n in nums if 100 <= n <= 8000]
+    if len(nums) >= 2 and nums[0] < nums[1]:
+        return nums[0], nums[1]
+    if len(nums) == 1:
+        return nums[0], int(nums[0] * 1.4)
+    return None
 
 
 # ---------------------------------------------------------------- helpers
@@ -458,36 +492,67 @@ SEO_ONBOARDING_KEYS = {
 # questionnaire answer → (agent kind, setting). Values that do not fit a setting's options are dropped by validation.
 ANSWER_TARGETS = {
     "cities": (("geo_location", "target_cities"),),
-    "competitors": (("competitor_watch", "competitor_sites"),),
-    "avoid": (("blog_writer", "banned_phrases"), ("quality_fact_gate", "banned_phrases")),
+    "competitors": (("competitor_watch", "competitor_sites"), ("keyword_locale", "competitor_urls")),
     "approve_publish": (("publisher_verifier", "approve_publish"),),
     "services": (("geo_location", "service_name"),),
+    "business_name": (("blog_writer", "brand_name"), ("seo_applier", "brand_name"), ("schema_agent", "brand_name")),
+    "primary_keywords": (("seo_applier", "primary_keywords"),),
 }
 TONES = {"professional", "conversational", "authoritative", "friendly", "neutral"}
+LANGUAGE_CODES = {"english": "en", "hindi": "hi", "marathi": "mr", "spanish": "es", "french": "fr", "german": "de",
+                  "portuguese": "pt", "arabic": "ar", "italian": "it", "dutch": "nl", "japanese": "ja", "tamil": "ta",
+                  "telugu": "te", "bengali": "bn", "gujarati": "gu", "kannada": "kn"}
+
+
+def _has(kind: str, setting: str) -> bool:
+    info = AGENT_KINDS.get(kind)
+    return info is not None and setting in {f["key"] for f in info.config_schema}
 
 
 def _answer_overrides(answers: dict[str, Any]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
+
+    def put(kind: str, setting: str, value: Any) -> None:
+        if _has(kind, setting) and value not in (None, "", []):
+            out.setdefault(kind, {})[setting] = value
+
     if not answers.get("services") and answers.get("product_types"):
         answers = {**answers, "services": answers["product_types"][:1]}
     for key, targets in ANSWER_TARGETS.items():
         if key not in answers:
             continue
         for kind, setting in targets:
-            info = AGENT_KINDS.get(kind)
-            if info is None or setting not in {f["key"] for f in info.config_schema}:
-                continue
             value = answers[key]
             if setting == "service_name":
                 value = value[0] if isinstance(value, list) and value else value
-            out.setdefault(kind, {})[setting] = value
+            put(kind, setting, value)
+    # words never to use: content restrictions + keywords to avoid
+    banned = list(dict.fromkeys([*answers.get("avoid", []), *answers.get("avoid_keywords", [])]))[:30]
+    for kind in ("blog_writer", "quality_fact_gate"):
+        put(kind, "banned_phrases", banned)
     tone = str(answers.get("tone") or "").lower()
-    if tone in TONES and "blog_writer" in AGENT_KINDS:
-        out.setdefault("blog_writer", {})["tone"] = tone
-    if answers.get("audiences") and "blog_writer" in AGENT_KINDS:
-        out.setdefault("blog_writer", {})["audience"] = ", ".join(answers["audiences"][:4])[:200]
-    if answers.get("posts_per_week") and "topic_finder" in AGENT_KINDS and "topics_per_run" in {f["key"] for f in AGENT_KINDS["topic_finder"].config_schema}:
-        out.setdefault("topic_finder", {})["topics_per_run"] = max(1, min(10, int(answers["posts_per_week"])))
+    if tone in TONES:
+        put("blog_writer", "tone", tone)
+    audience = answers.get("ideal_customer") or ", ".join(answers.get("audiences", [])[:4])
+    if answers.get("job_titles") and not answers.get("ideal_customer"):
+        audience = ", ".join([*answers.get("audiences", [])[:3], *answers["job_titles"][:3]])
+    put("blog_writer", "audience", str(audience)[:200])
+    if answers.get("posts_per_week"):
+        put("topic_finder", "topics_per_run", max(1, min(10, int(answers["posts_per_week"]))))
+    words = word_range(str(answers.get("content_length") or ""))
+    if words:
+        lo, hi = max(300, words[0]), min(8000, max(words[1], words[0] + 200))
+        put("blog_writer", "min_words", lo)
+        put("blog_writer", "max_words", hi)
+        put("quality_fact_gate", "min_words", max(150, int(lo * 0.8)))
+        put("quality_fact_gate", "max_words", min(8000, int(hi * 1.3)))
+    keywords = list(dict.fromkeys([*answers.get("primary_keywords", []), *answers.get("secondary_keywords", [])]))[:10]
+    put("topic_finder", "search_queries", keywords)
+    langs = answers.get("languages") or []
+    code = LANGUAGE_CODES.get(str(langs[0]).lower()) if langs else None
+    if code:
+        put("topic_finder", "language", code)
+        put("keyword_locale", "language", code)
     return out
 
 
@@ -530,7 +595,9 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
         settings = dict(tenant.settings or {})
         settings["onboarding"] = {"answers": answers, "rooms": list(dict.fromkeys(body.teams)), "website": website,
                                   "completed_at": datetime.now(UTC).isoformat()}
+        settings.pop("onboarding_draft", None)
         tenant.settings = settings
+    await sync_assets(db, tenant)
     reports = []
     for key in dict.fromkeys(body.teams):
         if key not in reg.teams:
@@ -569,6 +636,125 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
     return {"reports": reports}
 
 
+class DraftBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    website: str = Field(default="", max_length=500)
+    answers: dict[str, Any] = Field(default_factory=dict)
+    rooms: list[str] = Field(default_factory=list, max_length=10)
+    step: int = Field(default=0, ge=0, le=20)
+
+
+@router.post("/onboarding/draft")
+async def onboarding_draft(body: DraftBody, principal: Principal = Depends(require("agents.manage")), db: AsyncSession = Depends(get_db)):
+    """Save the wizard half-way (Save Draft): answers, website, rooms and the step to come back to. Nothing is
+    activated and no agent setting changes until the wizard is completed."""
+    from datetime import UTC, datetime
+
+    tenant = await db.get(Tenant, principal.tenant_id)
+    settings = dict(tenant.settings or {})
+    draft = {"answers": clean_answers(body.answers), "website": body.website.strip()[:500], "rooms": list(dict.fromkeys(body.rooms)),
+             "step": body.step, "saved_at": datetime.now(UTC).isoformat()}
+    settings["onboarding_draft"] = draft
+    tenant.settings = settings
+    await db.commit()
+    return {"draft": draft}
+
+
+class AssetBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    kind: str = Field(pattern="^(image_template|blog_template)$")
+    filename: str = Field(min_length=1, max_length=200)
+    content_type: str = Field(default="", max_length=128)
+    data_base64: str = Field(min_length=4, max_length=7_200_000)  # 5 MB file
+
+
+def _base_url() -> str:
+    from aentazo.core.config import get_settings
+
+    return get_settings().app_base_url
+
+
+async def _assets(db: AsyncSession, tenant_id: uuid.UUID, kind: str | None = None) -> list[WorkspaceAsset]:
+    q = select(WorkspaceAsset).where(WorkspaceAsset.tenant_id == tenant_id)
+    if kind:
+        q = q.where(WorkspaceAsset.kind == kind)
+    return list((await db.execute(q.order_by(WorkspaceAsset.created_at))).scalars())
+
+
+async def sync_assets(db: AsyncSession, tenant: Tenant) -> None:
+    """Put the uploaded image templates in the client's picture library and the blog templates in the style samples
+    of the saved business profile (what every agent reads). Pictures read from the site stay."""
+    from aentazo.platform import assets as A
+
+    rows = await _assets(db, tenant.id)
+    settings = dict(tenant.settings or {})
+    prof = dict(settings.get("business_profile") or {})
+    if not prof and not rows:
+        return
+    site_lib = [x for x in prof.get("image_library") or [] if isinstance(x, dict) and not x.get("uploaded")]
+    prof["image_library"] = A.library_entries([r for r in rows if r.kind == "image_template"], _base_url()) + site_lib
+    prof["style_samples"] = A.style_samples([r for r in rows if r.kind == "blog_template"])
+    settings["business_profile"] = prof
+    tenant.settings = settings
+
+
+@router.get("/onboarding/assets")
+async def onboarding_assets(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    from aentazo.platform.assets import MAX_PER_KIND, asset_out
+
+    return {"items": [asset_out(a, _base_url()) for a in await _assets(db, principal.tenant_id)], "max_per_kind": MAX_PER_KIND}
+
+
+@router.post("/onboarding/assets")
+async def onboarding_asset_upload(body: AssetBody, principal: Principal = Depends(require("agents.manage")), db: AsyncSession = Depends(get_db)):
+    """Upload one image template or blog template (base64). Checked by its bytes, not its name."""
+    import base64
+    import binascii
+
+    from aentazo.platform import assets as A
+
+    try:
+        data = base64.b64decode(body.data_base64.split(",", 1)[-1], validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise ApiError(422, "invalid_file", "The file could not be read") from exc
+    if len(await _assets(db, principal.tenant_id, body.kind)) >= A.MAX_PER_KIND:
+        raise ApiError(422, "too_many_files", f"Up to {A.MAX_PER_KIND} files of this kind; remove one first")
+    name = body.filename.replace("/", "_").replace("\\", "_").strip()
+    try:
+        if body.kind == "image_template":
+            ctype, width, height = A.check_image(name, body.content_type, data)
+            row = WorkspaceAsset(tenant_id=principal.tenant_id, kind=body.kind, filename=name, content_type=ctype, size=len(data),
+                                 width=width, height=height, data=data, text="", meta={"words": A.file_words(name)})
+        else:
+            text, meta = A.read_document(name, data)
+            row = WorkspaceAsset(tenant_id=principal.tenant_id, kind=body.kind, filename=name, content_type=body.content_type or "application/octet-stream",
+                                 size=len(data), data=data, text=text, meta=meta)
+    except A.AssetError as exc:
+        raise ApiError(422, "invalid_file", str(exc)) from exc
+    db.add(row)
+    await db.flush()
+    tenant = await db.get(Tenant, principal.tenant_id)
+    await sync_assets(db, tenant)
+    audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="asset.uploaded", entity="asset",
+          entity_id=row.id, detail={"message": f"Uploaded {body.kind.replace('_', ' ')} {name}"})
+    await db.commit()
+    await db.refresh(row)
+    return A.asset_out(row, _base_url())
+
+
+@router.delete("/onboarding/assets/{asset_id}")
+async def onboarding_asset_delete(asset_id: uuid.UUID, principal: Principal = Depends(require("agents.manage")), db: AsyncSession = Depends(get_db)):
+    row = await db.get(WorkspaceAsset, asset_id)
+    if row is None or row.tenant_id != principal.tenant_id:
+        raise not_found("asset")
+    await db.delete(row)
+    await db.flush()
+    tenant = await db.get(Tenant, principal.tenant_id)
+    await sync_assets(db, tenant)
+    await db.commit()
+    return {"ok": True}
+
+
 # Rooms shown in onboarding as "coming soon": planned, not installable yet (no agents behind them).
 COMING_SOON = (
     {"key": "social", "name": "Social Media Room", "tagline": "Turns every published blog into posts for LinkedIn, Instagram and X."},
@@ -592,7 +778,7 @@ async def onboarding_catalog(principal: Principal = Depends(current_principal), 
     settings = tenant.settings or {}
     prof = settings.get("business_profile") or {}
     return {"rooms": rooms, "coming_soon": list(COMING_SOON), "onboarding": settings.get("onboarding"),
-            "website": tenant.website, "brand_kit": prof.get("brand_kit"), "answers": prof.get("answers") or {}}
+            "draft": settings.get("onboarding_draft"), "website": tenant.website, "brand_kit": prof.get("brand_kit"), "answers": prof.get("answers") or {}}
 
 
 @router.get("/teams/{key}/fix-prompt")

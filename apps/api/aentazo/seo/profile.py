@@ -202,35 +202,57 @@ def is_local(profile: dict[str, Any] | None) -> bool | None:
     return bool(profile.get("local"))
 
 
+ANSWER_LINES = (
+    ("business_name", "Business name"), ("description", "About the business (client's words)"), ("usp", "What makes it different"),
+    ("services", "Products / services"), ("product_types", "What they sell"), ("business_type", "Business type"),
+    ("ideal_customer", "Ideal customer"), ("industries", "Target industries"), ("job_titles", "Job titles to write for"),
+    ("audiences", "Target customers"), ("pain_points", "Customer pain points"), ("goals", "SEO goals"), ("markets", "Markets"),
+    ("primary_keywords", "Primary keywords"), ("secondary_keywords", "Secondary keywords"), ("categories", "Blog categories"),
+    ("tone", "Tone of voice"), ("content_length", "Article length"), ("ctas", "Calls to action to use"),
+    ("languages", "Write in"), ("internal_links", "Pages to link to when relevant"),
+    ("avoid", "Never say / never write about"), ("avoid_keywords", "Keywords and names never to use"),
+)
+
+
 def prompt_block(profile: dict[str, Any] | None) -> str:
     """BUSINESS PROFILE block added to agent prompts, so every writer knows what the business is."""
-    if not isinstance(profile, dict) or not profile.get("site_type"):
+    if not isinstance(profile, dict):
         return ""
-    lines = ["BUSINESS PROFILE (read from the client's own website; write for this business):"]
-    if profile.get("brand"):
+    ans = profile.get("answers") if isinstance(profile.get("answers"), dict) else {}
+    if not profile.get("site_type") and not ans:
+        return ""
+    lines = ["BUSINESS PROFILE (read from the client's own website and their onboarding answers; write for this business):"]
+    if profile.get("brand") and not ans.get("business_name"):
         lines.append(f"- Brand: {profile['brand']}")
-    lines.append(f"- Type: {profile.get('site_type_label') or profile['site_type']}")
+    if profile.get("site_type"):
+        lines.append(f"- Type: {profile.get('site_type_label') or profile['site_type']}")
     if profile.get("summary"):
         lines.append(f"- What it does: {profile['summary']}")
-    if profile.get("offerings"):
+    if profile.get("offerings") and not ans.get("services"):
         lines.append(f"- Offers: {', '.join(map(str, profile['offerings'][:8]))}")
-    if profile.get("audience"):
+    if profile.get("audience") and not ans.get("ideal_customer"):
         lines.append(f"- Audience: {profile['audience']}")
     if profile.get("topics"):
         lines.append(f"- Subjects on the site: {', '.join(map(str, profile['topics'][:10]))}")
-    ans = profile.get("answers") if isinstance(profile.get("answers"), dict) else {}
-    for key, label in (("product_types", "What they sell"), ("audiences", "Target customers"), ("goals", "SEO goals"),
-                       ("markets", "Markets"), ("tone", "Tone of voice"), ("avoid", "Never say / never write about")):
+    for key, label in ANSWER_LINES:
         v = ans.get(key)
         if isinstance(v, list) and v:
-            lines.append(f"- {label}: {', '.join(map(str, v[:10]))}")
+            lines.append(f"- {label}: {', '.join(map(str, v[:12]))}")
         elif isinstance(v, str) and v.strip():
-            lines.append(f"- {label}: {v.strip()[:300]}")
+            lines.append(f"- {label}: {v.strip()[:600]}")
     if profile.get("local"):
         lines.append(f"- Local business: yes ({', '.join(map(str, (profile.get('cities') or [])[:8]))})")
-    else:
+    elif profile.get("site_type"):
         lines.append("- Local business: no. Do not write city or 'near me' content; write about the product, its uses, "
                      "how-tos, comparisons and the problems it solves.")
+    samples = [s for s in profile.get("style_samples") or [] if isinstance(s, dict)]
+    if samples:
+        lines.append("STYLE SAMPLES (blogs the client likes: follow their structure, depth and voice; never copy their text):")
+        for s in samples[:3]:
+            heads = " > ".join(map(str, (s.get("headings") or [])[:8]))
+            lines.append(f"- \"{s.get('title')}\" ({s.get('words') or '?'} words){': ' + heads if heads else ''}")
+            if s.get("opening"):
+                lines.append(f"  Opening: {str(s['opening'])[:400]}")
     return "\n".join(lines)
 
 

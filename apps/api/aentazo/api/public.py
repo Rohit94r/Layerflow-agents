@@ -341,3 +341,16 @@ async def public_get_run(run_id: str, kc: KeyContext = Depends(require_scope("ru
     if run is None or run.tenant_id != kc.tenant.id:
         raise not_found("run")
     return await _public_run(db, run)
+
+
+@router.get("/assets/{asset_id}")
+async def public_asset(asset_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    """An image template the client uploaded at onboarding, by its unguessable id, so agents and the client's own
+    website can load it in published blogs. Blog templates (documents) are never served here."""
+    from aentazo.models import WorkspaceAsset
+
+    row = await db.get(WorkspaceAsset, asset_id)
+    if row is None or row.kind != "image_template":
+        raise not_found("asset")
+    return Response(content=row.data, media_type=row.content_type,
+                    headers={"Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff"})

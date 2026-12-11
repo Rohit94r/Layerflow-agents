@@ -450,7 +450,7 @@ async def gsc_query(rctx, dimensions: list[str] | None = None, days: int = 28, r
 # ---------------------------------------------------------------- workspace.profile
 PROFILE_KEYS = ("website", "brand", "site_type", "site_type_label", "signals", "local", "cities", "courses", "description", "headings",
                 "topics", "summary", "audience", "offerings", "features", "pages_read", "brand_kit", "image_library", "platform",
-                "answers")
+                "answers", "style_samples")
 
 
 async def load_profile(tenant_id: Any) -> dict[str, Any] | None:
@@ -483,6 +483,15 @@ async def workspace_profile(rctx, profile: dict[str, Any] | None = None) -> dict
         if t is None:
             return {"profile": clean, "saved": False}
         settings = dict(t.settings or {})
+        prev = settings.get("business_profile") if isinstance(settings.get("business_profile"), dict) else {}
+        # What the client told us (onboarding answers, uploaded templates) survives an agent re-reading the site.
+        for key in ("answers", "style_samples"):
+            if key not in clean and prev.get(key):
+                clean[key] = prev[key]
+        uploaded = [x for x in prev.get("image_library") or [] if isinstance(x, dict) and x.get("uploaded")]
+        if uploaded:
+            site = [x for x in clean.get("image_library") or [] if isinstance(x, dict) and not x.get("uploaded")]
+            clean["image_library"] = uploaded + site
         settings["business_profile"] = clean
         t.settings = settings
         await db.commit()
