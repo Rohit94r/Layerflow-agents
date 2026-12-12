@@ -12,6 +12,7 @@ import { fromDrafts, schemaError, SchemaEditor, toDrafts, type FieldDraft } from
 import { del, get, patch, post } from "@/lib/api";
 import { ago, hostOf, num } from "@/lib/format";
 import { useAction, useDebounced } from "@/lib/hooks";
+import { ExportMenu } from "@/components/platform/dataset-export";
 import type { Dataset, DatasetField, DatasetRecord, Paged } from "@/lib/platform-types";
 
 const PAGE = 25;
@@ -50,6 +51,10 @@ function DatasetDetail({ ds }: { ds: Dataset }) {
   const denied = reason("data.edit");
   const [tab, setTab] = useState<TabKey>("records");
   const [importOpen, setImportOpen] = useState(false);
+  useEffect(() => {
+    // "Import" on the datasets list opens this page with ?import=1.
+    if (!denied && new URLSearchParams(window.location.search).get("import") === "1") setImportOpen(true);
+  }, [denied]);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editing, setEditing] = useState<DatasetRecord | "new" | null>(null);
 
@@ -93,6 +98,7 @@ function DatasetDetail({ ds }: { ds: Dataset }) {
             <Button icon={<Upload className="size-3.5" />} onClick={() => setImportOpen(true)} disabledReason={denied}>
               Import
             </Button>
+            <ExportMenu id={ds.id} size="sm" />
             <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setEditing("new")} disabledReason={denied}>
               Add record
             </Button>
@@ -595,6 +601,15 @@ function ImportDialog({ ds, open, onClose }: { ds: Dataset; open: boolean; onClo
     invalidate: [["datasets"]],
     onSuccess: (r) => setResult(r),
   });
+  const runExcel = useAction(
+    async (file: File) => {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return post<{ created: number; updated: number; skipped: number }>(`/datasets/${ds.id}/import-file`, { filename: file.name, content_base64: btoa(bin) });
+    },
+    { success: (r) => `Imported from Excel: ${r.created} new, ${r.updated} updated`, invalidate: [["datasets"]], onSuccess: (r) => setResult(r) },
+  );
 
   const close = () => {
     onClose();
@@ -615,7 +630,7 @@ function ImportDialog({ ds, open, onClose }: { ds: Dataset; open: boolean; onClo
       onClose={close}
       size="lg"
       title={`Import into ${ds.name}`}
-      description={`Paste a JSON array or CSV (first row = headers). Records with the same ${keyField?.label ?? ds.key_field} are updated, new ones are added.`}
+      description={`Choose an Excel, CSV or JSON file (for example one you exported and edited), or paste rows (first row = headers). Records with the same ${keyField?.label ?? ds.key_field} are updated, new ones are added.`}
       footer={
         result ? (
           <Button variant="primary" onClick={close}>
@@ -657,18 +672,19 @@ function ImportDialog({ ds, open, onClose }: { ds: Dataset; open: boolean; onClo
               <Button size="xs" variant="ghost" onClick={() => setText(sample)}>
                 Insert example
               </Button>
-              <Button size="xs" icon={<FileUp className="size-3.5" />} onClick={() => fileRef.current?.click()}>
+              <Button size="xs" icon={<FileUp className="size-3.5" />} loading={runExcel.isPending} onClick={() => fileRef.current?.click()}>
                 Choose file
               </Button>
             </span>
             <input
               ref={fileRef}
               type="file"
-              accept=".csv,.json,text/csv,application/json"
+              accept=".xlsx,.csv,.json,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
-                if (file) void file.text().then(setText);
+                if (file && /\.xlsx$/i.test(file.name)) runExcel.mutate(file);
+                else if (file) void file.text().then((t) => setText(t.replace(/^\uFEFF/, "")));
                 e.target.value = "";
               }}
             />

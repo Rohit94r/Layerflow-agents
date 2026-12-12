@@ -16,17 +16,26 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from aentazo.harness.install import TeamNotFound, activate_team, activated_teams, agents_needed
-from aentazo.harness.registry import SELF, Registry, Team, get_registry
+from aentazo.api.common import owned
 from aentazo.core.audit import audit
 from aentazo.core.db import utcnow
 from aentazo.core.deps import Principal, current_principal, get_db, require
 from aentazo.core.errors import ApiError, not_found
-from aentazo.models import Agent, AgentVersion, Dataset, DatasetRecord, Pipeline, PipelineRun, Tenant, WorkspaceAsset
+from aentazo.harness.install import TeamNotFound, activate_team, activated_teams, agents_needed
+from aentazo.harness.registry import SELF, Registry, Team, get_registry
+from aentazo.models import (
+    Agent,
+    AgentVersion,
+    Dataset,
+    DatasetRecord,
+    Pipeline,
+    PipelineRun,
+    Tenant,
+    WorkspaceAsset,
+)
 from aentazo.platform import stats as st
 from aentazo.platform.catalog import AGENT_KINDS, ConfigError, validate_config
 from aentazo.platform.serializers import agent_out, iso, run_out, webhook_url
-from aentazo.api.common import owned
 
 router = APIRouter(tags=["teams"])
 ACTIVE = ("queued", "running", "awaiting_approval")
@@ -1164,7 +1173,8 @@ def _article_change(c: Any, checks: dict[str, dict[str, Any]], waiting: set[str]
                        "words": len(" ".join(str(v.get("body") or "") for v in c.variants or [] if isinstance(v, dict)).split()),
                        "images": len(c.images or []), "quality": q.get("score"),
                        "destinations": [{"name": p.get("connection_name") or p.get("kind"), "status": p.get("status"), "url": p.get("url"),
-                                         "error": p.get("error")} for p in pubs]},
+                                         "error": p.get("error"), "at": p.get("at")} for p in pubs]},
+            "posted_at": iso(c.published_at), "created_at": iso(c.created_at),
             "at": iso(c.published_at or c.updated_at or c.created_at)}
 
 
@@ -1216,7 +1226,22 @@ async def team_changes(key: str, limit: int = Query(200, ge=1, le=1000), princip
     counts: dict[str, int] = {}
     for c in changes:
         counts[c["state"]] = counts.get(c["state"], 0) + 1
-    return {"team": key, "items": changes[:limit], "counts": counts}
+    return {"team": key, "items": changes[:limit], "counts": counts,
+            "schedule": await _posting_schedule(db, principal.tenant_id, team)}
+
+
+async def _posting_schedule(db: AsyncSession, tenant_id, team) -> dict[str, Any] | None:
+    """When this room posts next: the earliest enabled, scheduled workflow of the room that writes blogs."""
+    writes = {w.name: w for w in team.workflows
+              if any((s if isinstance(s, str) else s.get("agent")) == "blog_writer" for s in w.steps)}
+    best = None
+    for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == tenant_id, Pipeline.enabled.is_(True),
+                                                      Pipeline.trigger_type == "schedule"))).scalars():
+        if p.name in writes and p.next_run_at and (best is None or p.next_run_at < best.next_run_at):
+            best = p
+    if best is None:
+        return None
+    return {"workflow": best.name, "pipeline_id": str(best.id), "next_post_at": iso(best.next_run_at), "every_minutes": best.every_minutes}
 
 
 # ---------------------------------------------------------------- plain-language report of the last run

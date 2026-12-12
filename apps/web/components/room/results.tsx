@@ -10,7 +10,7 @@ import { Markdown } from "@/components/platform/kit";
 import { Badge, Button, Card, CardHeader, Tabs } from "@/components/ui";
 import { useTeamResults } from "@/lib/aentazo-api";
 import type { ResultsArticle, ResultsTable } from "@/lib/aentazo-types";
-import { ago } from "@/lib/format";
+import { ago, dateTime } from "@/lib/format";
 
 function Table({ t }: { t: ResultsTable }) {
   if (!t.rows.length) {
@@ -54,6 +54,10 @@ function Articles({ items }: { items: ResultsArticle[] }) {
               <span className="text-[12px] text-muted">{a.words} words · {a.images} image(s){a.quality_score != null ? ` · quality ${a.quality_score}` : ""}{a.citability != null ? ` · answer-engine ${a.citability}/100` : ""}{a.article_type ? ` · ${a.article_type}` : ""}</span>
             </div>
             <p className="mt-1 text-[12.5px] text-ink-2">{a.meta_description || a.summary}</p>
+            <p className="mt-1 text-[12px] text-muted">
+              {a.published_at ? `Posted ${dateTime(a.published_at, "d MMM yyyy, HH:mm")}` : "Not posted yet"}
+              {a.created_at ? ` · written ${dateTime(a.created_at, "d MMM yyyy, HH:mm")}` : ""}
+            </p>
           </button>
           {open === a.id ? (
             <div className="mt-3 space-y-2 rounded-lg border border-line bg-surface-2 p-3.5">

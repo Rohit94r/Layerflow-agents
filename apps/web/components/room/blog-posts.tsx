@@ -48,8 +48,16 @@ function PostCard({ c, onRead }: { c: SiteChange; onRead: () => void }) {
             {p.posted ? <CheckCircle2 className="size-3.5" aria-hidden /> : p.tone === "info" ? <Clock className="size-3.5" aria-hidden /> : <CircleAlert className="size-3.5" aria-hidden />}
             {p.label}
           </Badge>
-          {c.at ? <span className="text-[12px] text-muted">{ago(c.at)}</span> : null}
         </div>
+        <p className="text-[12px] text-muted">
+          {c.posted_at ? (
+            <>
+              <span className="font-medium text-ink-2">Posted {dateTime(c.posted_at, "d MMM yyyy, HH:mm")}</span> · {ago(c.posted_at)}
+            </>
+          ) : c.created_at ? (
+            <>Written {dateTime(c.created_at, "d MMM yyyy, HH:mm")} · not posted yet</>
+          ) : null}
+        </p>
         <button type="button" onClick={onRead} className="text-left text-[14.5px] leading-snug font-semibold text-ink hover:underline">
           {c.title}
         </button>
@@ -100,8 +108,29 @@ function ArticleReader({ change, onClose }: { change: SiteChange; onClose: () =>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={p.tone}>{p.label}</Badge>
-          {item?.published_at ? <span className="text-[12px] text-muted">Posted {dateTime(item.published_at, "d MMM yyyy, HH:mm")}</span> : null}
+          {change.posted_at || item?.published_at ? (
+            <span className="text-[12px] text-muted">Posted {dateTime(change.posted_at ?? item?.published_at, "EEEE d MMM yyyy, HH:mm")}</span>
+          ) : change.created_at ? (
+            <span className="text-[12px] text-muted">Written {dateTime(change.created_at, "d MMM yyyy, HH:mm")}</span>
+          ) : null}
         </div>
+        {change.detail.destinations?.length ? (
+          <ul className="space-y-1 rounded-lg border border-line px-3 py-2 text-[12.5px]">
+            {change.detail.destinations.map((d, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-x-2">
+                <span className="font-medium text-ink">{d.name ?? "Website"}</span>
+                <span className={d.status === "published" ? "text-ok" : d.status === "failed" ? "text-bad" : "text-muted"}>{d.status ?? "—"}</span>
+                {d.at ? <span className="text-muted">{dateTime(d.at, "d MMM yyyy, HH:mm")}</span> : null}
+                {d.url ? (
+                  <a href={d.url} target="_blank" rel="noreferrer" className="truncate text-accent hover:underline">
+                    {d.url}
+                  </a>
+                ) : null}
+                {d.error ? <span className="text-bad">{d.error}</span> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {!p.posted && change.reason ? <p className="rounded-lg bg-surface-2 px-3 py-2 text-[13px] text-ink-2">{change.reason}</p> : null}
         {q.isPending ? (
           <Skeleton className="h-96" />
@@ -142,6 +171,13 @@ function ArticleReader({ change, onClose }: { change: SiteChange; onClose: () =>
   );
 }
 
+function everyText(min: number): string {
+  if (min % 10080 === 0) return min === 10080 ? "week" : `${min / 10080} weeks`;
+  if (min % 1440 === 0) return min === 1440 ? "day" : `${min / 1440} days`;
+  if (min % 60 === 0) return min === 60 ? "hour" : `${min / 60} hours`;
+  return `${min} minutes`;
+}
+
 export function BlogPosts({ teamKey }: { teamKey: string }) {
   const q = useTeamChanges(teamKey);
   const [view, setView] = useState<View>("all");
@@ -149,6 +185,8 @@ export function BlogPosts({ teamKey }: { teamKey: string }) {
   const posts = useMemo(() => (q.data?.items ?? []).filter((c) => c.kind === "article"), [q.data]);
   const posted = posts.filter((c) => postedLabel(c.state).posted);
   const shown = view === "all" ? posts : view === "posted" ? posted : posts.filter((c) => !postedLabel(c.state).posted);
+  const lastPosted = posted.map((c) => c.posted_at).filter(Boolean).sort().at(-1) ?? null;
+  const next = q.data?.schedule?.next_post_at ?? null;
   return (
     <Card>
       <CardHeader
@@ -159,8 +197,21 @@ export function BlogPosts({ teamKey }: { teamKey: string }) {
             : "Every blog this room writes appears here with its picture, and whether it is on your website."
         }
       />
+      <div className="flex flex-wrap gap-x-6 gap-y-1 border-b border-line px-4 pb-3 text-[12.5px]">
+        <span className="text-muted">
+          Last post:{" "}
+          <span className="font-medium text-ink">{lastPosted ? `${dateTime(lastPosted, "d MMM yyyy, HH:mm")} (${ago(lastPosted)})` : "none yet"}</span>
+        </span>
+        <span className="text-muted">
+          Next post:{" "}
+          <span className="font-medium text-ink">
+            {next ? `${dateTime(next, "EEE d MMM yyyy, HH:mm")}` : "no schedule on (switch on Autopilot)"}
+          </span>
+          {next && q.data?.schedule?.every_minutes ? <span> · every {everyText(q.data.schedule.every_minutes)}</span> : null}
+        </span>
+      </div>
       {posts.length ? (
-        <div className="border-b border-line px-4 pb-3">
+        <div className="border-b border-line px-4 py-3">
           <FilterChips
             value={view}
             onChange={setView}

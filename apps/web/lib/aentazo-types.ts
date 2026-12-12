@@ -542,6 +542,9 @@ export interface SiteChange {
   content_id: string | null;
   at: string | null;
   by?: string | null;
+  /** Articles: when it was posted to the website (null = not posted) and when it was written. */
+  posted_at?: string | null;
+  created_at?: string | null;
   /** Articles: the cover image and a short summary. */
   image?: string | null;
   summary?: string | null;
@@ -552,7 +555,7 @@ export interface SiteChange {
     words?: number;
     images?: number;
     quality?: number | null;
-    destinations?: { name: string | null; status: string | null; url: string | null; error: string | null }[];
+    destinations?: { name: string | null; status: string | null; url: string | null; error: string | null; at?: string | null }[];
   };
 }
 
@@ -560,6 +563,8 @@ export interface SiteChangesOut {
   team: string;
   items: SiteChange[];
   counts: Partial<Record<ChangeState, number>>;
+  /** When the room's blog workflow runs next (null = no schedule switched on). */
+  schedule?: { workflow: string; pipeline_id: string; next_post_at: string | null; every_minutes: number | null } | null;
 }
 
 /** GET /ops/fleet: what is working right now. */

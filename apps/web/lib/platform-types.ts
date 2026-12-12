@@ -378,6 +378,12 @@ export interface Dataset {
   record_count: number;
   updated_at: string;
   created_at: string;
+  /** GET /datasets only: the room it belongs to, the agents that fill it, freshness and where its rows came from. */
+  room?: { key: string; name: string; color: string; icon: string } | null;
+  agents?: { id: string; name: string; kind: string }[];
+  last_record_at?: string | null;
+  sources?: { host: string; records: number }[];
+  source_count?: number;
 }
 
 export interface DatasetWrite {

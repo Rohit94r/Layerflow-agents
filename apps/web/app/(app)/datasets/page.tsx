@@ -1,21 +1,27 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Database, Globe, Plus } from "lucide-react";
+import { Database, Download, Globe, Plus, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Banner, Button, Dialog, Field, Input, PageHeader, QueryView, Select, Skeleton, Textarea, Toggle } from "@/components/ui";
-import { Empty, usePermissions } from "@/components/platform/kit";
+import { Banner, Button, Card, Dialog, Field, Input, PageHeader, QueryView, Select, Skeleton, Textarea, Toggle, td, th } from "@/components/ui";
+import { Empty, FilterChips, Kpi, SearchInput, usePermissions } from "@/components/platform/kit";
 import { fromDrafts, newDraft, schemaError, SchemaEditor, toKey, type FieldDraft } from "@/components/platform/dataset-schema";
-import { get, post } from "@/lib/api";
-import { ago, num } from "@/lib/format";
+import { activeWorkspace, apiUrl, get, post } from "@/lib/api";
+import { ago, dateTime, num } from "@/lib/format";
 import { useAction } from "@/lib/hooks";
+import { ExportMenu } from "@/components/platform/dataset-export";
 import type { Dataset, DatasetWrite } from "@/lib/platform-types";
+
+type Group = { key: string; name: string; color: string; items: Dataset[] };
+const OWN = "__own";
 
 export default function DatasetsPage() {
   const { can, reason } = usePermissions();
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [room, setRoom] = useState<string>("all");
   const query = useQuery({ queryKey: ["datasets"], queryFn: () => get<{ items: Dataset[] }>("/datasets"), select: (d) => d.items });
   const denied = reason("data.edit");
 
@@ -27,27 +33,98 @@ export default function DatasetsPage() {
 
   return (
     <div className="w-full max-w-none">
-      <PageHeader title="Datasets" subtitle="Structured records your agents scrape and keep fresh. They power comparisons, the assistant and your public API." actions={newButton} />
+      <PageHeader
+        title="Datasets"
+        subtitle="Everything your rooms collected, room by room: which agent fills each dataset, how many rows, where they came from and when. Export to Excel, CSV or JSON; import to add or update rows."
+        actions={newButton}
+      />
 
       <QueryView
         query={query}
-        skeleton={
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-[168px] rounded-xl" />
-            ))}
-          </div>
-        }
+        skeleton={<Skeleton className="h-72 rounded-xl" />}
         isEmpty={(d) => d.length === 0}
-        empty={<Empty icon={<Database />} title="No datasets yet" body="Create one by hand, or let a dataset builder agent fill it from the web." action={can("data.edit") ? newButton : undefined} />}
+        empty={<Empty icon={<Database />} title="No datasets yet" body="Switch on a room (SEO, Leads, Scraper…) and its datasets appear here, empty until the agents fill them from real runs." action={can("data.edit") ? newButton : undefined} />}
       >
-        {(items) => (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((d) => (
-              <DatasetCard key={d.id} d={d} />
-            ))}
-          </div>
-        )}
+        {(items) => {
+          const groups = new Map<string, Group>();
+          for (const d of items) {
+            const k = d.room?.key ?? OWN;
+            if (!groups.has(k)) groups.set(k, { key: k, name: d.room?.name ?? "Your own datasets", color: d.room?.color ?? "#64748b", items: [] });
+            groups.get(k)!.items.push(d);
+          }
+          // SEO first (the flagship room), then other rooms, own datasets last.
+          const ordered = [...groups.values()].sort((a, b) => (a.key === "seo" ? -1 : b.key === "seo" ? 1 : a.key === OWN ? 1 : b.key === OWN ? -1 : a.name.localeCompare(b.name)));
+          const q = search.trim().toLowerCase();
+          const match = (d: Dataset) =>
+            !q || [d.name, d.slug, d.description, ...(d.agents ?? []).map((a) => a.name), ...(d.sources ?? []).map((s) => s.host)].some((t) => t.toLowerCase().includes(q));
+          const shown = ordered.filter((g) => room === "all" || g.key === room).map((g) => ({ ...g, items: g.items.filter(match) })).filter((g) => g.items.length);
+          const total = items.reduce((n, d) => n + d.record_count, 0);
+          const filled = items.filter((d) => d.record_count > 0).length;
+          const latest = items.map((d) => d.last_record_at).filter(Boolean).sort().at(-1) ?? null;
+          return (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <Kpi label="Datasets" value={num(items.length)} hint={`${groups.size} room${groups.size === 1 ? "" : "s"}`} />
+                <Kpi label="Rows collected" value={num(total)} tone="accent" />
+                <Kpi label="Datasets with data" value={`${filled} / ${items.length}`} hint={filled < items.length ? "The rest fill on the next runs" : "All filled"} />
+                <Kpi label="Last new data" value={latest ? ago(latest) : "—"} hint={latest ? dateTime(latest) : "Nothing collected yet"} />
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <FilterChips<string>
+                  value={room}
+                  onChange={setRoom}
+                  options={[{ value: "all", label: "All rooms", count: items.length }, ...ordered.map((g) => ({ value: g.key, label: g.name, count: g.items.length }))]}
+                />
+                <SearchInput value={search} onChange={setSearch} placeholder="Search datasets, agents, websites…" className="w-72" />
+              </div>
+              {shown.length === 0 ? <p className="py-10 text-center text-[13px] text-muted">Nothing matches your search.</p> : null}
+              {shown.map((g) => (
+                <Card key={g.key} className="overflow-hidden">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="size-2.5 rounded-full" style={{ background: g.color }} aria-hidden />
+                      <p className="text-[15px] font-semibold text-ink">{g.name}</p>
+                      <span className="text-[12.5px] text-muted">
+                        {g.items.length} dataset{g.items.length === 1 ? "" : "s"} · {num(g.items.reduce((n, d) => n + d.record_count, 0))} rows
+                      </span>
+                    </div>
+                    {g.key !== OWN ? (
+                      <span className="flex items-center gap-2">
+                        <Link href={`/teams/${g.key}`} className="text-[12.5px] text-ink-2 hover:text-ink hover:underline">
+                          Open room
+                        </Link>
+                        <a href={apiUrl(`/teams/${g.key}/export.xlsx`, { workspace: activeWorkspace() ?? undefined })} download>
+                          <Button size="xs" variant="secondary" icon={<Download className="size-3" />}>
+                            Whole room (Excel)
+                          </Button>
+                        </a>
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[13px]">
+                      <thead>
+                        <tr className="bg-surface-2">
+                          <th className={th}>Dataset</th>
+                          <th className={th}>Filled by</th>
+                          <th className={`${th} text-right`}>Rows</th>
+                          <th className={th}>Scraped from</th>
+                          <th className={th}>Last new data</th>
+                          <th className={th} />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {g.items.map((d) => (
+                          <DatasetRow key={d.id} d={d} canEdit={!denied} />
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          );
+        }}
       </QueryView>
 
       <NewDatasetDialog open={open} onClose={() => setOpen(false)} />
@@ -55,33 +132,69 @@ export default function DatasetsPage() {
   );
 }
 
-function DatasetCard({ d }: { d: Dataset }) {
+function DatasetRow({ d, canEdit }: { d: Dataset; canEdit: boolean }) {
+  const router = useRouter();
   return (
-    <Link href={`/datasets/${d.id}`} className="group flex flex-col rounded-xl border border-line bg-surface p-4 shadow-sm transition-all hover:-translate-y-px hover:border-line-strong hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
-        <span className="inline-flex size-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
-          <Database className="size-4" aria-hidden />
-        </span>
+    <tr className="border-t border-line align-top hover:bg-surface-2/50">
+      <td className={td}>
+        <Link href={`/datasets/${d.id}`} className="font-medium text-ink hover:text-accent hover:underline">
+          {d.name}
+        </Link>
         {d.public ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-ok-soft px-2 py-[3px] text-[11px] font-medium text-ok">
-            <Globe className="size-3" aria-hidden /> Public
+          <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-ok-soft px-1.5 py-[1px] text-[10.5px] font-medium text-ok">
+            <Globe className="size-2.5" aria-hidden /> Public
+          </span>
+        ) : null}
+        <span className="mt-0.5 block max-w-[420px] text-[12px] leading-snug text-muted">{d.description || `${d.fields.length} fields`}</span>
+      </td>
+      <td className={td}>
+        {d.agents?.length ? (
+          <span className="flex flex-col gap-0.5">
+            {d.agents.slice(0, 3).map((a) => (
+              <Link key={a.id} href={`/agents/${a.id}`} className="text-[12.5px] text-ink-2 hover:text-ink hover:underline">
+                {a.name}
+              </Link>
+            ))}
+            {d.agents.length > 3 ? <span className="text-[11.5px] text-muted">+{d.agents.length - 3} more</span> : null}
           </span>
         ) : (
-          <span className="rounded-full bg-surface-2 px-2 py-[3px] text-[11px] font-medium text-muted">Private</span>
+          <span className="text-[12px] text-muted">You (by hand or import)</span>
         )}
-      </div>
-      <p className="mt-4 text-[15px] font-semibold text-ink group-hover:text-accent">{d.name}</p>
-      <p className="mt-1 line-clamp-2 min-h-[2.6em] text-[12.5px] leading-snug text-ink-2">{d.description || <span className="text-muted">No description</span>}</p>
-      <div className="mt-4 flex items-center gap-3 border-t border-line pt-3 text-[12px] text-muted">
-        <span>
-          <span className="font-semibold text-ink tabular">{num(d.record_count)}</span> records
+      </td>
+      <td className={`${td} text-right font-semibold tabular text-ink`}>{num(d.record_count)}</td>
+      <td className={td}>
+        {d.sources?.length ? (
+          <span className="flex flex-col gap-0.5 text-[12px] text-ink-2">
+            {d.sources.slice(0, 2).map((s) => (
+              <span key={s.host}>
+                {s.host} <span className="text-muted">({num(s.records)})</span>
+              </span>
+            ))}
+            {(d.source_count ?? 0) > 2 ? <span className="text-[11.5px] text-muted">+{(d.source_count ?? 0) - 2} more sites</span> : null}
+          </span>
+        ) : (
+          <span className="text-[12px] text-muted">{d.record_count ? "Built by the agents" : "—"}</span>
+        )}
+      </td>
+      <td className={td}>
+        {d.last_record_at ? (
+          <span className="text-[12.5px] text-ink-2" title={dateTime(d.last_record_at)}>
+            {dateTime(d.last_record_at, "d MMM, HH:mm")}
+            <span className="block text-[11.5px] text-muted">{ago(d.last_record_at)}</span>
+          </span>
+        ) : (
+          <span className="text-[12px] text-muted">Empty until the next run</span>
+        )}
+      </td>
+      <td className={`${td} text-right whitespace-nowrap`}>
+        <span className="inline-flex items-center gap-1.5">
+          <Button size="xs" variant="ghost" icon={<Upload className="size-3" />} disabledReason={canEdit ? null : "You can't edit data"} onClick={() => router.push(`/datasets/${d.id}?import=1`)}>
+            Import
+          </Button>
+          <ExportMenu id={d.id} />
         </span>
-        <span>
-          <span className="font-semibold text-ink tabular">{d.fields.length}</span> fields
-        </span>
-        <span className="ml-auto">{ago(d.updated_at)}</span>
-      </div>
-    </Link>
+      </td>
+    </tr>
   );
 }
 
