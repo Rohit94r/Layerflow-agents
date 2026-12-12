@@ -147,7 +147,7 @@ function buildNav(opts: { admin: boolean }): NavEntry[] {
     ],
   });
   if (opts.admin)
-    nav.push({
+    nav.unshift({
       key: "platform",
       label: "Platform",
       icon: Shield,

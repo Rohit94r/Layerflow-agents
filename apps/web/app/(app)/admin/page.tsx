@@ -2,12 +2,12 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { Ban, CheckCircle2, Pencil, ShieldCheck } from "lucide-react";
+import { Ban, CheckCircle2, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Kpi, SearchInput, inr } from "@/components/platform/kit";
 import { Badge, Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Field, Input, PageHeader, PermissionDenied, Select, Skeleton, Tabs, Textarea, Toggle, type Tone, th, td } from "@/components/ui";
-import { get, put, patch } from "@/lib/api";
+import { del, get, put, patch } from "@/lib/api";
 import { ago, dateTime, num } from "@/lib/format";
 import { useAction, useDebounced } from "@/lib/hooks";
 import { useWorkspace } from "@/lib/workspace";
@@ -215,10 +215,32 @@ function UsersTab() {
     success: (_r, u) => (u.active ? `${u.email} disabled and signed out` : `${u.email} enabled`),
     invalidate: [["admin-users"]],
   });
+  const [toDelete, setToDelete] = useState<AdminUser | null>(null);
+  const remove = useAction((u: AdminUser) => del<{ workspaces_removed: number }>(`/admin/users/${u.id}`), {
+    success: (r, u) => `${u.email} deleted with ${r.workspaces_removed} workspace${r.workspaces_removed === 1 ? "" : "s"} and all their data`,
+    invalidate: [["admin-users"], ["admin-overview"], ["admin-subs"]],
+    onSuccess: () => setToDelete(null),
+  });
   const total = q.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / 25));
   return (
     <Card>
+      <Dialog
+        open={toDelete !== null}
+        onClose={() => setToDelete(null)}
+        title="Delete this user and all their data?"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setToDelete(null)}>Cancel</Button>
+            <Button variant="danger" loading={remove.isPending} onClick={() => toDelete && remove.mutate(toDelete)}>Delete everything</Button>
+          </>
+        }
+      >
+        <p className="text-[13px] text-ink-2">
+          {toDelete?.email} will be removed for good, together with their workspace, agents, runs, content, datasets, connections, leads and
+          API keys. This cannot be undone.
+        </p>
+      </Dialog>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
         <p className="text-[13.5px] font-semibold text-ink">{num(total)} users</p>
         <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="Search name or email…" className="w-64" />
@@ -276,6 +298,11 @@ function UsersTab() {
                     >
                       {u.active ? "Disable" : "Enable"}
                     </Button>
+                    {!u.is_platform_admin ? (
+                      <Button size="xs" variant="ghost" icon={<Trash2 className="size-3" />} onClick={() => setToDelete(u)}>
+                        Delete
+                      </Button>
+                    ) : null}
                   </td>
                 </tr>
               ))}

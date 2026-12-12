@@ -138,6 +138,9 @@ async def login(body: LoginIn, request: Request, response: Response, db: AsyncSe
     ).scalar_one_or_none()
     if user is None or not verify_password(user.password_hash, body.password):
         raise ApiError(401, "invalid_credentials", "Email or password is incorrect")
+    from aentazo.core.deps import promote_configured_admin
+
+    await promote_configured_admin(db, user)
     token, csrf = _open_session(db, user, request)
     # An invited member becomes active on first sign-in.
     for m in (await db.execute(select(Membership).where(Membership.user_id == user.id, Membership.status == "invited"))).scalars():

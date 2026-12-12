@@ -106,6 +106,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                     if any(imagematch.relevance(m, terms) >= min_relevance for m in found):
                         break  # the most specific query already found fitting pictures
                 usable = []
+                offtopic: list[dict[str, Any]] = []
                 for m in found:
                     m["license"] = normalize_license(m.get("license"))
                     m["open_license"] = imagematch.allowed_license(m["license"], require_open=True)
@@ -121,10 +122,21 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                     m["relevance"] = imagematch.relevance(m, terms)
                     if m["relevance"] < min_relevance:
                         rejected["off-topic"] += 1
+                        offtopic.append(m)
                         continue
                     usable.append(m)
                 usable.sort(key=lambda m: -m["relevance"])
-                for m in usable[: HASH_PER_SLOT * 2]:
+                # Second pass, only when nothing fit exactly: pictures that match half of what the slot asks for are
+                # better than a template, and the page words around the client's own pictures count too.
+                loose_pool: list[dict[str, Any]] = []
+                if not usable:
+                    kept = imagematch.library_matches(library, terms, min_relevance=max(0.12, min_relevance / 2), used=chosen_urls,
+                                                      loose=True)[:MAX_PER_SLOT]
+                    if kept:
+                        stats["own"] += 1
+                    else:
+                        loose_pool = sorted((m for m in offtopic if m["relevance"] >= max(0.12, min_relevance / 2)), key=lambda m: -m["relevance"])
+                for m in (usable + loose_pool)[: HASH_PER_SLOT * 2]:
                     try:
                         h = await call.tool("image.hash", summary=lambda r: {"hash": r.get("hash")}, url=m.get("thumb_url") or m["url"])
                         m["hash"] = h.get("hash")
@@ -139,8 +151,9 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                         break
                 if kept:
                     stats["stock"] += 1
-            if brand_fallback:
-                kept.append(render_candidate(slot, item, kit, site))  # last resort, also used when every upload fails
+            if brand_fallback or not kept:
+                # Every slot gets a picture: the branded template is the last resort and the safety net when an upload fails.
+                kept.append(render_candidate(slot, item, kit, site))
             candidates[sid] = kept
             if kept and kept[0].get("url"):
                 chosen_urls.add(kept[0]["url"])

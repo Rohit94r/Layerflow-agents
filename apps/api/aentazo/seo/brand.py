@@ -311,52 +311,124 @@ def _words(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", (text or "").lower()) if len(w) > 2]
 
 
-def image_library(pages: list[tuple[str, str]], limit: int = 200, min_width: int = 300) -> list[dict[str, Any]]:
-    """The site's own content pictures with what describes them (alt, file name, caption, nearby heading). Logos,
-    icons, sprites and tiny images are left out. Used to place the client's real photo when it fits a slot."""
+LAZY_ATTRS = ("src", "data-src", "data-lazy-src", "data-original", "data-lazy", "data-full", "data-large", "data-image", "data-img")
+BG_URL = re.compile(r"""url\(\s*['"]?([^'")\s]+)['"]?\s*\)""", re.I)
+
+
+def _best_srcset(raw: str | None) -> str | None:
+    """The widest candidate of a srcset ("a.jpg 400w, b.jpg 1200w" or "a.jpg 1x, b.jpg 2x")."""
+    best, size = None, -1.0
+    for part in (raw or "").split(","):
+        bits = part.strip().split()
+        if not bits:
+            continue
+        try:
+            n = float(re.sub(r"[^\d.]", "", bits[1]) or 0) if len(bits) > 1 else 0.0
+        except ValueError:
+            n = 0.0
+        if n >= size:
+            best, size = bits[0], n
+    return best
+
+
+def _jsonld_images(tree: Any) -> list[str]:
+    import json
+
+    found: list[str] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for k, v in node.items():
+                if k in ("image", "thumbnailUrl", "contentUrl") and isinstance(v, str):
+                    found.append(v)
+                elif k in ("image", "primaryImageOfPage") and isinstance(v, (dict, list)):
+                    walk(v)
+                    if isinstance(v, dict) and isinstance(v.get("url"), str):
+                        found.append(v["url"])
+                    if isinstance(v, list):
+                        found.extend(x for x in v if isinstance(x, str))
+                else:
+                    walk(v)
+        elif isinstance(node, list):
+            for x in node:
+                walk(x)
+
+    for raw in tree.xpath("//script[@type='application/ld+json']/text()"):
+        try:
+            walk(json.loads(str(raw)))
+        except ValueError:
+            continue
+    return found
+
+
+def image_library(pages: list[tuple[str, str]], limit: int = 300, min_width: int = 300) -> list[dict[str, Any]]:
+    """The site's own content pictures with what describes them (alt, file name, caption, nearby heading, and the page's
+    own title/H1 when the picture itself says nothing). Read from <img> (any lazy-load attribute, widest srcset
+    candidate), <picture><source>, og:image / twitter:image, JSON-LD images and inline CSS backgrounds. Logos, icons,
+    sprites and tiny images are left out. Used to place the client's real photo when it fits a slot."""
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for url, html in pages:
         tree = parse_html(html)
-        for img in tree.xpath("//img | //meta[@property='og:image']"):
-            if img.tag == "meta":
-                src, alt = img.get("content"), ""
+        page_title = normalize_space(" ".join(tree.xpath("//title//text()")))[:140]
+        page_h1 = normalize_space(" ".join(tree.xpath("(//h1)[1]//text()")))[:140]
+        page_words = _words(f"{page_h1} {page_title}")
+        slug_words = _words(re.sub(r"[-_/]+", " ", urlsplit(url).path))
+        raw: list[tuple[Any, str | None, str, int, int]] = []  # (element, src, alt, width, height)
+        for el in tree.xpath("//img | //picture | //meta[@property='og:image' or @name='twitter:image' or @property='og:image:secure_url'] "
+                             "| //link[@rel='image_src'] | //*[@style[contains(., 'url(')]]"):
+            if el.tag == "meta":
+                raw.append((el, el.get("content"), "", 0, 0))
+            elif el.tag == "link":
+                raw.append((el, el.get("href"), "", 0, 0))
+            elif el.tag == "picture":
+                src = _best_srcset(next((x for x in el.xpath(".//source/@srcset | .//source/@data-srcset")), None))
+                img = next(iter(el.xpath(".//img")), None)
+                if src:  # the picture's best source; the <img> inside is kept only as a description
+                    raw.append((img if img is not None else el, src, normalize_space((img.get("alt") if img is not None else "") or ""), 0, 0))
+            elif el.tag == "img":
+                if next(el.iterancestors("picture"), None) is not None:
+                    continue  # read through its <picture>, which holds the widest source
+                src = _best_srcset(el.get("srcset") or el.get("data-srcset"))
+                if not src:
+                    src = next((el.get(a) for a in LAZY_ATTRS if el.get(a) and not str(el.get(a)).startswith("data:")), None)
+                try:
+                    w = int(re.sub(r"\D", "", str(el.get("width") or "")) or 0)
+                    h = int(re.sub(r"\D", "", str(el.get("height") or "")) or 0)
+                except ValueError:
+                    w = h = 0
+                raw.append((el, src, normalize_space(el.get("alt") or el.get("title") or ""), w, h))
             else:
-                src = img.get("src") or img.get("data-src") or img.get("data-lazy-src")
-                srcset = img.get("srcset") or img.get("data-srcset")
-                if srcset:
-                    best = sorted(((p.strip().split() + ["0w"])[:2] for p in srcset.split(",") if p.strip()),
-                                  key=lambda t: int(re.sub(r"\D", "", t[1]) or 0))
-                    if best:
-                        src = best[-1][0]
-                alt = normalize_space(img.get("alt") or img.get("title") or "")
+                m = BG_URL.search(el.get("style") or "")
+                if m:
+                    raw.append((el, m.group(1), normalize_space(el.get("aria-label") or el.get("title") or ""), 0, 0))
+        for src in _jsonld_images(tree):
+            raw.append((None, src, "", 0, 0))
+        for img, src, alt, w, h in raw:
             if not src or src.startswith("data:"):
                 continue
-            full = urljoin(url, src).split("#")[0]
-            if full in seen or LIB_SKIP.search(full) or LIB_SKIP.search(alt or "_"):
+            full = urljoin(url, src.strip()).split("#")[0]
+            if not full.startswith("http") or full in seen or LIB_SKIP.search(full) or LIB_SKIP.search(alt or "_"):
                 continue
-            try:
-                w = int(re.sub(r"\D", "", str(img.get("width") or "")) or 0)
-                h = int(re.sub(r"\D", "", str(img.get("height") or "")) or 0)
-            except ValueError:
-                w = h = 0
             if w and w < min_width:
                 continue
-            caption = ""
-            fig = next((a for a in img.iterancestors("figure")), None)
-            if fig is not None:
-                caption = normalize_space(" ".join(fig.xpath(".//figcaption//text()")))
-            heading = ""
-            prev = img.xpath("preceding::*[self::h1 or self::h2 or self::h3][1]")
-            if prev:
-                heading = normalize_space(prev[0].text_content())[:120]
+            caption = heading = ""
+            if img is not None and img.tag in ("img", "div", "section", "span", "a"):
+                fig = next((a for a in img.iterancestors("figure")), None)
+                if fig is not None:
+                    caption = normalize_space(" ".join(fig.xpath(".//figcaption//text()")))
+                prev = img.xpath("preceding::*[self::h1 or self::h2 or self::h3][1]")
+                if prev:
+                    heading = normalize_space(prev[0].text_content())[:120]
             name = re.sub(r"[-_]+", " ", unquote(urlsplit(full).path.rsplit("/", 1)[-1]).rsplit(".", 1)[0])
-            words = list(dict.fromkeys(_words(alt) + _words(caption) + _words(name) + _words(heading)))
+            own = list(dict.fromkeys(_words(alt) + _words(caption) + _words(name)))
+            words = list(dict.fromkeys(own + _words(heading) + page_words + slug_words))
             if not words:
                 continue
             seen.add(full)
-            out.append({"url": full, "alt": alt or caption, "page": url, "caption": caption, "heading": heading, "file_words": _words(name),
-                        "words": words[:30], "width": w or None, "height": h or None})
+            out.append({"url": full, "alt": alt or caption or page_h1, "page": url, "caption": caption, "heading": heading or page_h1,
+                        "file_words": _words(name), "words": words[:40], "own_words": own[:20], "width": w or None, "height": h or None})
             if len(out) >= limit:
                 return out
+    return out
     return out

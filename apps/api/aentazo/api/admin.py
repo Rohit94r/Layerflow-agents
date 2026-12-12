@@ -186,6 +186,59 @@ async def admin_patch_user(user_id: str, body: UserPatch, principal: Principal =
     return {"id": str(u.id), "active": u.active}
 
 
+async def purge_tenant(db: AsyncSession, tenant_id) -> None:
+    """Delete every row that belongs to a workspace, then the workspace itself. Goes through the metadata so tables
+    without a foreign key (job events, execution events, ...) are cleaned too, and new tables are covered automatically."""
+    from sqlalchemy import delete
+
+    from aentazo.core.db import Base
+
+    for table in reversed(Base.metadata.sorted_tables):
+        if table.name != "tenants" and "tenant_id" in table.c:
+            await db.execute(delete(table).where(table.c.tenant_id == tenant_id))
+    await db.execute(delete(Tenant).where(Tenant.id == tenant_id))
+
+
+@router.delete("/users/{user_id}")
+async def admin_delete_user(user_id: str, principal: Principal = Depends(platform_admin), db: AsyncSession = Depends(get_db)):
+    """Remove a user and everything that is theirs: sessions, memberships and every workspace only they use
+    (agents, runs, content, datasets, connections, leads, keys, audit log). Workspaces shared with other people stay."""
+    import uuid
+
+    from sqlalchemy import delete
+
+    try:
+        uid = uuid.UUID(user_id)
+    except ValueError as exc:
+        raise not_found("user") from exc
+    u = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
+    if u is None:
+        raise not_found("user")
+    if u.id == principal.user.id:
+        raise ApiError(400, "cannot_delete_self", "You can't delete your own account")
+    if u.is_platform_admin:
+        raise ApiError(400, "cannot_delete_admin", "Platform admins can't be deleted here")
+    email, home = u.email, u.tenant_id
+
+    member_of = list((await db.execute(select(Membership.tenant_id).where(Membership.user_id == u.id))).scalars())
+    purge: list = []
+    for tid in set(member_of) | {home}:
+        others_member = (await db.execute(select(func.count()).select_from(Membership).where(
+            Membership.tenant_id == tid, Membership.user_id != u.id, Membership.status == "active"))).scalar_one()
+        others_home = (await db.execute(select(func.count()).select_from(User).where(User.tenant_id == tid, User.id != u.id))).scalar_one()
+        if not others_member and not others_home:
+            purge.append(tid)
+    audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="user.deleted", entity="user",
+          entity_id=uid, detail={"email": email, "workspaces_removed": len(purge)})
+    await db.execute(delete(Session).where(Session.user_id == u.id))
+    await db.execute(delete(Membership).where(Membership.user_id == u.id))
+    await db.execute(delete(User).where(User.id == u.id))
+    for tid in purge:
+        await purge_tenant(db, tid)
+    await db.commit()
+    return {"deleted": True, "email": email, "workspaces_removed": len(purge)}
+
+
 def _sub_row(t: Tenant, owner: User | None, runs_24h: int, members: int) -> dict[str, Any]:
     sub = subscription_of(t)
     return {"slug": t.slug, "name": t.name, "status": t.status or "active", "plan": t.plan or "free", "source": sub["source"],

@@ -79,5 +79,5 @@ async def test_geo_location_skips_a_saas_site_without_cities(tenant):
         m = get_registry().get("geo_location")
         call = AgentCall(rctx=rctx, manifest=m, primary=m, config=c, budget=Budget(limits=m.budgets.as_dict(), label=m.name), shared={}, scratch={}, path="1.2")
         out = await geo_location.run(call, [])
-    assert out == []
+    assert len(out) == 1 and out[0].data["kind"] == "location_skipped", "never a silent 0 items"
     assert "not city-based" in rctx.outputs["report"] and "Software / app product" in rctx.outputs["report"]

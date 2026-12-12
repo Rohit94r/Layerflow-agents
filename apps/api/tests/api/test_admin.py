@@ -101,3 +101,54 @@ async def test_custom_limits_and_full_access(admin):
         await db.commit()
         t = (await db.execute(select(Tenant).where(Tenant.slug == "acme"))).scalar_one()
         assert limits_of(t)["concurrent_runs"] == 2, "full access ended: back to the Free plan's limits"
+
+
+async def test_configured_email_becomes_platform_admin_on_sign_in(client, monkeypatch):
+    from aentazo.core.config import reset_settings_cache
+    from aentazo.models import User
+    from tests.conftest import ADMIN_EMAIL
+
+    monkeypatch.setenv("PLATFORM_ADMIN_EMAILS", f"someone@else.example, {ADMIN_EMAIL.upper()}")
+    reset_settings_cache()
+    try:
+        from tests.conftest import login
+
+        await login(client)
+        me = (await client.get(f"{API}/auth/me")).json()
+        assert me["user"]["is_platform_admin"] is True
+        assert (await client.get(f"{API}/admin/overview")).status_code == 200
+    finally:
+        monkeypatch.undo()
+        reset_settings_cache()
+    async with session_factory()() as db:
+        assert (await db.execute(select(User).where(User.email == ADMIN_EMAIL))).scalar_one().is_platform_admin is True
+
+
+async def test_deleting_a_user_removes_their_workspace_and_all_its_data(authed):
+    from aentazo.core.security import hash_password
+    from aentazo.models import Agent, AuditLog, Membership, Session, User
+
+    async with session_factory()() as db:
+        for u in (await db.execute(select(User).where(User.role == "owner"))).scalars():
+            u.is_platform_admin = True
+        t = Tenant(slug="victim", name="Victim Co", plan="free", settings={})
+        db.add(t)
+        await db.flush()
+        u = User(tenant_id=t.id, email="victim@example.com", name="V", role="owner", password_hash=hash_password("x" * 12))
+        db.add(u)
+        await db.flush()
+        db.add(Membership(user_id=u.id, tenant_id=t.id, role="owner", status="active"))
+        db.add(AuditLog(tenant_id=t.id, actor_type="user", actor_id=str(u.id), action="x", entity="y"))
+        await db.commit()
+        uid, tid = str(u.id), t.id
+    r = await authed.delete(f"{API}/admin/users/{uid}")
+    assert r.status_code == 200 and r.json()["workspaces_removed"] == 1
+    async with session_factory()() as db:
+        assert (await db.execute(select(User).where(User.email == "victim@example.com"))).first() is None
+        assert (await db.execute(select(Tenant).where(Tenant.id == tid))).first() is None
+        assert (await db.execute(select(AuditLog).where(AuditLog.tenant_id == tid))).first() is None
+        assert (await db.execute(select(Membership).where(Membership.tenant_id == tid))).first() is None
+        assert (await db.execute(select(Tenant).where(Tenant.slug == "acme"))).first() is not None, "other workspaces stay"
+    assert (await authed.delete(f"{API}/admin/users/{uid}")).status_code == 404
+    me = (await authed.get(f"{API}/auth/me")).json()["user"]
+    assert (await authed.delete(f"{API}/admin/users/{me['id']}")).status_code == 400, "no self-delete"

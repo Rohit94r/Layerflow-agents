@@ -34,16 +34,17 @@ async def test_open_licences_only_relevant_only_no_reuse_and_branded_fallback(te
     assert check_output(call.manifest, out) == []
 
 
-async def test_without_branded_fallback_an_unfitting_slot_stays_empty_with_reason(tenant):
+async def test_every_slot_gets_a_picture_even_with_the_branded_fallback_switched_off(tenant):
+    """An article never goes out with a missing image: with `brand_fallback` off, a slot that nothing fits still gets the
+    branded picture, and no real off-topic photo is used."""
     item = FlowItem(title="Best BTech Colleges in Pune", data={"keyword": "best btech colleges in pune", "image_slots": [dict(s) for s in SLOTS]})
     config = {"image_providers": ["openverse", "wikimedia"], "require_open_license": True, "brand_fallback": False}
     async with agent_call(tenant, "image_search", config=config) as call:
         out = await run_agent(call, [item])
     cands = out[0].data["image_candidates"]
-    assert cands["hero"] and cands["hero"][0]["url"] != (cands["s2"] or [{"url": None}])[0]["url"]
-    empty = {n["slot"]: n for n in out[0].data["no_image"]}
-    assert cands["s3"] == [] and "s3" in empty and "no fitting free-to-use image" in empty["s3"]["reason"]
-    assert "off-topic" in empty["s2"]["reason"], "the reason says pictures were rejected as off-topic"
+    assert all(cands[sid] for sid in ("hero", "s2", "s3")), "no slot is left empty"
+    assert cands["s3"][0]["source"] == "brand_template"
+    assert out[0].data["no_image"] == []
 
 
 async def test_own_website_photo_wins_when_it_matches(tenant):

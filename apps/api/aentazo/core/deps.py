@@ -70,6 +70,18 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+def configured_admin_emails() -> set[str]:
+    return {e.strip().lower() for e in (get_settings().platform_admin_emails or "").split(",") if e.strip()}
+
+
+async def promote_configured_admin(db: AsyncSession, user: User) -> bool:
+    """Accounts listed in PLATFORM_ADMIN_EMAILS are always platform admins. Returns True when the row changed."""
+    if not user.is_platform_admin and (user.email or "").lower() in configured_admin_emails():
+        user.is_platform_admin = True
+        return True
+    return False
+
+
 async def current_principal(request: Request, db: AsyncSession = Depends(get_db)) -> Principal:
     settings = get_settings()
 
@@ -98,6 +110,8 @@ async def current_principal(request: Request, db: AsyncSession = Depends(get_db)
     sess, user = row
     if sess.expires_at < utcnow() or not user.active:
         raise ApiError(401, "unauthenticated", "Session expired")
+    if await promote_configured_admin(db, user):
+        await db.commit()
 
     if request.method not in SAFE_METHODS:
         header = request.headers.get(CSRF_HEADER, "")

@@ -76,3 +76,17 @@ async def test_image_render_tool_stores_the_picture_in_the_media_folder(tenant):
     assert out["url"].endswith(".png") and "/media/brand-" in out["url"]
     assert Path(out["path"]).is_file() and out["primary"] == "#0e7490"
     assert out["font"], "the font used (brand font or the system fallback) is recorded"
+
+
+def test_image_library_reads_picture_sources_lazy_images_json_ld_and_undescribed_pictures():
+    html = """<html><head><title>Chemistry lab | Campus</title>
+    <script type="application/ld+json">{"@type":"Article","image":["/img/ld-hero.jpg"]}</script></head><body><h1>Our chemistry lab</h1>
+    <picture><source srcset="/img/lab-400.jpg 400w, /img/lab-1600.jpg 1600w"><img alt="Students at the bench" src="/img/lab-400.jpg"></picture>
+    <img data-original="/img/IMG_2031.jpg" width="900">
+    <div style="background-image:url('/img/banner-campus.jpg')"></div></body></html>"""
+    lib = brand.image_library([("https://x.example/labs", html)])
+    urls = [i["url"] for i in lib]
+    assert "https://x.example/img/lab-1600.jpg" in urls and "https://x.example/img/lab-400.jpg" not in urls, "widest <picture> source"
+    assert "https://x.example/img/ld-hero.jpg" in urls and "https://x.example/img/banner-campus.jpg" in urls
+    raw = next(i for i in lib if i["url"].endswith("IMG_2031.jpg"))
+    assert "chemistry" in raw["words"], "a picture with no description inherits the page's words"

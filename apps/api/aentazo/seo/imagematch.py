@@ -141,13 +141,17 @@ def allowed_license(license: str | None, *, require_open: bool) -> bool:
     return is_open(license) or str(license or "").lower() in FREE_COMMERCIAL
 
 
-def library_matches(library: list[dict[str, Any]], terms: list[str], *, min_relevance: float, used: set[str]) -> list[dict[str, Any]]:
-    """The client's own pictures that fit the terms, best first (never one already used in this article)."""
+def library_matches(library: list[dict[str, Any]], terms: list[str], *, min_relevance: float, used: set[str],
+                    loose: bool = False) -> list[dict[str, Any]]:
+    """The client's own pictures that fit the terms, best first (never one already used in this article).
+    Strict: only what describes the picture itself (alt, caption, file name). `loose` also counts the words of the page
+    and heading it sits on, for the second pass when nothing described the slot exactly."""
     scored = []
     for img in library or []:
         if not isinstance(img, dict) or not img.get("url") or img["url"] in used:
             continue
-        score = relevance(img, terms)
+        view = img if loose or not img.get("own_words") else {**img, "words": img["own_words"], "heading": ""}
+        score = relevance(view, terms)
         if score >= min_relevance:
             scored.append((score, img))
     scored.sort(key=lambda t: -t[0])

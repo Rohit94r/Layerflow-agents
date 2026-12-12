@@ -102,6 +102,8 @@ class Settings(BaseSettings):
     # CSRF/rate-limit/session checks are skipped. Never enable on a shared or public host.
     disable_auth: bool = False
     admin_email: str = ""
+    # Comma-separated emails that are always platform admins (the admin console + every workspace), applied on sign-in.
+    platform_admin_emails: str = "rjdhav67@gmail.com"
     # "Continue with Google" (OAuth 2.0 authorization-code flow). Leave empty to hide the button.
     # Authorized redirect URI to register in Google Cloud Console: <APP_BASE_URL>/api/v1/auth/google/callback
     google_client_id: str = ""

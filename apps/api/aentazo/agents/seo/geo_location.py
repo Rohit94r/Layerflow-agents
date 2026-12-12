@@ -99,7 +99,9 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         call.notes.append(why)
         call.output("report", "# Location pages\n\n" + why)
         call.shared["locations"] = {"skipped": True}
-        return []
+        # One visible result instead of "0 items": the step ran and decided, and says why.
+        return [FlowItem(title="Location pages: not needed for this site", text=why, url=site or None,
+                         data={"kind": "location_skipped", "status": "skipped", "reason": why, "passthrough": False})]
 
     tgt = geopages.targets(configured=configured, profile_cities=profile_cities, answer_cities=answer_cities, existing=list(inv),
                            local=local, expand_big=bool(call.setting("expand_big_cities", True)),
@@ -175,6 +177,12 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         out.append(FlowItem(title=f"{p['city_name']}: {'new page' if p['status'] == 'ready' else 'opportunity'}", url=p["url"], data={
             "city": p["city"], "status": "planned" if p["status"] == "ready" else "opportunity", "url": p["url"], "score": None,
             "findings": [], "plan": p, "kind": "location_plan"}))
+    if not out:
+        msg = ("No city pages found and no target cities yet. Add the cities you serve in this agent's settings (or in the onboarding "
+               "wizard) and run again.")
+        call.notes.append(msg)
+        out.append(FlowItem(title="Location pages: add your cities", text=msg, url=site or None,
+                            data={"kind": "location_skipped", "status": "skipped", "reason": msg}))
     if out:
         out[0].data["fix_prompt"] = prompt
         out[0].data["sitemap_xml"] = sitemap
