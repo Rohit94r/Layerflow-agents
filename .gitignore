@@ -62,3 +62,7 @@ apps/web/playwright-report/
 *.db-journal
 *.db-wal
 *.db-shm
+
+# Local only: landing page source repo (synced into apps/web/public/landing) and graphify output
+anetazo/
+graphify-out/
