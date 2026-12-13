@@ -11,16 +11,13 @@ from pathlib import Path
 from fastapi import FastAPI, Request, Response
 from fastapi.staticfiles import StaticFiles
 
-from aentazo.core.config import get_settings
-from aentazo.core.db import dispose_engine, get_engine
-from aentazo.core.errors import install_error_handlers
-from aentazo.core.logging import configure_logging, request_id_var
 from aentazo.api import (
     admin,
     agents,
     auth,
     connections,
     content,
+    dashboard,
     datasets,
     health,
     integrations,
@@ -32,6 +29,10 @@ from aentazo.api import (
     teams,
     workspaces,
 )
+from aentazo.core.config import get_settings
+from aentazo.core.db import dispose_engine, get_engine
+from aentazo.core.errors import install_error_handlers
+from aentazo.core.logging import configure_logging, request_id_var
 
 PUBLIC_PREFIX = "/api/public/"
 PUBLIC_CORS = {
@@ -99,7 +100,7 @@ def create_app() -> FastAPI:
     prefix = "/api/v1"
     # Dashboard API (session cookie + CSRF): accounts, workspaces, agents, rooms, workflows, data, integrations, ops.
     for r in (health.router, auth.router, admin.router, settings.router, workspaces.router, agents.router, teams.router, pipelines.router,
-              content.router, datasets.router, connections.router, integrations.router, ops.router, research.router):
+              content.router, datasets.router, connections.router, integrations.router, ops.router, research.router, dashboard.router):
         app.include_router(r, prefix=prefix)
     # Workspace brain (memory, skills, chat agent). An import error inside it must surface, so only its absence is checked.
     import importlib.util

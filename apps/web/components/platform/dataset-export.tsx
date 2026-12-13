@@ -29,6 +29,12 @@ export function ExportMenu({ id, size = "xs" }: { id: string; size?: "xs" | "sm"
               {label}
             </a>
           ))}
+          <a href={`/datasets/${id}/report?print=1`} onClick={() => setOpen(false)} className="rounded-md px-2.5 py-1.5 text-[12.5px] text-ink hover:bg-surface-2">
+            PDF (with pictures)
+          </a>
+          <a href={`/datasets/${id}/report`} onClick={() => setOpen(false)} className="rounded-md px-2.5 py-1.5 text-[12.5px] text-ink hover:bg-surface-2">
+            View as cards
+          </a>
         </span>
       ) : null}
     </span>

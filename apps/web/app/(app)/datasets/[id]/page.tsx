@@ -1,7 +1,7 @@
 "use client";
 
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, ExternalLink, FileUp, Globe, Plus, Trash2, Upload } from "lucide-react";
+import { ArrowDown, ArrowLeft, LayoutGrid, ArrowUp, ChevronLeft, ChevronRight, ChevronsUpDown, ExternalLink, FileUp, Globe, Plus, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -98,6 +98,9 @@ function DatasetDetail({ ds }: { ds: Dataset }) {
             <Button icon={<Upload className="size-3.5" />} onClick={() => setImportOpen(true)} disabledReason={denied}>
               Import
             </Button>
+            <Link href={`/datasets/${ds.id}/report`}>
+              <Button icon={<LayoutGrid className="size-3.5" />}>Cards & pictures</Button>
+            </Link>
             <ExportMenu id={ds.id} size="sm" />
             <Button variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setEditing("new")} disabledReason={denied}>
               Add record

@@ -484,3 +484,14 @@ button.chip:hover {
   font-size: 12px;
   color: var(--muted);
 }
+
+/* "Save as PDF" (browser print): white page, no app chrome, no clipped tables, pictures kept. */
+@media print {
+  @page { margin: 12mm; }
+  html, body { background: #fff !important; }
+  .lf-print-hide, [role="dialog"] { display: none !important; }
+  table { page-break-inside: auto; }
+  tr, li, figure, img { break-inside: avoid; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .overflow-x-auto, .overflow-y-auto, .overflow-hidden { overflow: visible !important; }
+}

@@ -117,6 +117,7 @@ function buildNav(opts: { admin: boolean }): NavEntry[] {
       icon: Database,
       items: [
         { href: "/datasets", label: "Datasets", icon: Database },
+        { href: "/collected", label: "What we collected", icon: ImageIcon },
         { href: "/assistant", label: "Assistant", icon: MessagesSquare },
       ],
     },
@@ -507,7 +508,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1">
-        <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-line bg-bg md:flex">{sidebarInner}</aside>
+        <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-line bg-bg md:flex print:hidden">{sidebarInner}</aside>
         {mobileNav ? (
           <div className="fixed inset-0 z-[75] md:hidden" onMouseDown={(e) => e.target === e.currentTarget && setMobileNav(false)}>
             <div className="absolute inset-0 bg-black/30" onClick={() => setMobileNav(false)} />
@@ -520,7 +521,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </div>
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-40 flex h-12 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md md:px-5">
+          <header className="sticky top-0 z-40 flex h-12 items-center gap-2 border-b border-line bg-bg/85 px-4 backdrop-blur-md md:px-5 print:hidden">
             <button type="button" onClick={() => setMobileNav(true)} className="rounded-lg p-1.5 text-ink-2 hover:bg-surface-2 md:hidden" aria-label="Open menu">
               <Menu className="size-4" />
             </button>
