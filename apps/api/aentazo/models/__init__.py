@@ -7,7 +7,7 @@
     aentazo.brain.models: the workspace brain (memories, skills, chat sessions) — imported here so the tables exist
 """
 
-from aentazo.models.ops import AuditLog, Job, JobEvent, ModelRun, WorkerHeartbeat
+from aentazo.models.ops import AuditLog, Job, JobEvent, ModelRun, SiteBooking, WorkerHeartbeat
 from aentazo.models.platform import (
     Agent,
     AgentVersion,
@@ -49,6 +49,7 @@ __all__ = [
     "PipelineVersion",
     "PromptVersion",
     "Session",
+    "SiteBooking",
     "Tenant",
     "UsageCounter",
     "User",

@@ -237,41 +237,9 @@ fieldset > .bk-h + .bk-sub { margin: -8px 0 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .bk[open], .bk[open]::backdrop, .bk-body, .bk-chip, .bk-times.is-new, .bk-pop { animation: none !important; } }
 
-/* ---------- Booking dialog on dark surfaces ---------- */
-.bk {
-  --c-white: #1f2937;
-  --c-primary: #fff;
-  --c-muted: rgba(255, 255, 255, 0.66);
-  --c-outline-variant: rgba(255, 255, 255, 0.12);
-  --c-outline: rgba(255, 255, 255, 0.26);
-  --c-surface-low: #1f2937;
-  --c-secondary: #10b981;
-  --c-secondary-container: rgba(16, 185, 129, 0.16);
-  --c-on-secondary-container: #a7f3d0;
-  --c-emerald-100: rgba(16, 185, 129, 0.22);
-  --c-emerald-200: rgba(16, 185, 129, 0.5);
-  --c-gray-500: rgba(255, 255, 255, 0.45);
-  --c-surface-container: rgba(255, 255, 255, 0.08);
-  --c-primary-container: #000;
-  --c-error: #f87171;
-  --c-error-border: rgba(248, 113, 113, 0.4);
-  --c-error-container: rgba(127, 29, 29, 0.35);
-  --c-on-error-container: #fecaca;
-  color-scheme: dark;
-  background: #111827;
-  font-family: var(--font-body);
-}
-.bk .bk-foot { background: #111827; }
-.bk .bk-btn { background-color: var(--az-emerald); color: #fff; }
-.bk .bk-btn:hover { background-color: var(--az-emerald-hover); }
-.bk .bk-btn:disabled { background-color: rgba(255, 255, 255, 0.14); color: rgba(255, 255, 255, 0.6); }
-.bk-tz select {
-  -webkit-appearance: none;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-}
-.bk select option { background: #1f2937; color: #fff; }
+/* ---------- Booking dialog: details step ---------- */
+.bk .bk-btn { background-color: var(--az-emerald, #059669); color: #fff; }
+.bk .bk-btn:hover { background-color: var(--az-emerald-hover, #047857); }
 .bk-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
 .bk-field { min-width: 0; }
 .bk-lab { font-size: 14px; font-weight: 600; line-height: 20px; color: var(--c-primary); }
@@ -279,11 +247,11 @@ fieldset > .bk-h + .bk-sub { margin: -8px 0 16px; }
 .bk-opt { font-weight: 400; color: var(--c-muted); }
 .bk-textarea { resize: vertical; }
 .bk-more-body { display: flex; flex-direction: column; gap: 0.75rem; padding: 4px 12px 12px; }
-.bk-segs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--c-outline-variant); border-radius: 999px; background: #111827; }
+.bk-segs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border: 1px solid var(--c-outline-variant); border-radius: 999px; background: var(--c-surface-low); }
 .bk-chiprow { display: flex; flex-wrap: wrap; gap: 6px; }
 .bk-trap { display: none; }
 .bk-note { font-size: 12px; line-height: 16px; color: var(--c-muted); }
-.bk-done strong { color: #fff; }
+.bk-done strong { color: var(--c-primary); }
 
 @media screen and (max-width: 479px) {
   .bk-grid2 { grid-template-columns: minmax(0, 1fr); }

@@ -92,6 +92,14 @@ class Settings(BaseSettings):
     fetch_allow_private: bool = False
     # Self-service sign-up (POST /auth/register). Off by default: the operator invites workspaces instead.
     allow_signup: bool = False
+    # Website bookings (POST /api/public/v1/site/bookings): the team is emailed each booking and the visitor gets a
+    # confirmation. Empty SMTP host = bookings are still stored (Admin > bookings) but no email is sent.
+    booking_notify_email: str = ""  # comma-separated; empty = the platform admin emails
+    booking_smtp_host: str = ""
+    booking_smtp_port: int = 587
+    booking_smtp_user: str = ""
+    booking_smtp_password: str = ""
+    booking_smtp_from: str = ""  # sender address; empty = the SMTP user
     public_api_rate_per_min: int = 120
     public_chat_rate_per_min: int = 20
 

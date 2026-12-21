@@ -56,12 +56,12 @@
               <a href="#investments" class="menu-item w-nav-link">Investments</a>
             </div>
             <div class="desctop-none">
-              <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="https://agents.layerflow.dev/connections" class="nav-button w-button">Connect us</a></div>
+              <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="#contact" data-book="Consultation" class="nav-button w-button">Contact us</a></div>
             </div>
           </nav>
           <div id="w-node-_079b2d80-6659-846f-3a5f-b05ba37ab98e-a37ab965" class="menu-button w-nav-button"><img src="assets/media/66af9b6b7b2fd666709aa861_menu_24dp_5F6368_FILL0_wght400_GRAD0_opsz24-2-9098541c.svg" loading="lazy" alt="" class="hamburger-icon"/><img src="assets/media/66af9b6bd9a9003eed3c9a62_menu_24dp_5F6368_FILL0_wght400_GRAD0_opsz24-2-1--3ab24d70.svg" loading="lazy" alt="" class="cross-icon"/></div>
           <div id="w-node-_079b2d80-6659-846f-3a5f-b05ba37ab990-a37ab965" class="navbar-button-wrapper">
-            <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="https://agents.layerflow.dev/connections" class="nav-button w-button">Connect us</a></div>
+            <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="#contact" data-book="Consultation" class="nav-button w-button">Contact us</a></div>
           </div>
         </div>
       </div>
@@ -160,7 +160,7 @@
           </a>
         </article>
         <article class="az-tile az-tile--wide az-reveal" id="investments" style="--az-delay:.08s">
-          <a href="#contact" class="az-tile-link">
+          <a href="#contact" data-book="Consultation" class="az-tile-link">
             <img class="az-tile-img" src="assets/media/anetazo/tile-invest-800.jpg" srcset="assets/media/anetazo/tile-invest-800.jpg 800w, assets/media/anetazo/tile-invest-1400.jpg 1400w" sizes="(min-width: 992px) 58vw, (min-width: 768px) 50vw, 100vw" width="1400" height="933" loading="lazy" alt=""/>
             <span class="az-tile-body">
               <span class="az-tile-meta"><b>04</b>Investment</span>
@@ -407,12 +407,12 @@
               <a href="#investments" class="menu-item w-nav-link">Investments</a>
             </div>
             <div class="desctop-none">
-              <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="https://agents.layerflow.dev/connections" class="nav-button w-button">Connect us</a></div>
+              <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="#contact" data-book="Consultation" class="nav-button w-button">Contact us</a></div>
             </div>
           </nav>
           <div id="w-node-_079b2d80-6659-846f-3a5f-b05ba37ab98e-a37ab965" class="menu-button w-nav-button"><img src="assets/media/66af9b6b7b2fd666709aa861_menu_24dp_5F6368_FILL0_wght400_GRAD0_opsz24-2-9098541c.svg" loading="lazy" alt="" class="hamburger-icon"/><img src="assets/media/66af9b6bd9a9003eed3c9a62_menu_24dp_5F6368_FILL0_wght400_GRAD0_opsz24-2-1--3ab24d70.svg" loading="lazy" alt="" class="cross-icon"/></div>
           <div id="w-node-_079b2d80-6659-846f-3a5f-b05ba37ab990-a37ab965" class="navbar-button-wrapper">
-            <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="https://agents.layerflow.dev/connections" class="nav-button w-button">Connect us</a></div>
+            <div class="navbar-button-component"><a href="#journey" class="button-nav w-button">Our journey</a><a href="#contact" data-book="Consultation" class="nav-button w-button">Contact us</a></div>
           </div>
         </div>
       </div>
@@ -469,81 +469,52 @@
         <p id="bk-error" class="bk-alert" role="alert" hidden></p>
       </div>
 
-      <!-- Step 2: booked; now ask about the business (optional) -->
+      <!-- Step 2: who is booking: name, email and phone are required -->
       <div id="bk-s2" class="bk-body" hidden>
         <div id="bk-booked" class="bk-booked" tabindex="-1">
           <span class="material-symbols-outlined bk-pop" style="font-variation-settings:'FILL' 1" aria-hidden="true">check_circle</span>
-          <p><strong id="bk-booked-slot"></strong><br>We’ll send the Google Meet link to <strong id="bk-booked-to"></strong>.</p>
-        </div>
-        <div>
-          <h3 class="bk-h">Help us prepare</h3>
-          <p class="bk-sub">A few details so the call covers your business, not a generic tour. You can skip this.</p>
-        </div>
-        <div class="bk-grid2">
-          <div class="bk-field">
-            <label for="bk-name" class="bk-lab">Full name</label>
-            <input id="bk-name" name="name" type="text" autocomplete="name" required aria-describedby="bk-name-err" class="cf-input">
-            <p id="bk-name-err" class="cf-err" hidden></p>
-          </div>
-          <div class="bk-field">
-            <label for="bk-company" class="bk-lab">Company</label>
-            <input id="bk-company" name="company" type="text" autocomplete="organization" required aria-describedby="bk-company-err" class="cf-input">
-            <p id="bk-company-err" class="cf-err" hidden></p>
-          </div>
+          <p><strong id="bk-booked-slot"></strong><br>Add your details to confirm. We’ll send the Google Meet link to your email.</p>
         </div>
         <div class="bk-field">
-          <label for="bk-brief" class="bk-lab">What would you like to automate? <span class="bk-opt">(optional)</span></label>
+          <label for="bk-name" class="bk-lab">Full name</label>
+          <input id="bk-name" name="name" type="text" autocomplete="name" required aria-describedby="bk-name-err" class="cf-input">
+          <p id="bk-name-err" class="cf-err" hidden></p>
+        </div>
+        <div class="bk-field">
+          <label for="bk-email" class="bk-lab">Email</label>
+          <input id="bk-email" name="email" type="email" inputmode="email" autocomplete="email" required aria-describedby="bk-email-err2" class="cf-input" placeholder="you@company.com">
+          <p id="bk-email-err2" class="cf-err" hidden></p>
+        </div>
+        <div class="bk-field">
+          <label for="bk-phone" class="bk-lab">Contact number</label>
+          <input id="bk-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required aria-describedby="bk-phone-err" class="cf-input" placeholder="+91 98765 43210">
+          <p id="bk-phone-err" class="cf-err" hidden></p>
+        </div>
+        <div class="bk-field">
+          <label for="bk-company" class="bk-lab">Company <span class="bk-opt">(optional)</span></label>
+          <input id="bk-company" name="company" type="text" autocomplete="organization" class="cf-input">
+        </div>
+        <div class="bk-field">
+          <label for="bk-brief" class="bk-lab">What would you like to see or automate? <span class="bk-opt">(optional)</span></label>
           <textarea id="bk-brief" name="brief" rows="2" class="cf-input bk-textarea" placeholder="e.g. Match invoices to POs and post them to Tally"></textarea>
         </div>
-        <details id="bk-more" class="cf-more">
-          <summary class="bk-lab">
-            <span>More details <span class="bk-opt">(optional)</span></span>
-            <span class="material-symbols-outlined cf-chev" aria-hidden="true">expand_more</span>
-          </summary>
-          <div class="bk-more-body">
-            <fieldset>
-              <legend class="bk-lab bk-lab--legend">Building for</legend>
-              <div class="bk-segs">
-                <label><input type="radio" name="build_for" value="Our company" class="az-sr" checked><span class="cf-seg">Our company</span></label>
-                <label><input type="radio" name="build_for" value="Our clients (white-label)" class="az-sr"><span class="cf-seg">Our clients</span></label>
-              </div>
-            </fieldset>
-            <div class="bk-field">
-              <label for="bk-phone" class="bk-lab">Phone / WhatsApp</label>
-              <input id="bk-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" aria-describedby="bk-phone-err" class="cf-input" placeholder="+91">
-              <p id="bk-phone-err" class="cf-err" hidden></p>
-            </div>
-            <fieldset>
-              <legend class="bk-lab bk-lab--legend">Systems to connect</legend>
-              <div class="bk-chiprow">
-                <label><input type="checkbox" name="systems" value="HubSpot" class="az-sr"><span class="cf-chip">HubSpot</span></label>
-                <label><input type="checkbox" name="systems" value="Salesforce" class="az-sr"><span class="cf-chip">Salesforce</span></label>
-                <label><input type="checkbox" name="systems" value="WhatsApp Business" class="az-sr"><span class="cf-chip">WhatsApp Business</span></label>
-                <label><input type="checkbox" name="systems" value="Slack" class="az-sr"><span class="cf-chip">Slack</span></label>
-                <label><input type="checkbox" name="systems" value="SAP" class="az-sr"><span class="cf-chip">SAP</span></label>
-                <label><input type="checkbox" name="systems" value="Tally" class="az-sr"><span class="cf-chip">Tally</span></label>
-                <label><input type="checkbox" name="systems" value="Other" class="az-sr"><span class="cf-chip">Other</span></label>
-              </div>
-            </fieldset>
-          </div>
-        </details>
         <!-- Spam trap: real people never see or fill this -->
         <div class="bk-trap" aria-hidden="true"><label>Leave this empty <input type="text" name="company_website" tabindex="-1" autocomplete="off"></label></div>
         <p id="bk-error2" class="bk-alert" role="alert" hidden></p>
-        <p class="bk-note">We use these details only to prepare for your call.</p>
+        <p class="bk-note">We use these details only to confirm and prepare your call.</p>
       </div>
 
       <!-- Step 3: thanks -->
       <div id="bk-s3" class="bk-body bk-done" tabindex="-1" hidden>
         <span class="bk-done-ico"><span class="material-symbols-outlined bk-pop" style="font-variation-settings:'FILL' 1" aria-hidden="true">check_circle</span></span>
         <h3 id="bk-done-title" class="bk-title">Thanks, see you soon</h3>
-        <p class="bk-sub">We’ll tailor the call on <strong id="bk-done-slot"></strong> to what you shared.</p>
+        <p class="bk-sub">Your call is booked for <strong id="bk-done-slot"></strong>. We’ll email the Google Meet link to <strong id="bk-done-to"></strong> and message you on the number you gave.</p>
       </div>
 
       <footer class="bk-foot">
-        <button type="button" id="bk-proceed" class="bk-btn bk-wide"><span id="bk-proceed-label">Proceed<span class="bk-lg-only"> · Send Meet Link</span></span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
-        <button type="button" id="bk-skip" class="bk-btn-ghost" data-bk-close hidden>Skip</button>
-        <button type="submit" id="bk-submit" class="bk-btn bk-wide" hidden><span id="bk-submit-label">Send details</span></button>
+        <button type="button" id="bk-proceed" class="bk-btn bk-wide"><span id="bk-proceed-label">Proceed</span><span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span></button>
+        <button type="button" id="bk-back" class="bk-btn-ghost" hidden>Back</button>
+        <button type="submit" id="bk-submit" class="bk-btn bk-wide" hidden><span id="bk-submit-label">Confirm booking</span></button>
         <button type="button" id="bk-done" class="bk-btn bk-wide" data-bk-close hidden>Done</button>
       </footer>
     </form>

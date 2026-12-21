@@ -1,16 +1,13 @@
 /* Booking dialog for the home page (index.html) and the Anetazo AI page (ai.html).
    Styles: assets/css/anetazo-booking.css. Markup: <dialog id="bk"> near the end of each page.
    Any element with data-book="Demo" | "Consultation" | "Custom build" opens it. */
-/* Booking: every [data-book] button (Book a Demo, Book a Consultation, Build Custom Agent) opens the dialog.
-   Step 1 books a 30-minute slot and collects the email(s) for the Google Meet link: POSTed with stage=booking.
-   Step 2 asks about the business (optional, skippable): POSTed with stage=details and the same slot + emails.
-   Both are emailed to the team through Web3Forms (https://web3forms.com), straight from the visitor's browser.
-   The team replies with the Google Meet link. BOOK_KEY is the Web3Forms access key for the receiving inbox;
-   it is public by design. While it is empty the dialog runs in DEMO MODE: it shows the confirmation but sends nothing.
+/* Booking: every [data-book] button (Contact us, Book a Demo, Book a Consultation, Build Custom Agent) opens the dialog.
+   Step 1 picks a date and a 30-minute slot (early morning / morning / afternoon / evening / night) in the visitor's time zone,
+   with optional Google Meet guest emails. Step 2 asks for name, email and contact number (all required) and books.
+   The booking is POSTed once to the Anetazo API (BOOK_ENDPOINT), which stores it for the team and emails the team and the visitor.
    SLOTS is a fixed daily schedule in India time (IST), not live calendar availability; visitors see it in their time zone. */
 (function () {
-  var BOOK_ENDPOINT = 'https://api.web3forms.com/submit';
-  var BOOK_KEY = '';   // Web3Forms access key for contact@anetazo.com
+  var BOOK_ENDPOINT = '/api/public/v1/site/bookings';
   var OPEN_DAYS = [0, 1, 2, 3, 4, 5, 6];   // IST weekdays that take calls, 0 = Sunday. All days, as in the design.
   var SLOTS = ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '13:00', '14:30', '17:30', '19:00'];   // IST start times
   var SLOT_MIN = 30, LEAD_MIN = 60, MAX_GUESTS = 5;    // same-day slots need an hour's notice
@@ -44,15 +41,15 @@
   var steps = [byId('bk-s1'), byId('bk-s2'), byId('bk-s3')];
   var title = byId('bk-title'), sub = byId('bk-sub'), badge = byId('bk-badge'), tzWrap = byId('bk-tz-wrap'), xIco = byId('bk-x-ico');
   var emailBox = byId('bk-emails'), chips = byId('bk-chips'), emailIn = byId('bk-email-in'), emailErr = byId('bk-email-err'), emailStatus = byId('bk-email-status');
-  var slotErr = byId('bk-slot-err'), banner = byId('bk-error'), banner2 = byId('bk-error2'), more = byId('bk-more');
-  var btnProceed = byId('bk-proceed'), proceedLabel = byId('bk-proceed-label'), btnSkip = byId('bk-skip'), btnSubmit = byId('bk-submit'), submitLabel = byId('bk-submit-label'), btnDone = byId('bk-done');
+  var slotErr = byId('bk-slot-err'), banner = byId('bk-error'), banner2 = byId('bk-error2');
+  var btnProceed = byId('bk-proceed'), proceedLabel = byId('bk-proceed-label'), btnBack = byId('bk-back'), btnSubmit = byId('bk-submit'), submitLabel = byId('bk-submit-label'), btnDone = byId('bk-done');
   var PROCEED_HTML = proceedLabel.innerHTML;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$/;
   var RULES = [
-    { id: 'bk-name', ok: function (v) { return v.length >= 2; }, msg: 'Enter your name.' },
-    { id: 'bk-company', ok: function (v) { return v.length >= 2; }, msg: 'Enter your company.' },
-    { id: 'bk-phone', ok: function (v) { return !v || /^\+?[\d\s()-]{7,}$/.test(v); }, msg: 'Enter a valid phone number, or leave it blank.' }
+    { id: 'bk-name', err: 'bk-name-err', ok: function (v) { return v.length >= 2; }, msg: 'Enter your name.' },
+    { id: 'bk-email', err: 'bk-email-err2', ok: function (v) { return EMAIL.test(v); }, msg: 'Enter a valid email, like you@company.com.' },
+    { id: 'bk-phone', err: 'bk-phone-err', ok: function (v) { return /^\+?[\d\s()-]{7,}$/.test(v) && v.replace(/\D/g, '').length >= 7; }, msg: 'Enter your contact number, with country code.' }
   ];
   var wide = window.matchMedia('(min-width: 640px)');
   var days = [], guests = [], step = 1, attempted = false, booked = false, opener = null;
@@ -221,91 +218,62 @@
   function go(n) {
     step = n;
     steps.forEach(function (s, k) { s.hidden = k !== n - 1; });
-    title.textContent = n === 1 ? 'Select Slot' : n === 2 ? 'You’re booked' : 'All set';
+    title.textContent = n === 1 ? 'Select Slot' : n === 2 ? 'Your details' : 'Booking confirmed';
     sub.hidden = badge.hidden = tzWrap.hidden = n !== 1;
-    xIco.textContent = n === 1 ? 'arrow_back' : 'close';
+    xIco.textContent = n === 3 ? 'close' : 'arrow_back';
     btnProceed.hidden = n !== 1;
-    btnSkip.hidden = btnSubmit.hidden = n !== 2;
+    btnBack.hidden = btnSubmit.hidden = n !== 2;
     btnDone.hidden = n !== 3;
     steps[n - 1].scrollTop = 0;
   }
 
-  // One email per stage, with readable field names. Web3Forms lists the fields in the order they are added.
-  function istLabel(iso) {
-    try {
-      return new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short',
-        hour: 'numeric', minute: '2-digit', hour12: true }) + ' IST';
-    } catch (err) { return iso; }
-  }
-  function bookingData(stage) {
-    var raw = new FormData(form), fd = new FormData();
+  function bookingData() {
+    var raw = new FormData(form);
     function val(name) { return String(raw.get(name) || '').trim(); }
-    function add(label, value) { if (value) fd.append(label, value); }
-    var kind = val('interest') || 'Demo', slot = val('slot'), name = val('name'), company = val('company');
-    fd.append('access_key', BOOK_KEY);
-    fd.append('subject', stage === 'booking'
-      ? 'New ' + kind.toLowerCase() + ' booking: ' + val('slot_label')
-      : 'Booking details from ' + (name || 'a visitor') + (company ? ', ' + company : '') + ': ' + val('slot_label'));
-    fd.append('from_name', 'Anetazo AI website');
-    if (guests[0]) fd.append('replyto', guests[0]);
-    add('Stage', stage === 'booking' ? 'Slot booked (step 1 of 2)' : 'Details added (step 2 of 2)');
-    add('Booking type', kind);
-    add('Slot (visitor time)', val('slot_label'));
-    add('Slot (India time)', slot ? istLabel(slot) : '');
-    add('Visitor time zone', val('timezone'));
-    add('Send Meet link to', guests.join(', '));
-    if (stage === 'details') {
-      add('Name', name);
-      add('Company', company);
-      add('What to automate', val('brief'));
-      add('Building for', val('build_for'));
-      add('Phone / WhatsApp', val('phone'));
-      add('Systems to connect', raw.getAll('systems').join(', '));
-    }
-    add('Page', location.href.split('#')[0]);
-    return fd;
+    var c = chosen();
+    return {
+      kind: val('interest') || 'Demo',
+      slot_start: c ? c.slot.iso : '',
+      slot_label: val('slot_label'),
+      timezone: val('timezone'),
+      name: val('name'),
+      email: val('email'),
+      phone: val('phone'),
+      company: val('company'),
+      brief: val('brief'),
+      guests: guests.slice(),
+      page: location.href.split('#')[0],
+      website: val('company_website')   // spam trap: stays empty for real people
+    };
   }
-  function send(stage) {
-    if (String(new FormData(form).get('company_website') || '').trim()) return Promise.resolve();   // spam trap filled: a bot
-    if (!BOOK_KEY) {
-      console.warn('[booking] DEMO MODE: BOOK_KEY is empty, so this ' + stage + ' request was not sent anywhere.');
-      return Promise.resolve();
-    }
-    return fetch(BOOK_ENDPOINT, { method: 'POST', body: bookingData(stage), headers: { Accept: 'application/json' } })
+  function send() {
+    return fetch(BOOK_ENDPOINT, { method: 'POST', body: JSON.stringify(bookingData()), headers: { 'Content-Type': 'application/json', Accept: 'application/json' } })
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (json) {
-          if (!res.ok || json.success === false) throw new Error(json.message || (json.body && json.body.message) || res.status);
+          if (!res.ok) throw new Error((json.error && json.error.message) || json.message || res.status);
         });
       });
   }
 
+  // Step 1 -> 2: a slot is enough. Optional Meet guests are kept as chips.
   function proceed() {
     if (btnProceed.disabled) return;
     banner.hidden = true;
     if (emailIn.value.trim()) commit(emailIn.value, '');
-    var focusEl = null;
-    if (!guests.length && emailErr.hidden) showEmailErr('Add the email where we should send the Google Meet link.');
-    if (!emailErr.hidden) focusEl = emailIn;
-    if (!checked('slot')) { slotErr.hidden = false; focusEl = focusEl || timesBox.querySelector('input'); }
-    if (focusEl || !checked('slot')) { if (focusEl) focusEl.focus(); return; }
+    if (!emailErr.hidden) { emailIn.focus(); return; }
+    if (!checked('slot')) { slotErr.hidden = false; var f = timesBox.querySelector('input'); if (f) f.focus(); return; }
     byId('bk-slot-label').value = slotLabel();
-    btnProceed.disabled = true;
-    proceedLabel.textContent = 'Booking…';
-    send('booking').then(function () {
-      booked = true;
-      byId('bk-booked-slot').textContent = slotLabel();
-      byId('bk-booked-to').textContent = guests[0] + (guests.length > 1 ? ' and ' + (guests.length - 1) + ' more' : '');
-      go(2);
-      byId('bk-booked').focus();
-    }, function () {
-      banner.textContent = "We couldn't book this slot. Please check your connection and try again.";
-      banner.hidden = false;
-    }).then(function () { btnProceed.disabled = false; proceedLabel.innerHTML = PROCEED_HTML; });
+    byId('bk-booked-slot').textContent = slotLabel();
+    var em = byId('bk-email');
+    if (!em.value && guests[0]) em.value = guests[0];
+    go(2);
+    byId('bk-name').focus();
   }
   btnProceed.addEventListener('click', proceed);
+  btnBack.addEventListener('click', function () { go(1); });
 
   function check(rule) {
-    var input = byId(rule.id), err = byId(rule.id + '-err'), valid = rule.ok(input.value.trim());
+    var input = byId(rule.id), err = byId(rule.err), valid = rule.ok(input.value.trim());
     input.setAttribute('aria-invalid', valid ? 'false' : 'true');
     err.textContent = valid ? '' : rule.msg;
     err.hidden = valid;
@@ -317,8 +285,10 @@
 
   function finish() {
     var first = byId('bk-name').value.trim().split(/\s+/)[0];
-    byId('bk-done-title').textContent = 'Thanks, ' + first;
+    booked = true;
+    byId('bk-done-title').textContent = 'You’re booked, ' + first;
     byId('bk-done-slot').textContent = slotLabel();
+    byId('bk-done-to').textContent = byId('bk-email').value.trim();
     go(3);
     steps[2].focus();
   }
@@ -333,17 +303,15 @@
     RULES.forEach(function (rule) { if (!check(rule) && !firstBad) firstBad = rule.id; });
     if (firstBad) {
       var bad = byId(firstBad);
-      if (bad.closest('details')) bad.closest('details').open = true;   // the phone field lives in "More details"
       bad.focus();
       return;
     }
-    if (form.elements.company_website.value) { finish(); return; }   // spam trap tripped: pretend success
     btnSubmit.disabled = true;
-    submitLabel.textContent = 'Sending…';
-    send('details').then(finish, function () {
-      banner2.textContent = "We couldn't send your details. Your slot is still booked; please try again.";
+    submitLabel.textContent = 'Booking…';
+    send().then(finish, function () {
+      banner2.textContent = "We couldn't complete the booking. Please check your connection and try again.";
       banner2.hidden = false;
-    }).then(function () { btnSubmit.disabled = false; submitLabel.textContent = 'Send details'; });
+    }).then(function () { btnSubmit.disabled = false; submitLabel.textContent = 'Confirm booking'; });
   });
 
   function reset() {
@@ -354,9 +322,8 @@
     showEmailErr('');
     emailStatus.textContent = '';
     attempted = booked = false;
-    RULES.forEach(function (rule) { byId(rule.id).removeAttribute('aria-invalid'); byId(rule.id + '-err').hidden = true; });
+    RULES.forEach(function (rule) { byId(rule.id).removeAttribute('aria-invalid'); byId(rule.err).hidden = true; });
     slotErr.hidden = banner.hidden = banner2.hidden = true;
-    more.open = false;
     renderDays('');
     go(1);
   }
@@ -377,7 +344,9 @@
     if (opener) opener.focus();
   });
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });   // click on the backdrop
-  dlg.querySelectorAll('[data-bk-close]').forEach(function (b) { b.addEventListener('click', function () { dlg.close(); }); });
+  dlg.querySelectorAll('[data-bk-close]').forEach(function (b) {
+    b.addEventListener('click', function () { if (step === 2 && b.classList.contains('bk-x')) go(1); else dlg.close(); });   // the arrow goes back a step
+  });
 
   buildZones();
   syncGuests();

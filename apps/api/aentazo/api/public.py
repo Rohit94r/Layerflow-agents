@@ -5,12 +5,15 @@ per-key rate limit. CORS is open on this prefix only (see app/main.py)."""
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
+from datetime import datetime, timedelta
 from email.utils import format_datetime
 from xml.sax.saxutils import escape
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +23,8 @@ from aentazo.core.deps import client_ip, get_db
 from aentazo.core.errors import ApiError, not_found
 from aentazo.core.ratelimit import limiter
 from aentazo.core.security import constant_time_equals, decrypt_secret, hash_token
-from aentazo.models import Agent, ApiKey, ContentItem, Dataset, DatasetRecord, Pipeline, PipelineRun, Tenant
+from aentazo.models import Agent, ApiKey, ContentItem, Dataset, DatasetRecord, Pipeline, PipelineRun, SiteBooking, Tenant
+from aentazo.services.bookingmail import send_booking_emails
 from aentazo.platform.assistant import resolve_dataset
 from aentazo.platform.content import primary_format
 from aentazo.platform.datasets import query_records, record_counts
@@ -175,6 +179,70 @@ async def public_record(
         raise not_found("record")
     response.headers["Cache-Control"] = CACHE
     return record_out(row)
+
+
+class SiteBookingIn(BaseModel):
+    """What the website's booking dialog sends (apps/web/public/assets/js/anetazo-booking.js)."""
+
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+
+    kind: str = "Demo"
+    slot_start: str
+    slot_label: str = Field("", max_length=160)
+    timezone: str = Field("", max_length=64)
+    name: str = Field(min_length=2, max_length=120)
+    email: str = Field(max_length=254)
+    phone: str = Field(max_length=32)
+    company: str = Field("", max_length=160)
+    brief: str = Field("", max_length=2000)
+    guests: list[str] = Field(default_factory=list, max_length=5)
+    page: str = Field("", max_length=300)
+    website: str = ""  # spam trap: real visitors never fill it
+
+
+_EMAIL = re.compile(r"^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]{2,}$")
+_PHONE = re.compile(r"^\+?[\d\s()-]{7,32}$")
+_KINDS = ("Demo", "Consultation", "Custom build")
+
+
+@router.post("/site/bookings", status_code=201)
+async def site_booking(body: SiteBookingIn, request: Request, db: AsyncSession = Depends(get_db)):
+    """Book a 30-minute demo or consultation from the public website. No API key: visitors have no account.
+    Stored for the team (Admin > bookings) and, when BOOKING_SMTP_HOST is set, emailed to the team and the visitor."""
+    ip = client_ip(request)
+    allowed, retry = limiter.hit(f"sitebook:{ip}", 6, 3600)
+    if not allowed:
+        raise ApiError(429, "rate_limited", "Too many bookings from this address; try again later", {"retry_after_s": round(retry)})
+    if body.website:  # a bot filled the hidden field: pretend it worked
+        return {"ok": True}
+    if not _EMAIL.match(body.email):
+        raise ApiError(422, "invalid_email", "Enter a valid email address")
+    if not _PHONE.match(body.phone) or sum(c.isdigit() for c in body.phone) < 7:
+        raise ApiError(422, "invalid_phone", "Enter a valid contact number")
+    guests = [g for g in dict.fromkeys(g.strip() for g in body.guests) if _EMAIL.match(g)]
+    try:
+        start = datetime.fromisoformat(body.slot_start)
+    except ValueError:
+        raise ApiError(422, "invalid_slot", "Pick a time slot") from None
+    if start.tzinfo is None:
+        raise ApiError(422, "invalid_slot", "Pick a time slot")
+    now = utcnow()
+    if start < now or start > now + timedelta(days=45):
+        raise ApiError(422, "invalid_slot", "That time slot is no longer available; pick another")
+    existing = (await db.execute(
+        select(SiteBooking).where(SiteBooking.email == body.email.lower(), SiteBooking.slot_start == start))).scalar_one_or_none()
+    if existing is not None:
+        return {"ok": True, "id": str(existing.id)}
+    booking = SiteBooking(
+        kind=body.kind if body.kind in _KINDS else "Demo", slot_start=start, slot_label=body.slot_label, timezone=body.timezone,
+        name=body.name, email=body.email.lower(), phone=body.phone, company=body.company, brief=body.brief, guests=guests,
+        page=body.page, ip=ip,
+    )
+    db.add(booking)
+    await db.commit()
+    booking.notified = await send_booking_emails(booking)
+    await db.commit()
+    return {"ok": True, "id": str(booking.id), "emailed": booking.notified}
 
 
 @router.post("/chat")
