@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/icebreaker_build.json",
+  "title": "Icebreaker Writer",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Lead items with icebreaker (string or null) and talking_points (up to 3).",
+    "type": "object",
+    "properties": {
+      "icebreaker": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "talking_points": {
+        "type": "array",
+        "maxItems": 3,
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

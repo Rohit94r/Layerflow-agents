@@ -1,0 +1,23 @@
+Photos used on the home page (Unsplash License: free for commercial use, no attribution required)
+https://unsplash.com/license
+
+tile-ten-*.jpg            https://images.unsplash.com/photo-1504711434969-e33886168f5c
+tile-seo-*.jpg            https://images.unsplash.com/photo-1460925895917-afdab827c52f
+tile-ai-*.jpg             https://images.unsplash.com/photo-1518770660439-4636190af475
+tile-invest-*.jpg         https://images.unsplash.com/photo-1486406146926-c627a92ad1ab
+case-travel.jpg           https://images.unsplash.com/photo-1469854523086-cc02fe5d8800
+case-legal.jpg            https://images.unsplash.com/photo-1589829545856-d10d557cf95f
+case-health.jpg           https://images.unsplash.com/photo-1576091160399-112ba8d25d1d
+case-interior.jpg         https://images.unsplash.com/photo-1600210492486-724fe5c67fb0
+news-ten.jpg              https://images.unsplash.com/photo-1495020689067-958852a7765e
+news-coaching.jpg         https://images.unsplash.com/photo-1544367567-0f2fcb009e0b
+news-lawyers.jpg          https://images.unsplash.com/photo-1505664194779-8beaceb93744
+journey-mumbai-*.jpg      https://images.unsplash.com/photo-1562979314-bee7453e911c  (Bandra-Worli Sea Link, Mumbai)
+
+Photos used on the Anetazo AI page (ai.html), same licence:
+ai-hero-*.jpg             https://images.unsplash.com/photo-1518770660439-4636190af475  (same circuit board as tile-ai)
+ai-custom-*.jpg           https://images.unsplash.com/photo-1521791136064-7986c2920216
+ai-how-*.jpg              https://images.unsplash.com/photo-1522071820081-009f0129c71c
+ai-world-*.jpg            https://images.unsplash.com/photo-1451187580459-43490279c0fa
+
+Hero videos: Mixkit (Mixkit License), see earlier notes.

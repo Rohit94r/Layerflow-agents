@@ -31,6 +31,10 @@ SETUP_STEPS: dict[str, list[str]] = {
                               "Allow read-only access to Search Console; nothing is ever changed there.",
                               "Check the property that was filled in (your domain), then press Test.",
                               "The SEO team will then use your real queries to pick what to improve and what to write."],
+    "dataforseo": ["Create a DataForSEO account (pay as you go, a few dollars is enough to start) at dataforseo.com.",
+                   "Open app.dataforseo.com/api-access and copy your API login and API password (not your account password).",
+                   "Paste both here and press Test: we only check the login and your balance.",
+                   "The Backlink Monitor then reads your links, finds new, lost and risky ones, and finds sites that link to your competitors."],
     "nextjs": ["Add the Aentazo receiver route (app/api/aentazo/route.ts) to your Next.js app (see the guide).",
                "Create a long random signing secret and put it in the site's environment as AENTAZO_WEBHOOK_SECRET.",
                "Paste the route's full URL and the same secret here, then press Test: you should see 'answered 200'.",
@@ -158,6 +162,19 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                 F("refresh_token", "Google access", "text", required=True, secret=True, hidden=True),
             ],
             docs="docs/integrations/search-console.md",
+        ),
+        ConnectionKindInfo(
+            kind="dataforseo",
+            name="DataForSEO (backlinks)",
+            description="Reads backlink data (who links to you and your competitors) so the Backlink Monitor can find new, lost and risky links and link-building targets. Read-only; you pay DataForSEO per request.",
+            icon="Link2",
+            auto_publish=False,
+            fields=[
+                F("login", "API login", "text", required=True, placeholder="you@example.com",
+                  help="From app.dataforseo.com/api-access. This is the API login, not your account password."),
+                F("password", "API password", "text", required=True, secret=True, help="The API password shown on the same page."),
+            ],
+            docs="docs/integrations/backlinks.md",
         ),
         ConnectionKindInfo(
             kind="webhook",
@@ -615,6 +632,14 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
             if cfg["property"] not in {x["property"] for x in sites}:
                 return done(False, f"Your Google account has no access to {cfg['property']}. You have: {', '.join(x['property'] for x in sites) or 'no properties'}")
             return done(True, f"Connected to {cfg['property']}")
+        if conn.kind == "dataforseo":
+            from aentazo.platform import dataforseo
+
+            try:
+                money = await dataforseo.balance(fetcher, conn)
+            except dataforseo.DataForSeoError as exc:
+                return done(False, str(exc))
+            return done(True, "Signed in to DataForSEO" + (f"; balance ${money:,.2f}" if money is not None else ""))
         if conn.kind == "wordpress":
             resp = await _send(fetcher, "GET", cfg["site_url"].rstrip("/") + "/wp-json/wp/v2/users/me?context=edit",
                                auth=(cfg["username"], secrets["app_password"]))

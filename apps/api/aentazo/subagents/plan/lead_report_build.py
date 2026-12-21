@@ -12,7 +12,8 @@ from aentazo.platform.flow import FlowItem
 
 SETTINGS = {"leads": "leads_dataset", "sources": "sources_dataset", "enrichment": "enrichment_dataset",
             "classifications": "classifications_dataset", "campaigns": "campaigns_dataset", "messages": "messages_dataset",
-            "proposals": "proposals_dataset", "signals": "signals_dataset"}
+            "proposals": "proposals_dataset", "signals": "signals_dataset", "replies": "replies_dataset",
+            "onboarding": "onboarding_dataset"}
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
@@ -23,7 +24,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     pending = await call.tool("runs.pending", summary=lambda r: {"runs": len(r)}, limit=200) or []
     rep = build_report(leads=rows["leads"], sources=rows["sources"], enrichment=rows["enrichment"], classifications=rows["classifications"],
                        campaigns=rows["campaigns"], messages=rows["messages"], proposals=rows["proposals"], signals=rows["signals"],
-                       pending_runs=pending)
+                       pending_runs=pending, replies=rows["replies"], onboarding=rows["onboarding"])
     call.shared["lead_report"] = rep
     call.shared["report_facts"] = facts_of(rep)
     await call.log(f"Counted {rep['leads_total']} lead(s), {rep['pending_approvals']} run(s) waiting for approval")

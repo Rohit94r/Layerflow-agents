@@ -26,6 +26,11 @@ agents:
   - internal_linking
   - publisher_verifier
   - growth_advisor
+  - backlink_monitor
+  - video_maker
+  - content_refresher
+  - social_repurposer
+  - cannibalization_checker
 
 compositions:
   business_profile:
@@ -88,6 +93,17 @@ compositions:
   growth_advisor:
     - "@self"
     - {use: report_summarize, on_error: skip}
+  backlink_monitor:
+    - "@self"
+  video_maker:
+    - "@self"
+  content_refresher:
+    - "@self"
+  social_repurposer:
+    - "@self"
+    - social_dispatch
+  cannibalization_checker:
+    - "@self"
 
 # Created in the workspace when the team is activated (never filled with invented rows).
 datasets:
@@ -221,6 +237,33 @@ datasets:
       - {key: mismatches, label: Mismatches, type: list}
       - {key: image_ok, label: Image returns 200, type: boolean}
       - {key: checked_at, label: Checked at, type: date}
+  - slug: seo-backlinks
+    name: Backlinks (referring domains)
+    key_field: domain
+    description: Every site that links to yours, from DataForSEO — with its rank, spam score and whether the link is new, lost or risky (Backlink Monitor).
+    fields:
+      - {key: domain, label: Referring domain, type: text}
+      - {key: status, label: Status (healthy / new / risky / lost), type: text}
+      - {key: rank, label: Domain rank (0-100), type: number}
+      - {key: backlinks, label: Links to you, type: number}
+      - {key: referring_pages, label: Linking pages, type: number}
+      - {key: spam_score, label: Spam score (0-100), type: number}
+      - {key: first_seen, label: First seen, type: date}
+      - {key: lost_date, label: Lost on, type: date}
+      - {key: checked_at, label: Checked on, type: date}
+  - slug: seo-link-targets
+    name: Link-building targets
+    key_field: domain
+    description: Sites that link to your competitors but not to you, best first. Ask them for a link (Backlink Monitor).
+    fields:
+      - {key: domain, label: Site, type: text}
+      - {key: priority, label: Priority, type: number}
+      - {key: rank, label: Domain rank (0-100), type: number}
+      - {key: competitors, label: Links to these competitors, type: list}
+      - {key: competitor_count, label: Competitors linked, type: number}
+      - {key: backlinks_to_competitors, label: Links to competitors, type: number}
+      - {key: action, label: What to do, type: text}
+      - {key: found_at, label: Found on, type: date}
 
 # Agent settings filled in at activation ("@slug" = the id of the dataset above, or of a workspace dataset).
 defaults:
@@ -231,74 +274,59 @@ defaults:
                  competitor_topics_dataset: "@scraper-competitor-topics"}
   internal_linking: {page_plan_dataset: "@seo-page-plan"}
   publisher_verifier: {live_checks_dataset: "@seo-live-checks"}
+  backlink_monitor: {backlinks_dataset: "@seo-backlinks", opportunities_dataset: "@seo-link-targets"}
+  content_refresher: {audit_dataset: "@seo-audit", gsc_dataset: "@seo-gsc-opportunities"}
+  cannibalization_checker: {keyword_map_dataset: "@seo-keyword-map", audit_dataset: "@seo-audit"}
   growth_advisor: {audit_dataset: "@seo-audit", keyword_map_dataset: "@seo-keyword-map", page_plan_dataset: "@seo-page-plan",
                    live_checks_dataset: "@seo-live-checks"}
 
 workflows:
-  # The whole job, start to finish, with nobody to wait for: an AI editor (the Quality & Fact Gate with its model
-  # verdict switched on) decides which article goes live and which is held, and the report says why for each.
+  # ONE workflow, and it runs by itself (daily, switched on when the room is set up). The whole job with nobody to wait
+  # for: an AI editor (the Quality & Fact Gate with its model verdict switched on) decides which article goes live
+  # and which is held, and the report says why for each. Every agent of the room is in here (steps: from_agents), so a
+  # new SEO agent joins the autopilot without editing this block: the ones not listed in step_options run as side
+  # steps after publishing and never stop the run.
   - key: seo_autopilot
     name: SEO Autopilot
-    description: Understand your business → audit your website → city pages → check competitors → city keywords (only for city-based
-      businesses) → trending topics → write the
-      blog → find images → SEO tags + schema → internal links → AI editor decides publish or hold → publish → check
-      the live page → report. No approval needed.
-    trigger: manual
+    description: Runs by itself every day. Understand your business, audit the website, city pages, competitors, backlinks
+      and keyword overlap, city keywords (only for city-based businesses), trending topics, write the blog, find images,
+      SEO tags and schema, internal links, AI editor decides publish or hold, publish, check the live page, refresh old
+      posts, social posts and video, report. No approval needed.
+    trigger: schedule
+    every_minutes: 1440
     require_approval: false
     autopilot: true
-    steps:
-      - {agent: business_profile, side_step: true, on_error: continue, label: Understand your business}
-      - {agent: site_crawler, side_step: true, on_error: continue, overrides: {max_pages: 60}, label: Audit your website}
-      - {agent: geo_location, side_step: true, on_error: continue, label: "City pages (skipped if your business is not city-based)"}
-      - {agent: competitor_watch, side_step: true, on_error: continue, label: Check your competitors}
-      - {agent: keyword_locale, on_error: continue, label: "City keywords (skipped if your business is not city-based)"}
-      - {agent: topic_finder, label: Find trending topics}
-      - {agent: blog_writer, label: Write the blog}
-      - {agent: image_agent, label: Find images}
-      - {agent: seo_applier, label: SEO title and description}
-      - {agent: schema_agent, label: Structured data}
-      - {agent: internal_linking, on_error: continue, label: Internal links}
-      - {agent: quality_fact_gate, overrides: {rubric_blocks: true}, label: "AI editor: publish or hold"}
-      - {agent: publisher_verifier, overrides: {approve_publish: false}, label: Publish and check the live page}
-      - {agent: growth_advisor, on_error: continue, label: Report}
-  - key: seo_content_team
-    name: SEO Content Team
-    description: Keyword map → topics with sources → evidence-backed blog → images → metadata + JSON-LD → internal links →
-      quality gate → publish (after approval) → live verification → growth report.
-    trigger: manual
-    require_approval: true
-    steps:
-      - {agent: business_profile, side_step: true, on_error: continue, label: Understand your business}
-      - {agent: geo_location, side_step: true, on_error: continue, label: City pages}
-      - keyword_locale
-      - topic_finder
-      - blog_writer
-      - image_agent
-      - seo_applier
-      - schema_agent
-      - internal_linking
-      - quality_fact_gate
-      - publisher_verifier
-      - growth_advisor
-  - key: seo_site_team
-    name: SEO Site Team
-    description: Weekly crawl and audit → city pages check → metadata fixes and code diffs (dry run until approved) → structured data →
-      internal-link gaps → prioritised growth report.
-    trigger: schedule
-    every_minutes: 10080
-    require_approval: true
-    steps:
-      - site_crawler
-      - {agent: geo_location, side_step: true, on_error: continue, label: City pages}
-      - seo_applier
-      - schema_agent
-      - internal_linking
-      - growth_advisor
+    replaces: [SEO Content Team, SEO Site Team]
+    steps: from_agents
+    order: [business_profile, site_crawler, geo_location, competitor_watch, cannibalization_checker, backlink_monitor,
+            keyword_locale, topic_finder, blog_writer, image_agent, seo_applier, schema_agent, internal_linking,
+            quality_fact_gate, publisher_verifier]
+    finish: [growth_advisor]
+    step_options:
+      business_profile: {side_step: true, on_error: continue, label: Understand your business}
+      site_crawler: {side_step: true, on_error: continue, overrides: {max_pages: 60}, label: Audit your website}
+      geo_location: {side_step: true, on_error: continue, label: "City pages (skipped if your business is not city-based)"}
+      competitor_watch: {side_step: true, on_error: continue, label: Check your competitors}
+      cannibalization_checker: {side_step: true, on_error: continue, label: Find pages competing for the same keyword}
+      backlink_monitor: {side_step: true, on_error: continue, label: Watch your backlinks}
+      keyword_locale: {on_error: continue, label: "City keywords (skipped if your business is not city-based)"}
+      topic_finder: {label: Find trending topics}
+      blog_writer: {label: Write the blog}
+      image_agent: {label: Find images}
+      seo_applier: {label: SEO title and description}
+      schema_agent: {label: Structured data}
+      internal_linking: {on_error: continue, label: Internal links}
+      quality_fact_gate: {overrides: {rubric_blocks: true}, label: "AI editor: publish or hold"}
+      publisher_verifier: {overrides: {approve_publish: false}, label: Publish and check the live page}
+      content_refresher: {side_step: true, on_error: continue, label: Refresh older posts}
+      social_repurposer: {side_step: true, on_error: continue, label: Social posts from the new article}
+      video_maker: {side_step: true, on_error: continue, label: Short video from the new article}
+      growth_advisor: {on_error: continue, label: Report}
 
 # The few plain settings shown at the top of the room (one value can set several agents). Everything else stays on
 # each agent's Customise page.
 quick_settings:
-  - {key: website, label: Your website, help: "The site the room audits, writes for and links to.", targets: [site_crawler.site_url, blog_writer.site_url]}
+  - {key: website, label: Your website, help: "The site the room audits, writes for and links to.", targets: [site_crawler.site_url, blog_writer.site_url, backlink_monitor.site_url]}
   - {key: topics_per_run, label: Articles per run, help: "How many topics the writer gets each run.", targets: [topic_finder.topics_per_run]}
   - {key: ideas_per_run, label: New topic ideas per run, targets: [topic_finder.ideas_per_run]}
   - {key: feeds, label: News / RSS feeds to watch, targets: [topic_finder.feeds]}
@@ -312,3 +340,4 @@ quick_settings:
   - {key: competitors, label: Competitor websites, help: "Their new posts become topic ideas, and SEO Autopilot checks them every run.", targets: [competitor_watch.competitor_sites]}
   - {key: max_pages, label: Pages to audit per crawl, targets: [site_crawler.max_pages]}
   - {key: target_cities, label: Cities you serve (each gets a city page), targets: [geo_location.target_cities]}
+  - {key: backlink_competitors, label: Competitor domains for backlinks (up to 5), help: "Sites that link to them but not to you become link-building targets. Needs DataForSEO.", targets: [backlink_monitor.competitor_domains]}

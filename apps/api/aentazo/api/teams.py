@@ -242,18 +242,24 @@ async def _team_summary(db: AsyncSession, reg: Registry, team: Team, tenant: Ten
         workflows.append({"key": w.key, "name": w.name, "description": w.description, "trigger": p.trigger_type if p else w.trigger,
                           "every_minutes": p.every_minutes if p else w.every_minutes, "next_run_at": iso(p.next_run_at) if p else None,
                           "autopilot": bool(p and p.enabled and p.trigger_type in ("schedule", "continuous")),
-                          "pipeline_id": str(p.id) if p else None, "enabled": p.enabled if p else None,
+                          "is_autopilot": w.autopilot, "pipeline_id": str(p.id) if p else None, "enabled": p.enabled if p else None,
                           "webhook_url": webhook_url(p) if p is not None else None, "last_run": _run_lite(last)})
     week = utcnow() - timedelta(days=7)
     return {
         "key": team.key, "name": team.name, "order": team.order, "tagline": team.tagline, "description": team.description,
         "color": team.color, "icon": team.icon, "activated": team.key in activated_teams(tenant) or all(k in agents for k in team.agents),
-        "agents": agent_rows, "workflows": workflows,
+        "agents": agent_rows, "workflows": workflows, "autorun": await _autorun_block(db, tenant, team),
         "live": {"running": sum(1 for r in team_runs if r.status in ("queued", "running")),
                  "awaiting_approval": sum(1 for r in team_runs if r.status == "awaiting_approval"),
                  "runs_7d": sum(1 for r in team_runs if r.created_at and r.created_at >= week),
                  "last_run": _run_lite(team_runs[0], names) if team_runs else None},
     }
+
+
+async def _autorun_block(db: AsyncSession, tenant: Tenant, team: Team) -> dict[str, Any]:
+    from aentazo.platform.autorun import room_out
+
+    return await room_out(db, tenant, team)
 
 
 async def _context(db: AsyncSession, tenant_id: uuid.UUID):
@@ -447,7 +453,7 @@ async def leads(limit: int = Query(1000, ge=1, le=10000), principal: Principal =
                 db: AsyncSession = Depends(get_db)):
     ds = await _dataset_for(db, principal.tenant_id, "lead_scorer", "leads_dataset", "leads")
     fields = ("lead_id", "name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "source", "source_url",
-              "captured_at", "score", "category", "owner", "reason", "status", "crm_status")
+              "captured_at", "score", "category", "owner", "reason", "status", "crm_status", "email_status", "evidence")
     items = []
     for r in await _records(db, ds, limit):
         row = {k: r.get(k) for k in fields}
@@ -591,7 +597,7 @@ def _answer_overrides(answers: dict[str, Any]) -> dict[str, dict[str, Any]]:
 LEAD_ANSWER_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "lead_start_urls": (("lead_finder", "start_urls"), ("lead_source_scout", "start_urls")),
     "lead_search_queries": (("lead_finder", "search_queries"), ("lead_source_scout", "search_queries")),
-    "lead_maps_queries": (("lead_finder", "maps_queries"), ("lead_source_scout", "maps_queries")),
+    "lead_maps_queries": (("lead_maps_finder", "maps_queries"), ("lead_source_scout", "maps_queries")),
     "lead_region": (("lead_finder", "region"), ("lead_source_scout", "region"), ("lead_enricher", "region"),
                     ("lead_enricher", "default_country")),
     "lead_icp_industries": (("lead_scorer", "icp_industries"),),
@@ -603,15 +609,15 @@ LEAD_ANSWER_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
     "lead_owners": (("lead_scorer", "owners"),),
     "lead_default_owner": (("lead_scorer", "default_owner"),),
     "lead_crm_min_category": (("lead_scorer", "crm_min_category"),),
-    "lead_sender_name": (("outreach_composer", "sender_name"),),
-    "lead_sender_email": (("outreach_composer", "sender_email"),),
-    "lead_sender_company": (("outreach_composer", "sender_company"),),
-    "lead_tone": (("outreach_composer", "tone"),),
-    "lead_cta": (("outreach_composer", "cta"),),
-    "lead_offer": (("outreach_composer", "offer"),),
+    "lead_sender_name": (("outreach_composer", "sender_name"), ("lead_follow_up", "sender_name")),
+    "lead_sender_email": (("outreach_composer", "sender_email"), ("lead_follow_up", "sender_email")),
+    "lead_sender_company": (("outreach_composer", "sender_company"), ("lead_follow_up", "sender_company")),
+    "lead_tone": (("outreach_composer", "tone"), ("lead_follow_up", "tone")),
+    "lead_cta": (("outreach_composer", "cta"), ("lead_follow_up", "cta")),
+    "lead_offer": (("outreach_composer", "offer"), ("lead_follow_up", "offer")),
     "lead_approve_crm_push": (("lead_scorer", "approve_crm_push"),),
     "lead_approve_notify": (("lead_scorer", "approve_notify"), ("outreach_composer", "approve_notify")),
-    "lead_approve_outreach": (("outreach_composer", "approve_outreach"),),
+    "lead_approve_outreach": (("outreach_composer", "approve_outreach"), ("lead_follow_up", "approve_outreach")),
 }
 
 
@@ -733,12 +739,16 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
                                     note="Updated from the onboarding proposal", created_by=principal.user.id))
         reports.append(report)
     if "leads" in body.teams and "lead_weekly_intel" in answers:
-        # the weekly Lead Intelligence workflow is created paused; the answer switches it on or off (never touches other workflows)
-        pipe = (await db.execute(select(Pipeline).where(Pipeline.tenant_id == tenant.id, Pipeline.name == "Lead Intelligence (weekly)"))).scalar_one_or_none()
-        if pipe is not None and pipe.trigger_type == "schedule":
-            pipe.enabled = bool(answers["lead_weekly_intel"])
-            if pipe.enabled and not pipe.next_run_at:
-                pipe.next_run_at = utcnow() + timedelta(minutes=pipe.every_minutes or 10080)
+        # the answer switches the Lead Autopilot's schedule on or off (never touches other workflows)
+        from aentazo.platform.autorun import autopilot_pipeline, switch_on
+
+        lead_team = get_registry().teams.get("leads")
+        pipe = await autopilot_pipeline(db, tenant.id, lead_team) if lead_team is not None else None
+        if pipe is not None and pipe.trigger_type in ("schedule", "continuous"):
+            if answers["lead_weekly_intel"]:
+                switch_on(pipe)
+            else:
+                pipe.enabled = False
     audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="onboarding.applied", entity="workspace",
           entity_id=tenant.id, detail={"message": f"Onboarding applied for {website}: rooms {', '.join(body.teams)}"})
     await db.commit()
@@ -1212,6 +1222,67 @@ async def autopilot(key: str, body: AutopilotBody, principal: Principal = Depend
                                  "workflows": [c["key"] for c in changed]})
     await db.commit()
     return {"team": key, "enabled": body.enabled, "workflows": changed}
+
+
+class AutorunBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    enabled: bool | None = None
+    every_minutes: int | None = Field(default=None, ge=15, le=60 * 24 * 31)
+    auto_send: bool | None = None  # workspace-wide: CRM push, alerts, emails, campaigns and proposals go out without asking
+
+
+@router.get("/teams/{key}/autorun")
+async def get_autorun(key: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """The room's autorun: its ONE Autopilot workflow runs by itself on a schedule (on by default once the room is set up)."""
+    from aentazo.platform.autorun import room_out
+
+    team = _team_or_404(get_registry(), key)
+    tenant = await db.get(Tenant, principal.tenant_id)
+    return await room_out(db, tenant, team)
+
+
+@router.put("/teams/{key}/autorun")
+async def put_autorun(key: str, body: AutorunBody, principal: Principal = Depends(require("agents.manage")),
+                      db: AsyncSession = Depends(get_db)):
+    """Switch autorun on/off, change how often it runs, and/or flip the workspace's auto-send switch. Only the fields sent change."""
+    from aentazo.models import PipelineVersion
+    from aentazo.platform.autorun import autopilot_pipeline, clamp_interval, room_out, save_auto_send, save_room_state, switch_on
+
+    team = _team_or_404(get_registry(), key)
+    tenant = await db.get(Tenant, principal.tenant_id)
+    pipe = await autopilot_pipeline(db, tenant.id, team)
+    if pipe is None and (body.enabled is not None or body.every_minutes is not None):
+        raise ApiError(409, "room_not_activated", "Activate this room first; autorun is set up with it.")
+    changes = []
+    if pipe is not None:
+        if body.every_minutes is not None and body.every_minutes != pipe.every_minutes:
+            pipe.every_minutes = clamp_interval(body.every_minutes)
+            if pipe.trigger_type not in ("schedule", "continuous"):
+                pipe.trigger_type = "schedule"
+            pipe.version = (pipe.version or 1) + 1
+            db.add(PipelineVersion(tenant_id=pipe.tenant_id, pipeline_id=pipe.id, version=pipe.version, steps=pipe.steps or [],
+                                   trigger={"type": pipe.trigger_type, "every_minutes": pipe.every_minutes}, created_by=principal.user.id))
+            if pipe.enabled:
+                pipe.next_run_at = utcnow() + timedelta(minutes=pipe.every_minutes)
+            changes.append(f"every {pipe.every_minutes} min")
+        if body.enabled is not None:
+            if body.enabled:
+                if pipe.trigger_type not in ("schedule", "continuous"):
+                    pipe.trigger_type = "schedule"
+                pipe.every_minutes = pipe.every_minutes or 1440
+                switch_on(pipe)
+                save_room_state(tenant, team.key, failures=0, paused_reason=None)
+            else:
+                pipe.enabled = False
+            changes.append("on" if body.enabled else "off")
+    if body.auto_send is not None:
+        save_auto_send(tenant, body.auto_send)
+        changes.append(f"auto-send {'on' if body.auto_send else 'off'}")
+    if changes:
+        audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="team.autorun", entity="team", entity_id=key,
+              detail={"message": f"Autorun for {team.name}: {', '.join(changes)}"})
+    await db.commit()
+    return await room_out(db, tenant, team)
 
 
 @router.post("/teams/{key}/stop")

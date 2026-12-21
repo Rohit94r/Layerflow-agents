@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/reply_classify.json",
+  "title": "Reply Sorter",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Non-reply items unchanged; replies that are questions stay with reply_intent.",
+    "type": "object",
+    "properties": {
+      "reply_intent": {
+        "enum": [
+          "unsubscribe",
+          "out_of_office",
+          "not_interested",
+          "interested",
+          "question",
+          "unknown"
+        ]
+      }
+    }
+  }
+}

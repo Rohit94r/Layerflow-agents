@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_research_brief.json",
+  "title": "Research Brief",
+  "input": {
+    "description": "Lead items or any items.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per lead with icebreaker (or null) and up to three talking points.",
+    "type": "object",
+    "properties": {
+      "icebreaker": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "talking_points": {
+        "type": "array",
+        "maxItems": 3,
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

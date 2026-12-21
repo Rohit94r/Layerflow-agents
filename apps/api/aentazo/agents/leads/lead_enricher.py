@@ -14,6 +14,7 @@ from typing import Any
 from aentazo.harness.context import AgentCall
 from aentazo.leads.enrich import add_attempts, attempt, attempt_id, ensure_lead_id, is_empty, missing_fields
 from aentazo.leads.phone import normalize_phone
+from aentazo.leads.queue import pull_new
 from aentazo.platform.flow import FlowItem
 
 LEAD_ROW_KEYS = ("lead_id", "name", "company", "source_url", "email", "email_status", "phone", "phone_normalized", "website", "city",
@@ -21,6 +22,7 @@ LEAD_ROW_KEYS = ("lead_id", "name", "company", "source_url", "email", "email_sta
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
+    items = await pull_new(call, items)  # `new` leads saved by the Maps / intent finders (or an earlier run) join this run
     country = str(call.setting("default_country", "IN") or "IN")
     leads_ds = str(call.setting("leads_dataset", "") or "")
     log_ds = str(call.setting("enrichment_dataset", "") or "")

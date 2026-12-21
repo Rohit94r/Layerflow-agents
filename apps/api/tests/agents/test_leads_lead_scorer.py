@@ -35,7 +35,7 @@ async def test_same_lead_same_score_and_duplicates_lose_points(tenant):
     assert first["score"] == again["score"] == 100 and first["category"] == again["category"] == "hot"
     assert first["score_breakdown"] == again["score_breakdown"] and again["duplicate_of_open"] is False, "a re-run is not a duplicate"
     assert first["owner"] == "pune-desk@college.example" and first["reason"]
-    assert repeat["duplicate_of_open"] is True and repeat["score"] == 70 and any("duplicate" in b for b in repeat["score_breakdown"])
+    assert repeat["duplicate_of_open"] is True and repeat["score"] == 75 and any("duplicate" in b for b in repeat["score_breakdown"])
     rows = await dataset_rows(ds)
     assert len(rows) == 1 and rows[0]["status"] == "open" and rows[0]["category"] == "hot"
     assert check_output(get_registry().get("lead_scorer"), [FlowItem(title="x", data=first)]) == []

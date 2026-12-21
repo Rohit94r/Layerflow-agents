@@ -1,7 +1,6 @@
 # AGENTS.md: code map for developers and coding agents
 
-Read this first, then [docs/platform/harness.md](docs/platform/harness.md). Every other document is in
-[docs/](docs/README.md).
+Read this first. The only other document is [README.md](README.md).
 
 ## Backend: one Python package, `apps/api/aentazo/`
 
@@ -46,7 +45,6 @@ apps/api/tests/   offline suite: harness/, agents/, subagents/, api/, fixtures/ 
 | A dashboard screen | `apps/web/app/(app)/<route>/page.tsx`; room components in `apps/web/components/room/` | — |
 | Harness API types | `apps/web/lib/aentazo-types.ts` + hooks in `lib/aentazo-api.ts` (mirror `aentazo/api/teams.py`) | — |
 | A database change | a new file in `apps/api/alembic/versions/` | `python -m aentazo.cli migrate` |
-| Documentation | `docs/` only | linked from `docs/README.md` |
 
 Nothing anywhere hardcodes how many agents exist. `tests/harness/test_registry.py` checks that every definition has
 a valid manifest, an importable runner, a contract, a prompt when it uses a model, and a test.

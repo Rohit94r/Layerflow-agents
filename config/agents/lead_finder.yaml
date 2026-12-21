@@ -18,7 +18,7 @@ model: fast
 prompts: {system: prompts/agents/lead_finder.md}
 temperature: 0.0
 max_tokens: 600
-tools_allowlist: [dataset.upsert]
+tools_allowlist: [dataset.query, dataset.upsert]
 budgets: {max_model_calls: 60, max_tokens: 200000, max_tool_calls: 400, timeout_s: 1800, max_items: 500}
 retry: {attempts: 1, backoff_s: 0, retryable: [network]}
 approval: {}

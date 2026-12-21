@@ -13,7 +13,7 @@ base: link_collector
 runner: aentazo.subagents.collect.source_discover.run
 contract: packages/contracts/schemas/agents/source_discover.json
 model: none
-tools_allowlist: [web.search, places.search, dataset.query, dataset.upsert]
+tools_allowlist: [web.search, places.search, osm.places, dataset.query, dataset.upsert]
 budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 300, timeout_s: 900, max_items: 500}
 retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
 approval: {}

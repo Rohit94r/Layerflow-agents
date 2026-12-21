@@ -44,9 +44,10 @@ async def test_source_discover_uses_learned_rows_skips_paused_and_keeps_status(t
     assert rows["src_paused"]["status"] == "paused", "a paused source keeps its status"
 
 
-async def test_source_discover_cap_is_reported_and_no_maps_connection_only_notes(tenant):
+async def test_source_discover_cap_is_reported_and_maps_searches_use_free_openstreetmap(tenant):
     cfg = {"start_urls": [f"https://s{i}.leadgen.example/" for i in range(5)], "max_sources": 2, "maps_queries": ["leadfixture dentists"]}
     async with agent_call(tenant, "source_discover", config=cfg) as call:
         out = await run_agent(call, [])
     assert len(out) == 2 and call.shared["sources_capped"] == 3
-    assert any("max_sources" in n for n in call.notes) and any("maps connection" in n.lower() for n in call.notes)
+    assert any("max_sources" in n for n in call.notes)
+    assert not any("maps connection" in n.lower() for n in call.notes), "no maps connection is needed any more: OpenStreetMap is the free default"

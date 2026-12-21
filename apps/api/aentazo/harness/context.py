@@ -204,6 +204,11 @@ class AgentCall:
             return False
         if not self.primary.needs_approval(effect, self.config):
             return True
+        from aentazo.platform.autorun import SENDING_EFFECTS, auto_send_on
+
+        if effect in SENDING_EFFECTS and auto_send_on(self.tenant):  # the workspace's single "auto-send" switch
+            self.notes.append(f"Auto-send is on: {what} without asking")
+            return True
         step = self.rctx.step if self.rctx.step is not None else {}
         granted = list(step.get("approved_effects") or [])
         if effect in granted:

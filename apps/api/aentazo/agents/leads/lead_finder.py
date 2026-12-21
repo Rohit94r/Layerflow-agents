@@ -14,6 +14,7 @@ url_collect → page_fetch → lead_extract; here each source's lead count is wr
 from __future__ import annotations
 
 from aentazo.harness.context import AgentCall
+from aentazo.leads.known import drop_known
 from aentazo.leads.normalize import merge_leads, normalize_lead
 from aentazo.core.db import utcnow
 from aentazo.leads.sources import source_id
@@ -42,20 +43,26 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         d["captured_at"] = d.get("captured_at") or utcnow().isoformat()
         raw.append(normalize_lead({k: d.get(k) for k in LEAD_KEYS}))
     leads, dupes = merge_leads(raw)
+    ds = str(call.setting("leads_dataset", "") or "")
+    known = 0
+    if ds and leads:  # a lead the room already worked on (open, contacted, won, lost, ...) is not rewritten or scored again
+        rows = await call.tool("dataset.query", summary=lambda r: {"records": len(r)}, dataset_id=ds, limit=5000)
+        leads, known = drop_known(rows or [], leads)
     out = []
     for lead in leads:
         lead["status"] = "new"
         lead["consent_basis"] = CONSENT_BASIS
         out.append(FlowItem(title=lead.get("name") or lead.get("email") or lead.get("phone") or "Lead", url=lead.get("source_url"),
                             data=lead))
-    ds = str(call.setting("leads_dataset", "") or "")
     if ds and leads:
         records = [({k: v for k, v in lead.items() if k not in INTERNAL_KEYS} | {"source_url": lead.get("source_url")},
                     lead.get("source_url")) for lead in leads]
         await call.tool("dataset.upsert", summary=lambda c: c, dataset_id=ds, records=records)
     await _report_source_yield(call, leads)
-    call.shared["report_facts"] = {"contacts_found": len(raw), "unique_leads": len(leads), "duplicates_merged": dupes}
-    await call.log(f"{len(leads)} unique lead(s) from {len(raw)} contact(s); {dupes} duplicate(s) merged")
+    call.shared["report_facts"] = {"contacts_found": len(raw), "unique_leads": len(leads), "duplicates_merged": dupes,
+                                   "already_known_skipped": known}
+    await call.log(f"{len(leads)} new lead(s) from {len(raw)} contact(s); {dupes} duplicate(s) merged"
+                   + (f"; {known} already in the Leads table and skipped" if known else ""))
     return out
 
 

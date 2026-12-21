@@ -75,7 +75,9 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                 add_attempts(it, attempt(f, "website", "own_website", "found", value=facts[f], source_url=sources[f]))
             else:
                 add_attempts(it, attempt(f, "website", "own_website", "not_found", source_url=site))
-        if not d.get("name") and facts.get("name"):
-            d["name"] = facts["name"]
+        if facts.get("name") and (not d.get("name") or d.get("name_is_domain")):
+            d["name"] = facts["name"]  # a prospect found from a post only had its domain as a name
+            if d.pop("name_is_domain", None):
+                d["company"] = facts["name"]
     await call.log(f"Website facts read for {enriched} lead(s); {failed} website(s) could not be read")
     return items

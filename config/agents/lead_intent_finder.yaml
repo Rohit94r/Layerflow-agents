@@ -1,0 +1,42 @@
+key: lead_intent_finder
+name: Intent Lead Finder
+team: leads
+kind: primary
+order: 12
+description: >-
+  Watches the public feeds you choose (job boards, forums, request-for-proposal and community feeds) for buying-intent posts,
+  keeps only the post link, title and snippet (never a name or profile), turns posts on a company's own site into prospects to
+  enrich, and raises the intent of leads the posts name. Rules decide high, medium or low intent. Nothing is sent anywhere.
+plain_language: Spots companies that say they are looking for what you sell, from public posts only.
+doing: Watching public posts for buying intent
+avatar: {color: "#f59e0b", accessory: headset}
+base: news_monitor
+runner: aentazo.agents.leads.lead_intent_finder.run
+contract: packages/contracts/schemas/agents/lead_intent_finder.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 200, timeout_s: 900, max_items: 1000}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: social_feeds, label: Public feeds to watch (RSS or Atom URLs), type: string_list, default: [], placeholder: "https://hnrss.org/jobs"}
+  - {key: signal_keywords, label: Buying-intent keywords, type: string_list, default: [], placeholder: "looking for a CRM"}
+  - {key: signal_min_matches, label: Keyword matches needed, type: number, default: 1, min: 1, max: 10}
+  - key: min_intent
+    label: Smallest intent that makes a prospect
+    type: select
+    default: medium
+    options:
+      - {value: high, label: High only}
+      - {value: medium, label: Medium and high}
+      - {value: low, label: Every matching post}
+  - {key: platform_hosts, label: Extra sites that are communities, not companies, type: string_list, default: [], placeholder: "community.example.com"}
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: signals_dataset, label: Intent signals dataset, type: dataset, default: ""}
+version: 1.0.0

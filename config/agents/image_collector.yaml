@@ -22,6 +22,7 @@ effect: none
 config:
   - {key: start_urls, label: Pages to scan, type: string_list, default: []}
   - {key: use_sitemap, label: Scan the sitemap pages, type: boolean, default: false}
+  - {key: use_site_fallback, label: "With nothing listed, read my website", type: boolean, default: true, help: "Its sitemap, else the home page and the pages it links to."}
   - {key: site_url, label: Website, type: text, default: "", help: "For the sitemap and to know which images are yours. Empty = the workspace website."}
   - {key: source_dataset, label: Pages from dataset, type: dataset, default: "", help: "For example a crawl table."}
   - {key: include_patterns, label: Only pages matching, type: string_list, default: []}

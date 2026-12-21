@@ -2,7 +2,7 @@
 
 Sources, in order: the start_urls you listed (directory), the active rows of the lead-sources dataset (what the room has
 learned: paused / blocked rows are skipped), news / web search results for search_queries (search), and Maps listings for
-maps_queries (maps; needs a maps connection, otherwise only a note). A maps place keeps its published data on
+maps_queries (maps; free OpenStreetMap listings, or your SerpApi / Google Places / Apify connection when one is set). A maps place keeps its published data on
 item.data.maps (name, phone, website, maps_url, address, category) so later steps never lose it; its item URL is the
 place's own website (a place without a website has no page to read, only its listing).
 
@@ -83,16 +83,17 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             learned_maps.append(str(row["query"]))
 
     queries = list(dict.fromkeys(maps_queries + learned_maps))
-    if queries and not conns:
-        note = "No maps connection configured: Maps searches were skipped (add a SerpApi, Google Places or Apify connection)"
-        call.notes.append(note)
-        await call.log(note, "warn")
-    elif queries:
+    if queries:
+        # Free by default: OpenStreetMap through osm.places. A SerpApi / Google Places / Apify connection is the richer option.
         for q in queries:
             await call.check_cancel()
             try:
-                res = await call.tool("places.search", summary=lambda r: {"places": len((r or {}).get("results") or [])},
-                                      connection_id=conns[0], query=q, region=region, limit=per_query)
+                if conns:
+                    res = await call.tool("places.search", summary=lambda r: {"places": len((r or {}).get("results") or [])},
+                                          connection_id=conns[0], query=q, region=region, limit=per_query)
+                else:
+                    res = await call.tool("osm.places", summary=lambda r: {"places": len((r or {}).get("results") or [])},
+                                          query=q, region="", limit=per_query)
             except (FetchError, RetryableError, ValueError, PermanentError, DeliveryError) as exc:
                 await call.log(f"Maps search '{q}' failed: {exc}", "warn")
                 continue
@@ -124,7 +125,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         if sid not in known:
             row["status"] = "active"
         rows.append((row, it.url))
-    if conns:
+    if queries:
         for q in queries:  # the query itself is a source too: its yield is what the scout ranks
             sid = source_id(None, q, "maps")
             row = {"source_id": sid, "source_type": "maps", "query": q, "last_checked": now}

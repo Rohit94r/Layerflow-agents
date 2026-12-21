@@ -66,10 +66,13 @@ def test_every_leads_primary_with_effects_defaults_approvals_on():
     assert {"crm_push", "notify", "outreach"} <= seen
 
 
-def test_lead_finder_run_sends_nothing():
+def test_leads_room_has_one_autopilot_plus_the_lead_desk_webhook():
     _, team = _leads()
-    scorer = next(s for s in _steps(_wf(team, "lead_finder_run")) if s["agent"] == "lead_scorer")
-    assert {"crm_push", "team_notify"} <= set((scorer.get("overrides") or {}).get("substeps_off") or [])
+    assert [w.key for w in team.workflows] == ["lead_full_autopilot", "lead_desk"]
+    auto = _wf(team, "lead_full_autopilot")
+    assert auto.autopilot and auto.trigger == "schedule" and auto.every_minutes <= 720
+    assert {s["agent"] for s in _steps(auto)} == set(team.agents), "every agent of the room is in the autopilot"
+    assert _wf(team, "lead_desk").trigger == "webhook"
 
 
 def test_lead_desk_ends_with_a_welcome_email_only_composer():

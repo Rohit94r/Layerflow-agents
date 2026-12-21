@@ -197,8 +197,10 @@ async def test_image_finder_open_licence_dedupe_alt_and_content(authed, worker):
     img = await agent(authed, "Img", "image_finder", {"sources": ["page"], "min_width": 300})
     studio = await agent(authed, "Studio", "multi_format", {"formats": ["linkedin_post"]})
     pub = await agent(authed, "Pub", "auto_publisher", {"connections": [conn["id"]]})
+    gate = await agent(authed, "Gate", "quality_gate", {})  # auto-publish only delivers scored work (70+)
     p = (await authed.post(f"{API}/pipelines", json={"name": "Visual", "require_approval": False, "trigger": {"type": "manual"},
-                                                    "steps": [{"agent_id": img["id"]}, {"agent_id": studio["id"]}, {"agent_id": pub["id"]}]})).json()
+                                                    "steps": [{"agent_id": img["id"]}, {"agent_id": studio["id"]}, {"agent_id": gate["id"]},
+                                                              {"agent_id": pub["id"]}]})).json()
     await authed.post(f"{API}/pipelines/{p['id']}/run", json={"input": {"items": [{
         "title": "Campus library opens", "url": "https://gallery.example.com/page",
         "text": "The new campus library opens on Monday with 400 seats, a maker lab and late-night hours for exam season."}]}})

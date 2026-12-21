@@ -77,6 +77,25 @@ def uses_generate_metadata(src: str) -> bool:
     return bool(GENERATE_RE.search(src or ""))
 
 
+def metadata_only_change(before: str, after: str) -> bool:
+    """True when the two sources differ only inside an existing `export const metadata = {...}` object: everything before
+    and after that object is identical. Adding a new block is never "metadata only"; the only allowed change outside the object is the type-only `Metadata` import."""
+    spans = []
+    for src in (before, after):
+        m = METADATA_RE.search(src)
+        brace = src.find("{", m.end()) if m else -1
+        end = _object_end(src, brace) if brace >= 0 else None
+        if m is None or end is None:
+            return False
+        spans.append((m.start(), end))
+    (b0, b1), (a0, a1) = spans
+    head_before, head_after = before[:b0], after[:a0]
+    # The one allowed change outside the object: the type-only `Metadata` import the new block needs.
+    if IMPORT_TYPE not in head_before and IMPORT_TYPE + "\n" in head_after:
+        head_after = head_after.replace(IMPORT_TYPE + "\n", "", 1)
+    return head_before == head_after and before[b1:] == after[a1:]
+
+
 def patch_page_source(src: str, seo: dict[str, Any]) -> str | None:
     """New file content, or None when the file must be changed by a developer (generateMetadata, unbalanced)."""
     if uses_generate_metadata(src):

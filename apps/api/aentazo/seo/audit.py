@@ -9,6 +9,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from aentazo.platform.extract import page_text, parse_html
+from aentazo.seo import guide, pagecheck
 from aentazo.platform.kinds.site_auditor import CHECKS, SEVERITY_ORDER
 from aentazo.platform.webparse import page_links
 from aentazo.services.canonical import canonicalize
@@ -25,6 +26,33 @@ EXTRA_CHECKS: dict[str, tuple[str, str, str, str]] = {
     "missing_alt": ("Images without alt text", "minor", "Images with an empty or missing alt attribute", "Describe every content image"),
     "duplicate_content": ("Duplicate content", "major", "Pages whose text is a near copy of another page",
                           "Merge the pages or canonicalise one to the other"),
+    "redirected": ("Redirected URLs", "minor", "The URL redirects instead of answering directly", "Link to the final URL; use 301 for permanent moves"),
+    "redirect_chain": ("Redirect chains and loops", "major", "More than one redirect in a row, or a loop", "Redirect straight to the final URL"),
+    "blocked_by_robots": ("Blocked by robots.txt", "major", "robots.txt disallows the page for crawlers", "Remove the Disallow rule if the page should rank"),
+    "not_in_sitemap": ("Indexable but not in the sitemap", "minor", "The page is indexable and linked but missing from the sitemap", "Add it to the sitemap"),
+    "orphan": ("Orphan pages", "minor", "No internal link points to the page", "Link to it from related pages"),
+    "form_no_labels": ("Form fields without labels", "major", "Visitors using screen readers or autofill cannot tell what a field is", "Add a label to every field"),
+    "form_get_method": ("Contact form sends data in the URL", "major", "Personal data in the address bar ends up in logs and history", "Use POST"),
+    "form_no_spam_guard": ("Form without spam protection", "minor", "No captcha or honeypot seen", "Add a honeypot or captcha"),
+    "form_input_types": ("Wrong input types", "minor", "Email/phone typed as plain text", "Use the matching input type"),
+    "form_many_fields": ("Long form", "minor", "Many fields lower completion", "Ask only what you need"),
+    "form_no_action": ("Form destination not visible", "minor", "The form is submitted by JavaScript, so its destination cannot be checked from the page", "Test a real submission"),
+    "no_analytics": ("No analytics tag", "minor", "No GA4 or GTM snippet found on any crawled page", "Install one tag"),
+    "legacy_analytics": ("Legacy Universal Analytics tag", "major", "UA tags stopped collecting data", "Move to GA4"),
+    "duplicate_tracking": ("Duplicate tracking tag", "major", "The same tag loads or is configured twice, so events double count", "Keep one"),
+    "tracking_overlap": ("GA4 and GTM on the same page", "minor", "Page views double if both send them", "Fire GA4 from one place"),
+    "no_lead_event": ("Lead form without a conversion event", "minor", "No generate_lead event can be seen for a lead form", "Fire it after a confirmed submission"),
+    "render_blocking_scripts": ("Render-blocking scripts", "minor", "Scripts in <head> without async/defer delay first paint", "Add defer or async"),
+    "no_image_dimensions": ("Images without dimensions", "minor", "The layout can shift as images load", "Set width and height"),
+    "lcp_image_lazy": ("Main image is lazy-loaded", "major", "The likely LCP image is delayed", "Load it eagerly with high priority"),
+    "font_display": ("Fonts without display=swap", "minor", "Text can stay invisible while fonts load", "Add display=swap"),
+    "embed_not_lazy": ("Embeds not lazy-loaded", "minor", "Videos and maps load before they are needed", "Add loading=lazy"),
+    "heavy_third_party": ("Many third-party scripts", "minor", "Scripts from many hosts add blocking time", "Remove unused tags"),
+    "no_viewport": ("No mobile viewport tag", "major", "Phones render a shrunken desktop page", "Add the viewport meta tag"),
+    "no_primary_cta": ("No clear primary action", "minor", "No action with a clear verb in the first screen", "Add one primary CTA"),
+    "vague_cta": ("Generic button text", "minor", "Buttons that do not say what happens next", "Name the outcome"),
+    "no_social_proof": ("No proof near the offer", "minor", "No testimonial, rating or logos found", "Add proof near the CTA"),
+    "weak_promise": ("Unclear promise", "minor", "No single headline plus supporting line stating the offer", "State the offer in the H1"),
 }
 ALL_CHECKS: dict[str, tuple[str, str, str, str]] = {**CHECKS, **EXTRA_CHECKS}
 HREFLANG_RE = re.compile(r"^(x-default|[a-z]{2,3}(-[A-Za-z]{2}|-[A-Za-z]{4})?)$")
@@ -142,6 +170,14 @@ def page_findings(url: str, status: int | None, html: str | None, base: dict[str
     fp, words = content_fingerprint(html)
     out["fingerprint"], out["words"] = fp, words
     out["findings"] = findings
+    plat = guide.detect_platform(html)
+    out["platform"] = plat
+    perf = pagecheck.perf_hints(html, url)
+    frm = pagecheck.forms(html, url)
+    trk = pagecheck.tracking(html)
+    cro = pagecheck.cro(html, url)
+    findings += perf["findings"] + frm["findings"] + [f for f in trk["findings"] if f["check"] != "no_analytics"] + pagecheck.lead_event_findings(trk, bool(frm["forms"])) + cro["findings"]
+    out["forms"], out["test_matrix"], out["tracking"], out["cro"], out["perf_source"] = frm["forms"], frm["test_matrix"], trk, cro, perf["evidence_source"]
     return out
 
 
@@ -170,7 +206,23 @@ def cross_page_findings(pages: list[dict[str, Any]], html_by_url: dict[str, str]
             p["findings"].append({"check": "broken_links", "severity": severity("broken_links"), "evidence": "; ".join(bad[:5])})
 
 
-def finalize(page: dict[str, Any]) -> dict[str, Any]:
+def site_findings(pages: list[dict[str, Any]]) -> dict[str, Any]:
+    """Site-wide checks that one page cannot decide: is there ANY analytics tag; the platform; the lead-tracking spec."""
+    ok = [p for p in pages if p.get("tracking")]
+    if ok and not any(t["ga4_ids"] or t["gtm_ids"] or t["ua_ids"] for t in (p["tracking"] for p in ok)):
+        first = ok[0]
+        first["findings"].append({"check": "no_analytics", "severity": "minor",
+                                  "evidence": f"none of the {len(ok)} crawled page(s) loads a GA4, GTM or Universal Analytics tag"})
+    platforms = [p["platform"] for p in ok if p.get("platform") and p["platform"] != "generic"]
+    platform = max(set(platforms), key=platforms.count) if platforms else "generic"
+    return {"platform": platform, "platform_name": guide.PLATFORM_NAMES[platform], "event_spec": pagecheck.event_spec(),
+            "forms": [f for p in ok for f in p.get("forms") or []], "test_matrix": [r for p in ok for r in p.get("test_matrix") or []]}
+
+
+def finalize(page: dict[str, Any], platform: str | None = None) -> dict[str, Any]:
+    plat = platform or page.get("platform") or "generic"
+    for f in page["findings"]:
+        guide.enrich(f, platform=plat, fix=ALL_CHECKS.get(f["check"], ("", "", "", ""))[3] or None)
     page["issues"] = list(dict.fromkeys(f["check"] for f in page["findings"]))
     page["severity"] = worst([f["severity"] for f in page["findings"]])
     return page
@@ -181,16 +233,53 @@ def site_of(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}" if parts.scheme and parts.netloc else ""
 
 
-def report_markdown(site: str, pages: list[dict[str, Any]]) -> str:
-    by_check: dict[str, list[str]] = {}
+def report_markdown(site: str, pages: list[dict[str, Any]], extra: dict[str, Any] | None = None) -> str:
+    """The audit report. Every check group uses the standard fields: evidence per page, then assumption, fix, where to apply
+    on this site's platform, priority and how to verify. `extra` carries the site-level parts (matrix, forms, plans)."""
+    extra = extra or {}
+    by_check: dict[str, list[dict[str, Any]]] = {}
     for p in pages:
         for f in p["findings"]:
-            by_check.setdefault(f["check"], []).append(p["url"])
+            by_check.setdefault(f["check"], []).append({"url": p["url"], **f})
     counts = {s: sum(1 for p in pages if p["severity"] == s) for s in ("critical", "major", "minor", "ok")}
     lines = [f"# Site audit: {site or 'website'}", "",
              f"{len(pages)} page(s) audited · {counts['critical']} critical · {counts['major']} major · {counts['minor']} minor · "
              f"{counts['ok']} without issues", ""]
-    for check, urls in sorted(by_check.items(), key=lambda kv: (SEVERITY_ORDER.get(severity(kv[0]), 9), kv[0])):
+    if extra.get("platform_name") and extra.get("platform") != "generic":
+        lines += [f"Platform detected: **{extra['platform_name']}**. Fix locations below are for {extra['platform_name']}.", ""]
+    lines += ["Every finding lists its evidence. Assumptions say what a static read of the HTML cannot see. " + guide.OUTCOME, ""]
+    for check, rows in sorted(by_check.items(), key=lambda kv: (SEVERITY_ORDER.get(severity(kv[0]), 9), kv[0])):
         title, sev, why, fix = ALL_CHECKS.get(check, (check, "minor", "", ""))
-        lines += [f"## {title} ({len(urls)}, {sev})", "", f"{why}. Fix: {fix}.", ""] + [f"- {u}" for u in urls[:20]] + [""]
+        first = rows[0]
+        lines += [f"## {title} ({len(rows)}, {sev}, {first.get('priority', 'P3')})", "", f"{why}. Fix: {fix}.", "",
+                  f"- **Where to apply:** {first.get('where', '')}", f"- **Assumption:** {first.get('assumption', '')}", f"- **How to verify:** {first.get('how_to_verify', '')}", ""]
+        lines += [f"- {r['url']}: {r['evidence']}" for r in rows[:20]] + [""]
+    matrix = extra.get("indexability") or []
+    if matrix:
+        bad = [r for r in matrix if r["verdict"] != "indexable"]
+        lines += ["## Indexability matrix", "", f"{len(matrix) - len(bad)} of {len(matrix)} page(s) indexable. Verdict = the first reason found, in this order: blocked by robots.txt, unreachable, HTTP error, redirected, noindex, canonical elsewhere.", "",
+                  "| URL | Status | robots.txt | Meta robots | Canonical | In sitemap | Inbound | Verdict |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for r in matrix[:60]:
+            lines.append(f"| {r['url']} | {r['status'] or '-'} | {r['robots_txt']} | {r['meta_robots'] or '-'} | {r['canonical_state']} | "
+                         f"{'yes' if r['in_sitemap'] else 'no' if r['in_sitemap'] is False else '?'} | {r['inbound_links'] if r['inbound_links'] is not None else '?'} | {r['verdict']}{(': ' + '; '.join(r['reasons'])) if r['reasons'] else ''} |")
+        lines += ["", "_X-Robots-Tag headers are not captured by the fetcher; check them for any page that is missing from Google._", ""]
+    forms_ = extra.get("forms") or []
+    if forms_:
+        lines += ["## Lead forms", ""] + [f"- {f['page']} · {f['id']}: {f['fields']} field(s), {f['required_fields']} required, routing: {f['routing']}, spam guard: {f['spam_guard']}" for f in forms_[:20]] + [""]
+        tm = extra.get("test_matrix") or []
+        if tm:
+            lines += ["### Form test matrix (run before trusting the form)", "", "| Form | Case | Input | Expect | Downstream check |", "| --- | --- | --- | --- | --- |"]
+            lines += [f"| {t['form']} | {t['case']} | {t['input']} | {t['expect']} | {t['verify_downstream']} |" for t in tm[:28]]
+            lines += ["", "A thank-you page is not proof that the lead arrived: confirm the row in your email/CRM/webhook for the valid case. Not verified by this audit.", ""]
+    spec = extra.get("event_spec")
+    if spec and (forms_ or extra.get("tracking_ids")):
+        lines += ["## Lead tracking spec (GA4 / GTM)", "", f"**A conversion is:** {spec['conversion']}", "", "Events:", ""]
+        lines += [f"- `{e['name']}` when {e['when']} (params: {', '.join(e['params'])}){' · key event' if e['key_event'] else ''}" for e in spec["events"]]
+        lines += ["", "Avoid double counting:"] + [f"- {d}" for d in spec["dedupe"]] + ["", f"Privacy: {spec['privacy']}", "", "Validate:"] + [f"- {v['case']}: {v['expect']}" for v in spec["validation"]] + ["", f"Reconcile: {spec['reconcile']}", ""]
+    cro_pages = [p for p in pages if (p.get("cro") or {}).get("applicable")]
+    if cro_pages:
+        plan = next((p["cro"]["test_plan"] for p in cro_pages if p["cro"].get("test_plan") and p["cro"]["findings"]), None)
+        if plan:
+            lines += ["## Conversion test plan (one variable)", "", f"Change only: **{plan['change_one_variable']}**. Hypothesis: {plan['hypothesis']}.", f"Primary metric: {plan['primary_metric']}.", "", "Guardrails:"]
+            lines += [f"- {g}" for g in plan["guardrails"]] + ["", "Rules:"] + [f"- {r}" for r in plan["rules"]] + ["", plan["outcome"], ""]
     return "\n".join(lines).strip()

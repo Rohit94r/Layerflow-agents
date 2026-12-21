@@ -105,7 +105,7 @@ def eligibility(d: dict[str, Any], categories: list[str] | tuple[str, ...]) -> s
 def facts_text(d: dict[str, Any], sender: Sender, rag_answer: str = "") -> str:
     """Every string a model may legitimately repeat: the lead's own known fields + the sender settings (+ the grounded answer)."""
     keys = ("name", "first_name", "company", "company_short", "website", "city", "course", "industry", "company_size", "message",
-            "source", "budget", "timeline_days", "email", "phone")
+            "source", "budget", "timeline_days", "email", "phone", "icebreaker")
     parts = [str(d.get(k)) for k in keys if d.get(k) not in (None, "", [])]
     return " ".join([*parts, sender.facts_text(), rag_answer])
 
@@ -175,6 +175,8 @@ def template_email(d: dict[str, Any], sender: Sender, rag_answer: str = "") -> t
         lines.append(f"Thank you for your enquiry{' about ' + interest if interest else ''}"
                      f"{' on behalf of ' + company if company else ''}. We have received it.")
     else:
+        if d.get("icebreaker"):
+            lines.append(str(d["icebreaker"]).strip())
         lines.append(f"I found {company or 'your business'} listed publicly and wanted to introduce "
                      f"{sender.company or sender.name or 'ourselves'}.")
     if sender.offer:

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/social_dispatch.json",
+  "title": "Social Sharer",
+  "input": {"description": "Items with data.content_id whose social posts were saved as variants.", "type": "object"},
+  "output": {
+    "description": "Every input item; shared items carry data.publication.",
+    "type": "object",
+    "properties": {
+      "publication": {
+        "type": "object",
+        "required": ["results"],
+        "properties": {
+          "results": {"type": "array", "items": {"type": "object", "properties": {
+            "connection_id": {"type": ["string", "null"]}, "connection": {"type": ["string", "null"]}, "kind": {"type": ["string", "null"]},
+            "status": {"type": ["string", "null"]}, "url": {"type": ["string", "null"]}, "error": {"type": ["string", "null"]}}}},
+          "note": {"type": "string"}
+        }
+      }
+    }
+  }
+}

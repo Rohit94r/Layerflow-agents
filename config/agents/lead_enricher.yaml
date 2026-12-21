@@ -16,7 +16,7 @@ contract: packages/contracts/schemas/agents/lead_enricher.json
 model: none
 temperature: 0.0
 max_tokens: 1
-tools_allowlist: [dataset.upsert]
+tools_allowlist: [dataset.query, dataset.upsert]
 budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 600, timeout_s: 1200, max_items: 500}
 retry: {attempts: 1, backoff_s: 0, retryable: [network]}
 approval: {}
@@ -33,4 +33,6 @@ config:
   - {key: max_pages_per_company, label: Pages read per company website, type: number, default: 3, min: 1, max: 10}
   - {key: maps_connection, label: Maps connection, type: connections, default: [], help: "A SerpApi, Google Places or Apify connection. Without one the Maps step is skipped."}
   - {key: region, label: Maps search region, type: text, default: IN}
+  - {key: pull_queue, label: Also enrich leads other finders saved earlier, type: boolean, default: true}
+  - {key: queue_limit, label: Max waiting leads per run, type: number, default: 100, min: 1, max: 500}
 version: 1.0.0

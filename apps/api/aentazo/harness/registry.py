@@ -60,10 +60,13 @@ class Workflow:
     steps: tuple[dict[str, Any], ...]
     # The workflow the room's Autopilot switch runs when the client does not pick workflows (e.g. SEO Autopilot).
     autopilot: bool = False
+    # Names of older workflows this one replaces: installing it switches their schedules off (no double runs).
+    replaces: tuple[str, ...] = ()
 
     def out(self) -> dict[str, Any]:
         return {"key": self.key, "name": self.name, "description": self.description, "trigger": self.trigger,
-                "every_minutes": self.every_minutes, "require_approval": self.require_approval, "steps": [dict(s) for s in self.steps]}
+                "every_minutes": self.every_minutes, "require_approval": self.require_approval, "autopilot": self.autopilot,
+                "steps": [dict(s) for s in self.steps]}
 
 
 @dataclass(frozen=True, eq=False)
@@ -111,6 +114,24 @@ def _step(spec: Any, where: str, problems: list[str]) -> StepSpec | None:
                     locked=bool(spec.get("locked", False)))
 
 
+def expand_from_agents(w: dict[str, Any], agents: list[str]) -> list[dict[str, Any]]:
+    """`steps: from_agents`: the workflow runs EVERY agent of the room, so a newly added agent joins the autopilot
+    without anyone editing the workflow. Order: `order` (explicit sequence) first, then the other agents in the order
+    of the room's `agents:` list, then `finish` (e.g. the report). `step_options` gives per-agent {label, overrides,
+    on_error, side_step, condition}; an agent without options is an additive extra: a side step that never stops the run."""
+    order = [str(a) for a in w.get("order") or []]
+    finish = [str(a) for a in w.get("finish") or []]
+    opts = w.get("step_options") or {}
+    seq = [a for a in order if a not in finish]  # `order` may also name an agent of another room (e.g. quality_fact_gate)
+    seq += [a for a in agents if a not in seq and a not in finish]
+    seq += [a for a in finish if a in agents]
+    out = []
+    for a in seq:
+        o = dict(opts[a]) if a in opts and opts[a] else {"side_step": True, "on_error": "continue"}
+        out.append({"agent": a, **o})
+    return out
+
+
 def parse_team(data: Any, source: str) -> tuple[Team | None, list[str]]:
     problems: list[str] = []
     if not isinstance(data, dict) or not isinstance(data.get("key"), str):
@@ -124,6 +145,8 @@ def parse_team(data: Any, source: str) -> tuple[Team | None, list[str]]:
         comps[str(agent_key)] = tuple(s for s in parsed if s is not None)
     workflows = []
     for w in data.get("workflows") or []:
+        if isinstance(w, dict) and w.get("steps") == "from_agents":
+            w = {**w, "steps": expand_from_agents(w, [str(x) for x in data.get("agents") or []])}
         if not isinstance(w, dict) or not w.get("key") or not w.get("name") or not isinstance(w.get("steps"), list):
             problems.append(f"{source}: each workflow needs key, name and steps")
             continue
@@ -133,7 +156,8 @@ def parse_team(data: Any, source: str) -> tuple[Team | None, list[str]]:
         steps = tuple({"agent": s} if isinstance(s, str) else dict(s) for s in w["steps"])
         workflows.append(Workflow(key=str(w["key"]), name=str(w["name"]), description=str(w.get("description") or ""), trigger=trigger,
                                   every_minutes=int(w["every_minutes"]) if w.get("every_minutes") else None,
-                                  require_approval=bool(w.get("require_approval", True)), steps=steps, autopilot=bool(w.get("autopilot", False))))
+                                  require_approval=bool(w.get("require_approval", True)), steps=steps, autopilot=bool(w.get("autopilot", False)),
+                                  replaces=tuple(str(x) for x in w.get("replaces") or [])))
     datasets = []
     for d in data.get("datasets") or []:
         if not isinstance(d, dict) or not d.get("slug") or not d.get("key_field") or not isinstance(d.get("fields"), list):
@@ -234,6 +258,11 @@ class Registry:
                 uses = [s.use for s in steps]
                 if len(set(uses)) != len(uses):
                     self.problems.append(f"team {team.key}: {agent_key} lists a step twice")
+            if team.workflows:
+                if len(team.workflows) > 2:
+                    self.problems.append(f"team {team.key}: at most 2 workflows per room (one Autopilot + at most one other)")
+                if sum(1 for w in team.workflows if w.autopilot) != 1:
+                    self.problems.append(f"team {team.key}: exactly one workflow must be the room's Autopilot (autopilot: true)")
             for w in team.workflows:
                 for s in w.steps:
                     if s.get("type") == APPROVAL or s.get("agent") == APPROVAL:

@@ -260,3 +260,22 @@ async def maps_ping(conn: Connection, fetcher: Fetcher) -> str:
     cfg, secrets = _ready(conn, "apify")
     _check(await _send(fetcher, "GET", _fixed(conn, f"{APIFY_BASE}/v2/users/me"), headers={"Authorization": f"Bearer {secrets['api_token']}"}), "Apify")
     return f"Apify token is valid (actor {cfg.get('actor_id') or DEFAULT_ACTOR})"
+
+
+# ---------------------------------------------------------------- OpenStreetMap (free, no key)
+async def osm_places_search(query: str, region: str, limit: int, fetcher: Fetcher) -> dict[str, Any]:
+    """Free Maps search: 'dental clinics in Pune' through the public Overpass API (OpenStreetMap data, ODbL). Same result
+    shape as places_search. One request per call; the host is fixed (nothing else is contacted)."""
+    from aentazo.leads.osm import OVERPASS_URL, overpass_query, parse_query, places_from, tags_for
+
+    limit = max(1, min(int(limit or 10), 100))
+    category, where = parse_query(query, region)
+    if not where:
+        raise DeliveryError("OpenStreetMap search needs a place: write the search as 'dental clinics in Pune'")
+    ql = overpass_query(where, tags_for(category), category, limit * 3)
+    if not ql:
+        return {"results": [], "provider": "openstreetmap"}
+    resp = await _send(fetcher, "POST", OVERPASS_URL, data={"data": ql}, headers={"Accept": "application/json"}, timeout_s=60.0)
+    data = _check(resp, "OpenStreetMap (Overpass)")
+    elements = data.get("elements") if isinstance(data, dict) else None
+    return {"results": places_from(elements or [], limit), "provider": "openstreetmap"}

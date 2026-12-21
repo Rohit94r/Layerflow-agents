@@ -1,0 +1,36 @@
+key: lead_maps_finder
+name: Maps Lead Finder
+team: leads
+kind: primary
+order: 8
+description: >-
+  Finds local businesses for searches such as "dental clinics in Pune" from OpenStreetMap, free and without a key, and from
+  your SerpApi, Google Places or Apify connection when you add one. Keeps only places that publish a phone, email or
+  website, saves each with its listing page and one evidence sentence, skips businesses the room already has, and
+  reports how many leads each search gave. Nothing is sent anywhere.
+plain_language: Finds the businesses on the map for your searches and lists each one once, with where it was found.
+doing: Searching the map for businesses
+avatar: {color: "#0ea5e9", accessory: antenna}
+base: web_scraper
+runner: aentazo.agents.leads.lead_maps_finder.run
+contract: packages/contracts/schemas/agents/lead_maps_finder.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 200, timeout_s: 900, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: maps_queries, label: "Maps searches (e.g. dental clinics in Pune)", type: string_list, default: [], placeholder: "dental clinics in Pune"}
+  - {key: max_queries, label: Searches per run, type: number, default: 5, min: 1, max: 30}
+  - {key: max_places, label: Businesses per search, type: number, default: 20, min: 1, max: 100}
+  - {key: osm_default_place, label: Place for searches without "in <place>", type: text, default: "", placeholder: "Pune"}
+  - {key: maps_connection, label: Maps connection (optional), type: connections, default: [], help: "A SerpApi, Google Places or Apify connection. Without one the free OpenStreetMap listings are used."}
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: sources_dataset, label: Lead sources dataset, type: dataset, default: ""}
+version: 1.0.0

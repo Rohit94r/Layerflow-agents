@@ -1,0 +1,47 @@
+key: social_repurposer
+name: Social Post Writer
+team: seo
+kind: primary
+order: 106
+description: >-
+  Turns your published articles into a LinkedIn post, an X thread, a Facebook post and a newsletter blurb, written only from
+  the article's own text (no new facts or numbers). The posts are saved with the article, and after your approval they are
+  shared to your connected social and message channels (LinkedIn, X, Telegram, Slack, Discord). No channel connected: the
+  posts stay ready to copy.
+plain_language: Writes social posts from each new article and shares them on your channels after you approve.
+doing: Writing social posts from the articles
+avatar: {color: "#0ea5e9", accessory: antenna}
+base: persona_rewriter
+runner: aentazo.agents.seo.social_repurposer.run
+contract: packages/contracts/schemas/agents/social_repurposer.json
+model: writer
+prompts: {system: prompts/agents/social_repurposer.md}
+temperature: 0.5
+max_tokens: 900
+tools_allowlist: [content.list, content.variants]
+budgets: {max_model_calls: 20, max_tokens: 60000, max_tool_calls: 80, timeout_s: 1200, max_items: 20}
+retry: {attempts: 1, backoff_s: 2, retryable: [network]}
+approval: {publish: true}
+on_error: stop
+requires_evidence: true
+client_overridable: [prompts, tools_allowlist, budgets, approval, rules, model, substeps, schedule]
+effect: none
+config:
+  - {key: max_items, label: Articles per run, type: number, default: 3, min: 1, max: 20}
+  - key: formats
+    label: Posts to write
+    type: multiselect
+    default: [linkedin_post, x_thread, facebook_post, newsletter]
+    options:
+      - {value: linkedin_post, label: LinkedIn post}
+      - {value: x_thread, label: X thread}
+      - {value: facebook_post, label: Facebook post}
+      - {value: newsletter, label: Newsletter blurb}
+  - key: social_connections
+    label: Share to
+    type: connections
+    default: []
+    help: "Empty = every connected social or message channel (LinkedIn, X, Telegram, Slack, Discord)."
+  - {key: hashtags, label: Hashtags to add, type: string_list, default: [], placeholder: "#seo"}
+sample_input: {}
+version: 1.0.0

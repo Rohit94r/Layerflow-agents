@@ -121,7 +121,8 @@ export interface TeamWorkflowSummary {
   every_minutes: number | null;
   next_run_at: string | null;
   /** On for unattended work (scheduled or continuous, and enabled). */
-  autopilot: boolean;
+  autopilot?: boolean;
+  is_autopilot?: boolean;
   pipeline_id: string | null;
   enabled: boolean | null;
   webhook_url: string | null;
@@ -138,6 +139,7 @@ export interface TeamSummary {
   color: string;
   icon: string;
   activated: boolean;
+  autorun?: AutorunState;
   agents: TeamAgentSummary[];
   workflows: TeamWorkflowSummary[];
   live: { running: number; awaiting_approval: number; runs_7d: number; last_run: { id: string; status: RunStatus; created_at: string; name: string } | null };
@@ -305,6 +307,8 @@ export interface LeadRow {
   score_breakdown: string[];
   status: string | null;
   crm_status: string | null;
+  email_status?: string | null; // valid_mx | no_mx | invalid_syntax | ... (needs GET /leads to expose it)
+  evidence?: string | null; // the public snippet the lead was found in
 }
 
 /** GET /leads */
@@ -629,4 +633,27 @@ export interface RoomReport {
   steps: { name: string; agent: string | null; status: string; items: number; summary: string | null; error: string | null }[];
   articles: SiteChange[];
   report: string | null;
+}
+
+/** GET/PUT /teams/{key}/autorun: the one switch that keeps a room working by itself. */
+export interface AutorunState {
+  team: string;
+  activated: boolean;
+  workflow: { key: string; name: string; pipeline_id: string | null } | null;
+  enabled: boolean;
+  every_minutes: number;
+  next_run_at: string | null;
+  running: null | "queued" | "running" | "awaiting_approval";
+  last_run: { run_id: string; status: string; finished_at: string | null; items_out: number; content_created: number; summary: string | null; error: string | null } | null;
+  failures: number;
+  paused_reason: string | null;
+  needs_setup: string | null;
+  auto_send: boolean;
+  min_every_minutes: number;
+  interval_options: number[];
+}
+export interface AutorunIn {
+  enabled?: boolean;
+  every_minutes?: number;
+  auto_send?: boolean;
 }

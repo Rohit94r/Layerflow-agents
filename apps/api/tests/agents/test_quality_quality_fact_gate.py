@@ -43,8 +43,19 @@ async def test_invented_number_fails_and_cannot_be_overridden(tenant):
     assert q["override"]["refused"] == ["numbers_traced"], "invented numbers are never waived"
 
 
+async def test_a_soft_failure_above_the_threshold_passes_with_notes(tenant):
+    """The percentage decides: one soft miss (no image, -10) still scores 90, above the default 75, so the item may publish and the
+    miss is listed."""
+    async with agent_call(tenant, "quality_fact_gate", config=CONFIG) as call:
+        out = await run_agent(call, [article_item(with_images=False)])
+    q = out[0].data["quality"]
+    assert q["failed"] == ["images"] and q["score"] == 90 and q["threshold"] == 75
+    assert q["verdict"] == "pass_with_notes" and q["passed"] is True and "quality_failed" not in out[0].flags
+
+
 async def test_soft_failures_can_be_overridden_with_a_recorded_reason(tenant):
     item = article_item(with_images=False)
+    tenant.settings = {**(tenant.settings or {}), "automation": {"auto_publish_min_score": 95}}  # stricter than the 90 this item scores
     async with agent_call(tenant, "quality_fact_gate", config={**CONFIG, "override_reason": "Images added by the editor in WordPress"}) as call:
         out = await run_agent(call, [item])
     q = out[0].data["quality"]

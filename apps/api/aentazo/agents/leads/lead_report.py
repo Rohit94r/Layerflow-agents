@@ -35,7 +35,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
            "warm": rep["warm"], "cold": rep["cold"], "by_source": rep["by_source"], "by_owner": rep["by_owner"],
            "enrichment_coverage": rep["enrichment_coverage"], "emails_verified": rep["emails_verified"],
            "outreach_sent": rep["outreach_sent"], "pending_approvals": rep["pending_approvals"],
-           "pending_actions": rep["pending_actions"], "summary": narrative or None}
+           "pending_actions": rep["pending_actions"], "summary": narrative or rep["summary"], "facts_known": rep["facts_known"]}
     if ds:
         await call.tool("dataset.upsert", summary=lambda c: c, dataset_id=ds, records=[(row, None)])
     call.output("report", md)

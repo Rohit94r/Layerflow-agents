@@ -20,24 +20,19 @@ compositions:
     - "@self"
 
 workflows:
-  - key: site_quality_sweep
-    name: Website quality sweep
-    description: Weekly check of the live website, not just drafts. Every page is audited (status, titles, descriptions, indexability,
-      broken links) and every image is checked (alt text, size, format, dimensions), each finding with its fix.
-    trigger: schedule
-    every_minutes: 10080
-    require_approval: false
-    steps:
-      - site_crawler
-      - image_seo_auditor
-  - key: review_queue
-    name: Review queue digest
-    description: Everything waiting for a human decision, in one summary with the evidence for each item.
+  - key: quality_autopilot
+    name: Quality Autopilot
+    description: Runs by itself every day. Checks the live website (every page and every image, each finding with its fix) and
+      summarises everything waiting for a human decision.
     trigger: schedule
     every_minutes: 1440
     require_approval: false
+    autopilot: true
+    replaces: [Website quality sweep, Review queue digest]
     steps:
-      - review_assistant
+      - {agent: site_crawler, side_step: true, on_error: continue, label: Audit every page}
+      - {agent: image_seo_auditor, side_step: true, on_error: continue, label: Audit every image}
+      - {agent: review_assistant, on_error: continue, label: Review summary}
   - key: quality_check
     name: Quality check
     description: Run the quality gate on drafts you send in (API or webhook) and get a pass/fail verdict with reasons.

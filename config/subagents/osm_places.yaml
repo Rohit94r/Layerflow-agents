@@ -1,0 +1,23 @@
+key: osm_places
+name: Free Maps Finder
+team: leads
+kind: subagent
+group: collect
+order: 14
+description: "Finds businesses for a Maps search such as 'dental clinics in Pune' from OpenStreetMap (free, no key), keeping only places that publish a phone, email or website. Uses your SerpApi, Google Places or Apify connection instead when one is set. Each place keeps its listing page as the source."
+plain_language: "Looks up local businesses for your Maps searches for free and keeps the ones that publish how to reach them."
+doing: "Searching the map for businesses"
+avatar: {color: "#0ea5e9", accessory: antenna}
+base: web_scraper
+runner: aentazo.subagents.collect.osm_places.run
+contract: packages/contracts/schemas/agents/osm_places.json
+model: none
+tools_allowlist: [osm.places, places.search, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 60, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

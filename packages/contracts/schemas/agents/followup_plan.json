@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/followup_plan.json",
+  "title": "Follow-up Planner",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per due follow-up (lead data and followup_due {kind, due_since}).",
+    "type": "object",
+    "properties": {
+      "followup_due": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "bump",
+              "breakup"
+            ]
+          },
+          "due_since": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

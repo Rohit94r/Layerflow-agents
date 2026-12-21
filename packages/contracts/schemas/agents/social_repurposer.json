@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/social_repurposer.json",
+  "title": "Social Post Writer",
+  "input": {"description": "Items with a content_id (articles of this run); without them the newest published articles.", "type": "object"},
+  "output": {
+    "description": "One item per article with its social posts (saved as variants of the same content item) and, once shared, data.publication.",
+    "type": "object",
+    "required": ["content_id", "title", "posts", "source"],
+    "properties": {
+      "content_id": {"type": "string", "minLength": 1},
+      "title": {"type": "string", "minLength": 1},
+      "url": {"type": ["string", "null"]},
+      "posts": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "string", "minLength": 1}},
+      "source": {"enum": ["model", "rules"]},
+      "publication": {"type": "object"}
+    }
+  }
+}

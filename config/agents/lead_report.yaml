@@ -33,6 +33,8 @@ config:
   - {key: messages_dataset, label: Outreach messages dataset, type: dataset, default: ""}
   - {key: proposals_dataset, label: Proposals dataset, type: dataset, default: ""}
   - {key: signals_dataset, label: Intent signals dataset, type: dataset, default: ""}
+  - {key: replies_dataset, label: Replies dataset, type: dataset, default: ""}
+  - {key: onboarding_dataset, label: Onboarding plans dataset, type: dataset, default: ""}
   - {key: reports_dataset, label: Lead reports dataset, type: dataset, default: ""}
   - {key: report_title, label: Report title, type: text, default: "", help: "Empty = the agent name + report."}
   - {key: report_narrative, label: Add a short written summary, type: boolean, default: true}

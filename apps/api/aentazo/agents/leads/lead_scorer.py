@@ -13,19 +13,22 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.leads.normalize import lead_id, normalize_email, normalize_lead, normalize_phone
+from aentazo.leads.queue import pull_new
 from aentazo.leads.scoring import ScoreConfig, score_lead, submission_id
 from aentazo.core.db import utcnow
 from aentazo.platform.flow import FlowItem
 
 # Enrichment / evidence fields (from the Lead Finder and Lead Enricher) carried through to the item and the Leads dataset.
 CARRY_KEYS = ("first_name", "company_short", "industry", "company_size", "linkedin_url", "maps_url", "email_status", "phone_normalized",
-              "missing_fields", "enrichment_attempts", "evidence", "source_type", "consent_basis", "email_flags")
+              "missing_fields", "enrichment_attempts", "evidence", "source_type", "consent_basis", "email_flags", "intent", "intent_signal",
+              "rating", "reviews", "icebreaker", "email_risk", "talking_points")
 FORM_KEYS = (*CARRY_KEYS, "name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "timeline", "source", "message", "website",
              "source_url", "captured_at", "lead_id")
 DATASET_KEYS = ("lead_id", "name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "source", "source_url",
                 "captured_at", "score", "category", "owner", "score_breakdown", "status",
                 "first_name", "company_short", "website", "industry", "company_size", "linkedin_url", "maps_url", "email_status",
-                "phone_normalized", "missing_fields", "enrichment_attempts", "evidence", "source_type", "consent_basis")
+                "phone_normalized", "missing_fields", "enrichment_attempts", "evidence", "source_type", "consent_basis", "intent", "rating", "reviews",
+                "icebreaker", "email_risk")
 
 
 def lead_from_item(it: FlowItem) -> dict[str, Any]:
@@ -40,6 +43,8 @@ def lead_from_item(it: FlowItem) -> dict[str, Any]:
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
+    items = [it for it in items if not it.data.get("reply_text")]  # a reply is handled by the Follow-up Desk, never scored as an enquiry
+    items = await pull_new(call, items)
     cfg = ScoreConfig.from_settings(call.setting)
     ds = str(call.setting("leads_dataset", "") or "")
     existing: list[dict[str, Any]] = []
@@ -47,6 +52,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         existing = await call.tool("dataset.query", summary=lambda r: {"records": len(r)}, dataset_id=ds, limit=5000)
     out: list[FlowItem] = []
     rows = []
+    no_contact: list = []
     skipped = 0
     for it in items:
         raw = lead_from_item(it)
@@ -59,6 +65,8 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         lead["message"] = raw.get("message")
         if not (lead.get("email") or lead.get("phone")):
             skipped += 1
+            if raw.get("lead_id") and ds:  # close it, so a later run does not pick it up again
+                no_contact.append(({"lead_id": raw["lead_id"], "status": "no_contact"}, raw.get("source_url")))
             await call.log(f"Not a lead (no valid email or phone): '{it.title[:60]}'", "warn")
             continue
         if not raw.get("source_type"):
@@ -90,8 +98,8 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         out.append(FlowItem(id=it.id, title=data.get("name") or data.get("email") or data.get("phone") or "Lead", url=data.get("source_url"),
                             text=it.text, data=data, flags=list(it.flags)))
         rows.append(({**{k: data.get(k) for k in DATASET_KEYS}, "submission_id": sub}, data.get("source_url")))
-    if ds and rows:
-        await call.tool("dataset.upsert", summary=lambda c: c, dataset_id=ds, records=rows)
+    if ds and (rows or no_contact):
+        await call.tool("dataset.upsert", summary=lambda c: c, dataset_id=ds, records=[*rows, *no_contact])
     hot = sum(1 for it in out if it.data["category"] == "hot")
     warm = sum(1 for it in out if it.data["category"] == "warm")
     call.shared["report_facts"] = {"leads_scored": len(out), "hot": hot, "warm": warm, "cold": len(out) - hot - warm, "not_leads": skipped}

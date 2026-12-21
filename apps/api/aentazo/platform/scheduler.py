@@ -18,9 +18,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from aentazo.core.db import utcnow
 from aentazo.core.errors import ApiError
 from aentazo.models import Agent, Notification, Pipeline, PipelineRun
+from aentazo.harness.registry import get_registry
+from aentazo.models import Tenant
+from aentazo.platform.autorun import autopilot_workflow, needs_setup
 from aentazo.platform.runtime import start_run
 
 CONTINUOUS_MAX_WAITING = 3
+
+
+def autopilot_names() -> set[str]:
+    return {w.name for t in get_registry().teams.values() if (w := autopilot_workflow(t)) is not None}
 
 
 async def _busy(db: AsyncSession, **where: uuid.UUID) -> bool:
@@ -53,6 +60,16 @@ async def tick_pipelines(db: AsyncSession) -> int:
         is_pipe = isinstance(target, Pipeline)
         if await _busy(db, **({"pipeline_id": target.id} if is_pipe else {"agent_id": target.id})):
             continue
+        if is_pipe and target.name in autopilot_names():
+            # A room's Autopilot: one parent run at a time (a run waiting for a human counts), and a room that still
+            # needs setup waits instead of failing.
+            if await _waiting(db, target.id) >= CONTINUOUS_MAX_WAITING:
+                continue
+            tenant = await db.get(Tenant, target.tenant_id)
+            team = next(t for t in get_registry().teams.values() if (w := autopilot_workflow(t)) is not None and w.name == target.name)
+            if tenant is not None and await needs_setup(db, tenant, team):
+                target.next_run_at = now + timedelta(minutes=15)  # look again soon: the run starts once the website is set
+                continue
         if is_pipe and target.trigger_type == "continuous" and await _waiting(db, target.id) >= CONTINUOUS_MAX_WAITING:
             continue
         try:

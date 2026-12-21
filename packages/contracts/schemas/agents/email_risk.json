@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/email_risk.json",
+  "title": "Email Risk Grader",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Lead items with email_status, email_risk (none/low/medium/high) and the reasons.",
+    "type": "object",
+    "properties": {
+      "email_risk": {
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "email_status": {
+        "enum": [
+          "valid_mx",
+          "no_mx",
+          "invalid_syntax",
+          "unknown",
+          null
+        ]
+      }
+    }
+  }
+}

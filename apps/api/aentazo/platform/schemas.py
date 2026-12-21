@@ -10,7 +10,7 @@ from aentazo.platform.catalog import AGENT_KINDS
 
 Module = Literal["pipelines", "datasets", "assistant", "teams"]
 ConnectionKind = Literal["nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api",
-                         "instantly", "pandadoc", "serpapi", "google_places", "apify"]
+                         "instantly", "pandadoc", "serpapi", "google_places", "apify", "dataforseo"]
 ApiScope = Literal["content:read", "datasets:read", "assistant:chat", "runs:write", "runs:read"]
 Role = Literal["owner", "admin", "developer", "operator", "analyst", "viewer"]
 PlanKey = Literal["free", "starter", "pro", "business", "enterprise"]

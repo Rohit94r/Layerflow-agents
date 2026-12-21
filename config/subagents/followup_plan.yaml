@@ -1,0 +1,23 @@
+key: followup_plan
+name: Follow-up Planner
+team: leads
+kind: subagent
+group: plan
+order: 76
+description: "Finds leads whose first email was sent and who have not replied, and plans a short bump after 3 days and a breakup note 4 days after that, each once."
+plain_language: "Works out who needs a polite follow-up today."
+doing: "Planning follow-ups"
+avatar: {color: "#7c3aed", accessory: headset}
+base: custom_llm
+runner: aentazo.subagents.plan.followup_plan.run
+contract: packages/contracts/schemas/agents/followup_plan.json
+model: none
+tools_allowlist: [dataset.query]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 10, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

@@ -110,9 +110,12 @@ async def create(
     existing = (await db.execute(select(BrainSkill.id).where(BrainSkill.tenant_id == tenant_id, BrainSkill.name == n))).scalar_one_or_none()
     if existing is not None:
         raise BrainError("skill_exists", f"A skill named '{n}' already exists; patch it instead", 409)
-    status = "pending" if needs_approval(brain_settings(tenant_settings), source, "skill") else "active"
+    # "library" (a built-in playbook) and "import" (a skill a person imported from a repository) are a human's own choice:
+    # they are active at once like a skill the person typed; only the chat agent's and the learning loop's writes wait.
+    trusted = source in ("user", "library", "import")
+    status = "pending" if needs_approval(brain_settings(tenant_settings), "user" if trusted else source, "skill") else "active"
     row = BrainSkill(tenant_id=tenant_id, name=n, title=t, description=d, body=b, agents=attached, status=status, version=1,
-                     source=source if source in ("user", "agent") else "agent", uses=0, created_by=created_by)
+                     source=source if source in ("user", "agent", "library", "import") else "agent", uses=0, created_by=created_by)
     db.add(row)
     await db.flush()
     await _version(db, row, "Created", created_by)

@@ -1,0 +1,23 @@
+key: lead_dedupe
+name: Duplicate Guard
+team: leads
+kind: subagent
+group: optimise
+order: 53
+description: "Matches new leads against the Leads table (email, domain and phone, name and city) so a lead the room already worked on is never written or scored twice, and merges duplicates inside the batch."
+plain_language: "Makes sure every lead is listed once, even across daily runs."
+doing: "Checking for leads we already have"
+avatar: {color: "#64748b", accessory: glasses}
+base: custom_llm
+runner: aentazo.subagents.optimise.lead_dedupe.run
+contract: packages/contracts/schemas/agents/lead_dedupe.json
+model: none
+tools_allowlist: [dataset.query]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 20, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

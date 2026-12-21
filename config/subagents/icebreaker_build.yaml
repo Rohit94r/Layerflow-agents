@@ -1,0 +1,23 @@
+key: icebreaker_build
+name: Icebreaker Writer
+team: leads
+kind: subagent
+group: create
+order: 62
+description: "Writes one opening line and up to three talking points per lead using only facts the lead already has (company, city, industry, size, the public post, a Maps rating). With too little to say it writes nothing."
+plain_language: "Gives each lead a personal first line built from real facts, never from guesses."
+doing: "Writing personal opening lines"
+avatar: {color: "#8b5cf6", accessory: bow}
+base: persona_rewriter
+runner: aentazo.subagents.create.icebreaker_build.run
+contract: packages/contracts/schemas/agents/icebreaker_build.json
+model: none
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 60, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

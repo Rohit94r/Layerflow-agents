@@ -1,28 +1,31 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-// "/" is the Anetazo AI landing page for visitors without a session, and the dashboard for signed-in users.
-// The landing page is the original static HTML in public/landing (copied by scripts/sync-landing.mjs), with
-// separate desktop and mobile builds picked by user agent, the same rule the page's own vercel.json used.
-// Signing out deletes the session cookie, so "/" shows the landing page again.
+// The Anetazo website lives in public/ as plain static files, cloned unchanged from anetazo-website:
+//   public/landing/index.html  -> "/"                for visitors without a session (signed-in users get the dashboard)
+//   public/landing/ai.html     -> "/agents/improved" for everyone (the Anetazo AI page)
+//   public/assets/             -> the pages' CSS, JS, fonts and media (both pages load them from /assets/)
+// Signing out deletes the session cookie, so "/" shows the website again.
 
 const SESSION_COOKIE = "lf_session"; // aentazo/core/security.py
-const MOBILE = /Mobi|Android|iPhone|iPod/i;
 
 export function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  if (pathname.startsWith("/agents/improved")) {
+    return NextResponse.rewrite(new URL("/landing/ai.html", request.url));
+  }
   const signedIn = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
   let res: NextResponse;
   if (signedIn) {
     res = NextResponse.next();
   } else {
-    const page = MOBILE.test(request.headers.get("user-agent") ?? "") ? "mobile" : "desktop";
-    res = NextResponse.rewrite(new URL(`/landing/${page}.html`, request.url));
+    res = NextResponse.rewrite(new URL("/landing/index.html", request.url));
     res.headers.set("Cache-Control", "private, no-cache");
   }
-  // The same URL answers differently per session and device: keep shared caches from mixing them up.
-  res.headers.set("Vary", "Cookie, User-Agent");
+  // The same URL answers differently per session: keep shared caches from mixing them up.
+  res.headers.set("Vary", "Cookie");
   return res;
 }
 
 export const config = {
-  matcher: ["/"],
+  matcher: ["/", "/agents/improved"],
 };

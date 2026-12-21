@@ -129,7 +129,7 @@ async def compose(call: AgentCall, system: str, d: dict[str, Any], sender: Sende
         return validate_email_text(out.subject.strip(), out.body.strip(), facts)
 
     known = {k: d.get(k) for k in ("first_name", "company", "company_short", "website", "city", "course", "industry", "message",
-                                   "consent_basis") if d.get(k) not in (None, "", [])}
+                                   "consent_basis", "icebreaker") if d.get(k) not in (None, "", [])}
     prompt = ("Write a short first email to this lead. Use ONLY these facts.\n"
               f"Lead facts: {known}\nSender: {sender.name or 'the team'} at {sender.company or 'the company'}\n"
               f"Offer: {sender.offer or '(none given: do not describe an offer)'}\nTone: {sender.tone}\n"

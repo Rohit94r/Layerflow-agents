@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from aentazo.harness.registry import APPROVAL, Registry, Team, get_registry
 from aentazo.core.db import utcnow
 from aentazo.core.security import encrypt_secret
+from aentazo.platform.autorun import FIRST_RUN_DELAY_MIN, room_state, save_room_state, switch_on
 from aentazo.models import Agent, AgentVersion, Dataset, Pipeline, PipelineVersion, Tenant
 
 
@@ -145,6 +146,12 @@ async def activate_team(
     for w in team.workflows:
         pipe = existing_p.get(w.name)
         if pipe is not None:
+            if w.autopilot and w.trigger == "schedule" and not room_state(tenant, team.key).get("autorun_init"):
+                # An Autopilot installed before autorun existed was a manual button: make it run by itself, once.
+                pipe.trigger_type, pipe.every_minutes = "schedule", w.every_minutes
+                switch_on(pipe)
+                save_room_state(tenant, team.key, autorun_init=True)
+                report.setdefault("upgraded", []).append(f"{w.name} now runs by itself every {w.every_minutes} min")
             added = add_new_side_steps(pipe, w, by_key)
             if added:
                 pipe.version = (pipe.version or 1) + 1
@@ -172,16 +179,28 @@ async def activate_team(
             report["skipped"].append(f"workflow {w.name} (an agent is missing)")
             continue
         trigger = w.trigger
+        autorun = bool(w.autopilot and trigger == "schedule")  # the room's Autopilot starts ON: set up once, it runs by itself
         pipe = Pipeline(tenant_id=tenant.id, name=w.name, description=w.description, steps=steps, trigger_type=trigger,
                         every_minutes=w.every_minutes if trigger == "schedule" else None,
                         webhook_token_enc=encrypt_secret(secrets.token_urlsafe(24)), require_approval=w.require_approval,
-                        enabled=trigger != "schedule",  # schedules start paused: the client switches them on after setup
-                        next_run_at=utcnow() + timedelta(minutes=w.every_minutes or 60) if trigger == "schedule" else None)
+                        enabled=trigger != "schedule" or autorun,  # other schedules start paused; the Autopilot is on
+                        next_run_at=(utcnow() + timedelta(minutes=FIRST_RUN_DELAY_MIN if autorun else (w.every_minutes or 60))
+                                     if trigger == "schedule" else None))
         db.add(pipe)
         await db.flush()
         db.add(PipelineVersion(tenant_id=tenant.id, pipeline_id=pipe.id, version=1, steps=pipe.steps,
                                trigger={"type": trigger, "every_minutes": pipe.every_minutes}, created_by=user_id))
         report["pipelines"].append({"id": str(pipe.id), "key": w.key, "name": pipe.name, "created": True})
+        if autorun:
+            save_room_state(tenant, team.key, autorun_init=True)
+            report["autorun"] = {"enabled": True, "every_minutes": pipe.every_minutes, "next_run_at": pipe.next_run_at.isoformat()}
+    # An Autopilot replaces older workflows of the room: switch their schedules off so nothing runs twice.
+    retired = {n for w in team.workflows for n in w.replaces}
+    for name in retired:
+        old = existing_p.get(name)
+        if old is not None and old.enabled and old.trigger_type in ("schedule", "continuous"):
+            old.enabled = False
+            report.setdefault("upgraded", []).append(f"{name} is now part of the Autopilot (its own schedule is off)")
 
     report["linked"] = await link_datasets(db, tenant, reg, existing_ds, user_id)
 

@@ -1,0 +1,37 @@
+key: content_refresher
+name: Content Refresher
+team: seo
+kind: primary
+order: 105
+description: >-
+  Finds your published articles that need a refresh, using rules only: age, a quality score below your auto-publish threshold,
+  a missing image, title, meta description or structured data, thin text, audit issues on the live page and Search Console
+  opportunities. For the most urgent ones it writes a refresh plan (sections to add or update, a new title and meta
+  description inside the SEO rules). Nothing is changed on your site.
+plain_language: Picks the old or weak articles worth updating and writes a plan for each one.
+doing: Finding articles that need a refresh
+avatar: {color: "#ca8a04", accessory: beanie}
+base: report_builder
+runner: aentazo.agents.seo.content_refresher.run
+contract: packages/contracts/schemas/agents/content_refresher.json
+model: writer
+prompts: {system: prompts/agents/content_refresher.md}
+temperature: 0.3
+max_tokens: 700
+tools_allowlist: [content.list, dataset.query]
+budgets: {max_model_calls: 20, max_tokens: 60000, max_tool_calls: 20, timeout_s: 1200, max_items: 50}
+retry: {attempts: 1, backoff_s: 2, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [prompts, tools_allowlist, budgets, rules, model, schedule]
+effect: none
+config:
+  - {key: min_age_days, label: Refresh articles older than (days), type: number, default: 90, min: 7, max: 1095}
+  - {key: min_words, label: Thin below (words), type: number, default: 600, min: 100, max: 5000}
+  - {key: max_items, label: Refresh plans per run, type: number, default: 5, min: 1, max: 25}
+  - {key: audit_dataset, label: Site audit dataset, type: dataset, default: "", help: "Issues found on the live page add to the reasons."}
+  - {key: gsc_dataset, label: Search Console opportunities dataset, type: dataset, default: "", help: "Real queries where the page can do better."}
+  - {key: write_plans, label: Write a refresh plan with the model, type: boolean, default: true, help: "Off = the plan is built from the rules only."}
+sample_input: {}
+version: 1.0.0

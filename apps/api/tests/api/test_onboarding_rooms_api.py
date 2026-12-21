@@ -14,7 +14,7 @@ from aentazo.models import Tenant, User
 from aentazo.platform.catalog import AGENT_KINDS
 
 API = "/api/v1"
-LEAD_AGENTS = {"lead_source_scout", "lead_finder", "lead_enricher", "lead_scorer", "outreach_composer", "lead_report"}
+LEAD_AGENTS = set(get_registry().teams["leads"].agents)  # the room defines its agents: nothing here counts them
 
 ANSWERS = {
     "business_name": "Brightpath Software", "description": "We sell workflow software to clinics.", "ideal_customer": "Clinic owners",
@@ -140,13 +140,13 @@ async def test_weekly_intel_toggle_enables_the_schedule(authed):
     assert on.status_code == 200, on.text
     pipes = (await authed.get(f"{API}/pipelines")).json()
     items = pipes if isinstance(pipes, list) else pipes.get("items") or []
-    intel = [p for p in items if p["name"] == "Lead Intelligence (weekly)"]
+    intel = [p for p in items if p["name"] == "Lead Autopilot"]
     if intel:  # needs lead_source_scout registered
         assert intel[0]["enabled"] is True
         await _apply(authed, {"lead_weekly_intel": False})
         items2 = (await authed.get(f"{API}/pipelines")).json()
         items2 = items2 if isinstance(items2, list) else items2.get("items") or []
-        assert [p for p in items2 if p["name"] == "Lead Intelligence (weekly)"][0]["enabled"] is False
+        assert [p for p in items2 if p["name"] == "Lead Autopilot"][0]["enabled"] is False
 
 
 async def test_lead_onboarding_is_workspace_scoped(authed, client):

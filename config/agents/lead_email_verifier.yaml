@@ -1,0 +1,30 @@
+key: lead_email_verifier
+name: Email Verifier
+team: leads
+kind: primary
+order: 17
+description: >-
+  Grades every lead's email as none, low, medium or high risk from fixed rules, re-checking addresses whose mail server check
+  was unknown. A high-risk address (no mail server, invalid, disposable) is marked so nobody emails it. Nothing is sent to
+  the address and no mailbox is probed.
+plain_language: Tells you which emails are safe to use before you send anything.
+doing: Grading the emails
+avatar: {color: "#0d9488", accessory: visor}
+base: custom_llm
+runner: aentazo.agents.leads.lead_email_verifier.run
+contract: packages/contracts/schemas/agents/lead_email_verifier.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 600, timeout_s: 900, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: recheck_unknown, label: Check again the emails that could not be checked, type: boolean, default: true}
+version: 1.0.0

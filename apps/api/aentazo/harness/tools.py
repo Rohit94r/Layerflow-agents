@@ -10,6 +10,7 @@ an audit row for side effects. Test runs (persist=False) never write or call out
     gsc.import        parse a Google Search Console CSV export (performance report) into rows
     image.probe       size, type and HTTP status of an image without downloading it (HEAD / 1-byte ranged GET)
     image.render      render the client's branded image template (brand colours, font, logo) into the media folder
+    video.render      short vertical branded video (FFmpeg) from an article's title, headings and pictures
 
 Lead Generation room tools (read-only: email.verify, places.search, brain.search; audited side effects, which the
 sub-agents gate with the "outreach" effect: email.send, campaign.create, proposal.create):
@@ -70,9 +71,16 @@ NEW_TOOLS = (
     ToolInfo("gsc.query", "Read Search Console", "Real queries and pages from the connected Google Search Console property (read-only, last 28 days).",
              "seo", ["network:public"], _obj(dimensions=ARR, days=N, rows=N), _obj(rows=ARR), requires_connection=["google_search_console"],
              timeout_s=60, retries=1),
+    ToolInfo("backlinks.fetch", "Read backlink data", "Referring domains or backlinks of any domain from the workspace's DataForSEO "
+             "connection (read-only; DataForSEO bills the client's own account per request).", "seo", ["network:public"],
+             _obj(target=S, kind=S, limit=N, status=S), _obj(connected=B, items=ARR, total=N, cost=N), requires_connection=["dataforseo"],
+             timeout_s=120, retries=1),
     ToolInfo("content.list", "List workspace content", "Titles, slugs, status, SEO and text of the workspace's content (read-only), "
              "for de-duplication, internal links and reports.", "data", ["content:read"], _obj(status=S, limit=N, q=S),
              _obj(items=ARR), timeout_s=30),
+    ToolInfo("content.hold", "Record why content was held", "Saves the auto-publish hold (quality score, threshold, failed checks, "
+             "what to fix) on a content item of this workspace so the dashboard shows the exact reason. Never publishes anything.",
+             "data", ["data:write"], _obj(content_id=S, hold=OBJ), _obj(saved=B), timeout_s=30),
     ToolInfo("workspace.profile", "Save the business profile", "Read, or save, what the business is (type, summary, audience, "
              "offerings, subjects, which SEO features fit). Every agent's prompt includes it.", "data", ["data:write"], _obj(profile=OBJ),
              _obj(profile=OBJ, saved=B), timeout_s=30),
@@ -80,6 +88,10 @@ NEW_TOOLS = (
              "logo, title) as a 1200x630 PNG in the workspace media folder. Used when no real photo fits a slot.", "media",
              ["media:write"], _obj(title=S, eyebrow=S, brand_kit=OBJ, domain=S), _obj(path=S, url=S, bytes=N, sha256=S, font=S),
              timeout_s=60, retries=0, side_effects=True),
+    ToolInfo("video.render", "Make a short branded video", "A vertical 1080x1920 MP4 (no audio) from the article's title, section "
+             "headings and pictures on the client's brand template, encoded locally with FFmpeg and saved as a workspace asset.",
+             "media", ["media:write"], _obj(title=S, points=ARR, image_urls=ARR, brand_kit=OBJ, domain=S, content_id=S, seconds_per_frame=N),
+             _obj(asset_id=S, url=S, bytes=N, seconds=N, frames=N), timeout_s=240, retries=0, side_effects=True),
     ToolInfo("email.verify", "Verify an e-mail address", "Syntax, free-webmail / role / disposable flags and a DNS MX lookup. "
              "Never probes the mailbox over SMTP.", "leads", ["network:public"], _obj(email=S),
              _obj(email=S, syntax_ok=B, domain=S, has_mx=B, mx=ARR, free_webmail=B, role_account=B, disposable=B, status=S), timeout_s=15),
@@ -87,6 +99,9 @@ NEW_TOOLS = (
              "Apify, normalised to name, address, phone, website, maps_url, rating, reviews, category, place_id.", "leads",
              ["network:allowlisted"], _obj(connection_id=S, query=S, region=S, limit=N), _obj(results=ARR, provider=S),
              requires_connection=["serpapi", "google_places", "apify"], timeout_s=180, retries=1),
+    ToolInfo("osm.places", "Search OpenStreetMap businesses (free)", "Local businesses with a published phone, e-mail or website from "
+             "OpenStreetMap through the public Overpass API. No key needed; the same shape as places.search.", "leads",
+             ["network:public"], _obj(query=S, region=S, limit=N), _obj(results=ARR, provider=S), timeout_s=90, retries=1),
     ToolInfo("email.send", "Send one e-mail", "One message through an SMTP connection (Gmail works with smtp.gmail.com and an app password).",
              "leads", ["external:side_effect"], _obj(connection_id=S, to=S, subject=S, text=S, reply_to=S), _obj(ok=B, message_id=S),
              requires_connection=["email_smtp"], timeout_s=60, side_effects=True),
@@ -228,7 +243,72 @@ async def image_render(rctx, title: str, eyebrow: str = "", brand_kit: dict[str,
     path = folder / name
     if not path.exists():
         path.write_bytes(data)
-    return {"path": path.as_posix(), "url": f"{s.app_base_url.rstrip('/')}/site/{rctx.tenant.slug}/media/{name}", **meta}
+    url = f"{s.app_base_url.rstrip('/')}/site/{rctx.tenant.slug}/media/{name}"
+    from aentazo.platform.assets import record_generated
+
+    asset = await record_generated(rctx.tenant.id, kind="generated_image", filename=name, content_type="image/png", data=data,
+                                   meta={"run_id": str(rctx.run_id) if rctx.run_id else None, "title": title[:200], "media_url": url,
+                                         "sha256": digest}, width=1200, height=630)
+    return {"path": path.as_posix(), "url": url, "asset_id": str(asset.id), **meta}
+
+
+# ---------------------------------------------------------------- video.render
+VIDEO_PICTURE_MAX_BYTES = 3 * 1024 * 1024
+
+
+async def _picture_bytes(rctx, url: str) -> bytes | None:
+    """An article picture for the video: a stored copy from the workspace media folder, else downloaded (size-capped)."""
+    from aentazo.core.config import get_settings
+    from aentazo.services.fetcher import FetchError
+
+    s = get_settings()
+    prefix = f"{s.app_base_url.rstrip('/')}/site/{rctx.tenant.slug}/media/"
+    if url.startswith(prefix):
+        local = s.site_root / rctx.tenant.slug / "media" / url[len(prefix):].split("?")[0]
+        if local.is_file() and "/" not in url[len(prefix):]:
+            return local.read_bytes()
+    try:
+        res = await rctx.fetcher.get(url, respect_robots=False, use_cache=True, accept=tuple(IMAGE_TYPES), max_bytes=VIDEO_PICTURE_MAX_BYTES)
+    except (FetchError, ValueError):
+        return None
+    return res.content if _sniff(res.content) or (res.content_type or "").split(";")[0].strip().lower() in IMAGE_TYPES else None
+
+
+@tool("video.render")
+async def video_render(rctx, title: str, points: list[str] | None = None, image_urls: list[str] | None = None,
+                       brand_kit: dict[str, Any] | None = None, domain: str = "", content_id: str | None = None,
+                       seconds_per_frame: float = 2.5) -> dict[str, Any]:
+    """Frames from the brand template + the article's own pictures, encoded with FFmpeg. Saved as a `generated_video`
+    workspace asset linked to the run and the article. A test run builds the frames but encodes and stores nothing."""
+    from aentazo.core.config import get_settings
+    from aentazo.platform.assets import public_url, record_generated
+    from aentazo.seo import video
+    from aentazo.services.fetcher import FetchError
+
+    kit = brand_kit or {}
+    heading, _font_used = await _brand_font(rctx, (kit.get("fonts") or {}).get("heading") or (kit.get("fonts") or {}).get("body"))
+    logo_bytes = None
+    logo_url = (kit.get("logo") or {}).get("url")
+    if logo_url and not str(logo_url).lower().endswith(".svg"):
+        try:
+            res = await rctx.fetcher.get(str(logo_url), respect_robots=False, use_cache=True, accept=tuple(IMAGE_TYPES), max_bytes=LOGO_MAX_BYTES)
+            logo_bytes = res.content
+        except (FetchError, ValueError):
+            logo_bytes = None
+    pictures = [b for b in [await _picture_bytes(rctx, str(u)) for u in (image_urls or [])[: video.MAX_PICTURES]] if b]
+    pngs = video.frames(title=title, points=[str(p) for p in points or []], pictures=pictures, brand_kit=kit, domain=domain,
+                        heading_font=heading, logo=logo_bytes)
+    seconds = round(len(pngs) * float(seconds_per_frame), 1)
+    if not rctx.persist:
+        return {"dry_run": True, "asset_id": None, "url": None, "bytes": 0, "seconds": seconds, "frames": len(pngs), "pictures": len(pictures)}
+    data = await video.encode(pngs, seconds_per_frame=float(seconds_per_frame))
+    digest = hashlib.sha256(data).hexdigest()
+    asset = await record_generated(rctx.tenant.id, kind="generated_video", filename=f"video-{digest[:24]}.mp4", content_type="video/mp4",
+                                   data=data, meta={"run_id": str(rctx.run_id) if rctx.run_id else None, "content_id": content_id,
+                                                    "title": title[:200], "seconds": seconds, "frames": len(pngs), "pictures": len(pictures),
+                                                    "sha256": digest}, width=video.WIDTH, height=video.HEIGHT)
+    return {"asset_id": str(asset.id), "url": public_url(asset.id, get_settings().app_base_url), "bytes": len(data), "seconds": seconds,
+            "frames": len(pngs), "pictures": len(pictures)}
 
 
 # ---------------------------------------------------------------- repo.read / repo.patch (GitHub over a REST API connection)
@@ -421,6 +501,26 @@ async def runs_pending(rctx, limit: int = 50) -> list[dict[str, Any]]:
     return out
 
 
+@tool("content.hold")
+async def content_hold(rctx, content_id: str, hold: dict[str, Any]) -> bool:
+    import uuid as _uuid
+
+    from aentazo.core.db import session_factory
+    from aentazo.models import ContentItem
+
+    if not rctx.persist:
+        return False
+    async with session_factory()() as db:
+        row = await db.get(ContentItem, _uuid.UUID(content_id))
+        if row is None or row.tenant_id != rctx.tenant.id:
+            return False
+        row.quality = {**(row.quality if isinstance(row.quality, dict) else {}), "publish_hold": hold}
+        if row.status == "approved":
+            row.status = "draft"  # held = waiting for a person: it shows under "Needs review", never as if it were on its way out
+        await db.commit()
+    return True
+
+
 # ---------------------------------------------------------------- gsc.import
 GSC_COLUMNS = {"top queries": "query", "query": "query", "queries": "query", "top pages": "page", "page": "page", "pages": "page",
                "clicks": "clicks", "impressions": "impressions", "ctr": "ctr", "position": "position"}
@@ -475,6 +575,30 @@ async def gsc_query(rctx, dimensions: list[str] | None = None, days: int = 28, r
     token = await gsc.access_token(rctx.fetcher, conn)
     out = await gsc.search_analytics(rctx.fetcher, token, conn.config["property"], dimensions=dims, days=int(days), rows=int(rows))
     return {"connected": True, "property": conn.config["property"], "rows": out}
+
+
+# ---------------------------------------------------------------- backlinks.fetch
+@tool("backlinks.fetch")
+async def backlinks_fetch(rctx, target: str, kind: str = "domains", limit: int = 500, status: str = "live") -> dict[str, Any]:
+    """{connected, items, total, cost}. kind = "domains" (referring domains) or "links" (individual backlinks); status = live | lost | all.
+    `connected` is false (not an error) when the workspace has not added DataForSEO, so agents can say so instead of failing."""
+    from sqlalchemy import select
+
+    from aentazo.core.db import session_factory
+    from aentazo.models import Connection
+    from aentazo.platform import dataforseo
+
+    async with session_factory()() as db:
+        conn = (await db.execute(select(Connection).where(Connection.tenant_id == rctx.tenant.id, Connection.kind == dataforseo.KIND)
+                                 .order_by(Connection.created_at).limit(1))).scalar_one_or_none()
+    if conn is None:
+        return {"connected": False, "items": [], "total": 0, "cost": 0.0}
+    status = status if status in ("live", "lost", "all") else "live"
+    if kind == "links":
+        out = await dataforseo.backlinks(rctx.fetcher, conn, target, limit=int(limit), status=status)
+    else:
+        out = await dataforseo.referring_domains(rctx.fetcher, conn, target, limit=int(limit), status=status)
+    return {"connected": True, **out}
 
 
 # ---------------------------------------------------------------- workspace.profile
@@ -558,6 +682,15 @@ async def places_search(rctx, connection_id: str, query: str, region: str = "", 
     return await run(conn, query.strip(), (region or "").strip(), limit, rctx.fetcher)
 
 
+@tool("osm.places")
+async def osm_places(rctx, query: str, region: str = "", limit: int = 20) -> dict[str, Any]:
+    from aentazo.services.leadgen_clients import osm_places_search
+
+    if not (query or "").strip():
+        raise ValueError("osm.places needs a query")
+    return await osm_places_search(query.strip(), (region or "").strip(), limit, rctx.fetcher)
+
+
 @tool("email.send")
 async def email_send(rctx, connection_id: str, to: str, subject: str, text: str, reply_to: str | None = None) -> dict[str, Any]:
     from aentazo.platform.connections import send_message
@@ -607,3 +740,38 @@ async def brain_search(rctx, query: str, limit: int = 8, scope: str | None = Non
         rows = await memory.search(db, rctx.tenant.id, query or "", scope=memory.check_scope(scope) if scope else None, limit=limit)
     return {"results": [{"id": str(m.id), "kind": m.kind, "title": " ".join(m.text.split())[:80], "text": m.text,
                          "score": memory._score(m.text, terms) if terms else None} for m in rows]}
+
+
+# ---------------------------------------------------------------- content.variants
+TOOLS.setdefault("content.variants", ToolInfo(
+    "content.variants", "Save content variants", "Add or replace platform versions (LinkedIn post, X thread, Facebook post, newsletter…) "
+    "of an existing content item of this workspace. The article itself is never changed and nothing is published.", "data",
+    ["data:write"], _obj(content_id=S, variants=ARR), _obj(saved=N), timeout_s=30))
+
+
+@tool("content.variants")
+async def content_variants(rctx, content_id: str, variants: list[dict[str, Any]]) -> int:
+    """`variants` = [{format, body, title?}] with formats from CONTENT_FORMATS; a variant of the same format is replaced, the
+    long-form formats (article, blog_post) are never touched. Test runs (persist=False) write nothing and return 0."""
+    import uuid as _uuid
+
+    from aentazo.core.db import session_factory
+    from aentazo.models import ContentItem
+    from aentazo.platform.catalog import CONTENT_FORMATS
+    from aentazo.platform.content import make_variant
+
+    if not rctx.persist:
+        return 0
+    clean = [v for v in variants or [] if isinstance(v, dict) and v.get("format") in CONTENT_FORMATS
+             and v.get("format") not in ("article", "blog_post") and str(v.get("body") or "").strip()]
+    if not clean:
+        return 0
+    async with session_factory()() as db:
+        row = await db.get(ContentItem, _uuid.UUID(content_id))
+        if row is None or row.tenant_id != rctx.tenant.id:
+            raise ValueError("That content item does not exist in this workspace")
+        new = {v["format"] for v in clean}
+        row.variants = [v for v in row.variants or [] if v.get("format") not in new] + [
+            make_variant(v["format"], str(v["body"]).strip(), v.get("title")) for v in clean]
+        await db.commit()
+    return len(clean)

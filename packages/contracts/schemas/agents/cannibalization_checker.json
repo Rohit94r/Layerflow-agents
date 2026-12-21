@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/cannibalization_checker.json",
+  "title": "Keyword Cannibalization Checker",
+  "input": {"description": "Anything (the checker reads the workspace's content and datasets, not the run items).", "type": "object"},
+  "output": {
+    "description": "One item per group of pages competing for the same keyword, with the fix and the records it is based on.",
+    "type": "object",
+    "required": ["keyword", "pages", "action", "keep", "recommendation", "similarity", "evidence"],
+    "properties": {
+      "keyword": {"type": "string", "minLength": 1},
+      "pages": {
+        "type": "array", "minItems": 2,
+        "items": {"type": "object", "required": ["record", "title"], "properties": {
+          "record": {"type": "string", "minLength": 1}, "title": {"type": "string"}, "url": {"type": ["string", "null"]},
+          "status": {"type": ["string", "null"]}, "keyword": {"type": "string"}}}
+      },
+      "action": {"enum": ["merge", "canonical", "retarget"]},
+      "keep": {"type": "string", "minLength": 1},
+      "recommendation": {"type": "string", "minLength": 1},
+      "similarity": {"type": "number", "minimum": 0, "maximum": 1},
+      "priority": {"type": "integer", "minimum": 0, "maximum": 100},
+      "evidence": {
+        "type": "array", "minItems": 2,
+        "items": {"type": "object", "required": ["record", "field"], "properties": {"record": {"type": "string", "minLength": 1}, "field": {"type": "string"}}}
+      }
+    }
+  }
+}

@@ -2,8 +2,12 @@
 model rubric that can only add concerns.
 
 Same input → same verdict: by default the verdict depends on the rules alone and the rubric is advisory (its
-score and issues are recorded). With `rubric_blocks` on, a rubric score below 3/5 also fails the item. A failed
-item is flagged `quality_failed` and kept (the publisher skips it). A human override (`override_reason`) can waive
+score and issues are recorded). With `rubric_blocks` on, a rubric score below 3/5 also counts as a failed check.
+
+The verdict follows the quality score: an item passes when its score meets the workspace's auto-publish threshold
+(default 75, `settings.automation.auto_publish_min_score`) and no hard check failed (invented numbers, template residue,
+duplicates). Soft failures above the threshold pass "with notes" and are listed on the item. A failed item is flagged
+`quality_failed` and kept (the publisher holds it with the reason). A human override (`override_reason`) can waive
 soft checks (length, images, SEO block) and is recorded with the reason; it never waives invented numbers,
 template residue or duplicates."""
 
@@ -14,6 +18,7 @@ from pydantic import BaseModel, Field
 from aentazo.harness.context import AgentCall
 from aentazo.seo.checklist import HARD_CHECKS, plain, run_checklist, score
 from aentazo.platform.flow import FlowItem
+from aentazo.platform.quality import min_score_from_settings
 from aentazo.queue.jobs import RetryableError
 from aentazo.services.sanitize import wrap_source
 
@@ -32,6 +37,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     use_rubric = bool(call.setting("use_rubric", True))
     rubric_blocks = bool(call.setting("rubric_blocks", False))
     override = str(call.setting("override_reason", "") or "").strip()
+    threshold = min_score_from_settings(getattr(call.tenant, "settings", None))
     passed = failed = 0
 
     async def gate(item: FlowItem) -> FlowItem:
@@ -55,9 +61,16 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             except RetryableError as exc:
                 rubric = {"score": None, "issues": [], "error": str(exc)[:160], "blocking": rubric_blocks}
         failing = [c for c in checks if not c["ok"]]
-        verdict = "pass" if not failing else "fail"
+        item_score = score(checks)
+        hard_failing = [c for c in failing if c["key"] in HARD_CHECKS]
+        if not failing:
+            verdict = "pass"
+        elif not hard_failing and item_score >= threshold:
+            verdict = "pass_with_notes"  # the score meets the threshold: the soft notes are listed, the item may publish
+        else:
+            verdict = "fail"
         override_rec = None
-        if failing and override:
+        if verdict == "fail" and override:
             hard = [c["key"] for c in failing if c["key"] in HARD_CHECKS]
             if not hard:
                 verdict = "overridden"
@@ -65,9 +78,9 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                 call.flag(item, "quality_override")
             else:
                 override_rec = {"reason": override, "refused": hard, "note": "Invented numbers, template residue and duplicates cannot be waived"}
-        ok = verdict in ("pass", "overridden")
-        item.data["quality"] = {"passed": ok, "verdict": verdict, "score": score(checks), "checks": checks, "rubric": rubric,
-                                "override": override_rec, "failed": [c["key"] for c in failing]}
+        ok = verdict in ("pass", "pass_with_notes", "overridden")
+        item.data["quality"] = {"passed": ok, "verdict": verdict, "score": item_score, "threshold": threshold, "checks": checks,
+                                "rubric": rubric, "override": override_rec, "failed": [c["key"] for c in failing]}
         if ok:
             passed += 1
             if "quality_failed" in item.flags:
@@ -75,10 +88,10 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         else:
             failed += 1
             call.flag(item, "quality_failed")
-            await call.log(f"'{item.title[:60]}' failed: " + "; ".join(c["detail"] for c in failing[:4]), "warn")
+            await call.log(f"'{item.title[:60]}' scored {item_score}/100 (needs {threshold}): " + "; ".join(c["detail"] for c in failing[:4]), "warn")
         await call.tool("content.save", item=item, summary=lambda cid: {"content_id": cid})
         return item
 
     out = await call.for_each(items, gate, label="Quality gate")
-    await call.log(f"Quality gate: {passed} passed, {failed} failed")
+    await call.log(f"Quality gate: {passed} passed, {failed} below {threshold} or failed a hard check")
     return out
