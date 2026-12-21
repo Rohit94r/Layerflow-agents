@@ -9,7 +9,14 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const source = resolve(process.argv[2] ?? join(here, "../../../anetazo/homepage"));
+const candidates = [
+  process.argv[2],
+  join(here, "../../../design/landing-source"),
+  join(here, "../../../anetazo/homepage"), // legacy local-only location
+].filter(Boolean);
+const source = resolve(candidates.find((p) => {
+  try { readFileSync(join(p, "anetazo_ai_homepage_graphite_emerald_desktop.html")); return true; } catch { return false; }
+}) ?? candidates[1]);
 const target = join(here, "../public/landing");
 
 const LOGIN = "https://agents.layerflow.dev/login";

@@ -140,7 +140,10 @@ class Fetcher:
         if parts.scheme not in ("http", "https"):
             raise FetchError(f"Scheme '{parts.scheme}' not allowed", kind="ssrf")
         host = (parts.hostname or "").lower().rstrip(".")
-        if not host or host in BLOCKED_HOSTS or host.endswith((".local", ".internal", ".localhost")):
+        if not host:
+            raise FetchError("Empty host", kind="ssrf")
+        allow_private = bool(getattr(self.s, "fetch_allow_private", False) or getattr(self.s, "connections_allow_private", False))
+        if not allow_private and (host in BLOCKED_HOSTS or host.endswith((".local", ".internal", ".localhost"))):
             raise FetchError(f"Host '{host}' not allowed", kind="ssrf")
         try:
             ipaddress.ip_address(host)
@@ -150,7 +153,7 @@ class Fetcher:
                 ips = await self.resolver(host, parts.port or (443 if parts.scheme == "https" else 80))
             except OSError as exc:
                 raise FetchError(f"DNS lookup failed for {host}", kind="network") from exc
-        if not ips or not all(_is_public_ip(ip) for ip in ips):
+        if not allow_private and (not ips or not all(_is_public_ip(ip) for ip in ips)):
             raise FetchError(f"Host '{host}' resolves to a non-public address", kind="ssrf")
 
     async def _rate_limit(self, host: str) -> asyncio.Lock:

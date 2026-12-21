@@ -13,6 +13,7 @@ per-token bill. Neon is the database.
 | **What it is** | [Product overview](docs/product/overview.md) · [Agents](docs/platform/agents.md) · [Harness](docs/platform/harness.md) · [Brain](docs/platform/brain.md) |
 | **Connect client sites** | [Integrations](docs/integrations/README.md) · [API](docs/platform/API.md) |
 | **All docs** | [docs/README.md](docs/README.md) |
+| **New here? (intern/dev)** | [docs/STRUCTURE.md](docs/STRUCTURE.md) · [CONTRIBUTING.md](CONTRIBUTING.md) |
 | **Code map** | [AGENTS.md](AGENTS.md) |
 
 ## Repository layout
