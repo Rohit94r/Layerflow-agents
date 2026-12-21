@@ -1,0 +1,24 @@
+key: enrich_email
+name: Email Checker
+team: leads
+kind: subagent
+group: optimise
+order: 55
+description: >-
+  Checks each lead email with the email.verify tool for syntax, free webmail, role mailbox, disposable domain and whether the domain has a mail server. Nothing is sent to the address and a failed check is recorded as unknown.
+plain_language: Checks that each lead's email domain can receive mail, without sending anything.
+doing: Checking the emails
+avatar: {color: "#0d9488", accessory: visor}
+base: custom_llm
+runner: aentazo.subagents.optimise.enrich_email.run
+contract: packages/contracts/schemas/agents/enrich_email.json
+model: none
+tools_allowlist: [email.verify]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 500, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

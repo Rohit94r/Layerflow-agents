@@ -80,8 +80,11 @@ async def test_agent_detail_exposes_harness_and_customisation(authed):
 
 async def test_lead_room_and_onboarding_apply(authed):
     report = await activate(authed, "leads")
-    assert {a["key"] for a in report["agents"]} == {"lead_finder", "lead_scorer"}
-    assert {p["key"] for p in report["pipelines"]} == {"lead_desk", "lead_finder_run"}
+    from aentazo.harness.registry import get_registry
+
+    team = get_registry().teams["leads"]  # the room's agents and workflows come from config/teams/leads.yaml, never a hardcoded list
+    assert {a["key"] for a in report["agents"]} == set(team.agents) and {"lead_finder", "lead_scorer"} <= set(team.agents)
+    assert {p["key"] for p in report["pipelines"]} == {w.key for w in team.workflows} and {"lead_desk", "lead_finder_run"} <= {w.key for w in team.workflows}
     leads = (await authed.get(f"{API}/leads")).json()
     assert leads["items"] == [] and leads["stats"] == {"total": 0, "hot": 0, "warm": 0, "cold": 0}
 

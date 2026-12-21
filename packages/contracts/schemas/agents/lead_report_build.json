@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_report_build.json",
+  "title": "Lead Report Builder",
+  "input": {
+    "description": "Any items (ignored); counts come from the room's datasets.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One summary item; the counts are in the team's report_facts.",
+    "type": "object",
+    "required": [
+      "leads_total"
+    ],
+    "properties": {
+      "leads_total": {
+        "type": "integer",
+        "minimum": 0
+      }
+    }
+  }
+}

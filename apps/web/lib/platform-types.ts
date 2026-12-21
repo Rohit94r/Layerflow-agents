@@ -454,7 +454,13 @@ export type ConnectionKind =
   | "discord" // webhook URL
   | "email_smtp" // host, port, user, password, from
   | "google_search_console" // read-only OAuth: connect with Google
-  | "rest_api"; // generic API (CRM, Google Sheets via Apps Script, internal): base_url + auth header; host is allowlisted
+  | "rest_api" // generic API (CRM, Google Sheets via Apps Script, internal): base_url + auth header; host is allowlisted
+  // Lead Generation Room
+  | "instantly" // outreach campaigns (API key)
+  | "pandadoc" // proposals from a template (API key)
+  | "serpapi" // Google Maps search (API key)
+  | "google_places" // Places API text search (API key)
+  | "apify"; // Google Maps scraper actor (API token)
 
 export interface ConnectionKindInfo {
   kind: ConnectionKind;

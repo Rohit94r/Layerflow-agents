@@ -1,0 +1,39 @@
+# A NEW report agent for the Lead Generation Room. The SEO room's growth_advisor is deliberately not reused or edited:
+# the SEO room stays exactly as it is, and this report counts lead-room datasets instead.
+key: lead_report
+name: Lead Generation Reporter
+team: leads
+kind: primary
+order: 60
+description: >-
+  Reports what the lead room really did: leads by category, source, owner and ICP class, how complete the enrichment
+  is, verified emails, outreach drafted and sent, campaigns, proposals, intent signals, what waits for approval, and a
+  short list of what to do next. Every number is counted from your own records; an empty room reports zeros.
+plain_language: Shows how many leads you have, how good they are and what still needs your decision.
+doing: Writing the lead generation report
+avatar: {color: "#6d28d9", accessory: headset}
+base: report_builder
+runner: aentazo.agents.leads.lead_report.run
+contract: packages/contracts/schemas/agents/lead_report.json
+model: none
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 3, max_tokens: 12000, max_tool_calls: 40, timeout_s: 600, max_items: 100}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: sources_dataset, label: Lead sources dataset, type: dataset, default: ""}
+  - {key: enrichment_dataset, label: Enrichment log dataset, type: dataset, default: ""}
+  - {key: classifications_dataset, label: Lead classifications dataset, type: dataset, default: ""}
+  - {key: campaigns_dataset, label: Outreach campaigns dataset, type: dataset, default: ""}
+  - {key: messages_dataset, label: Outreach messages dataset, type: dataset, default: ""}
+  - {key: proposals_dataset, label: Proposals dataset, type: dataset, default: ""}
+  - {key: signals_dataset, label: Intent signals dataset, type: dataset, default: ""}
+  - {key: reports_dataset, label: Lead reports dataset, type: dataset, default: ""}
+  - {key: report_title, label: Report title, type: text, default: "", help: "Empty = the agent name + report."}
+  - {key: report_narrative, label: Add a short written summary, type: boolean, default: true}
+version: 1.0.0

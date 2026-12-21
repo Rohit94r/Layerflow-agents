@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/source_discover.json",
+  "title": "Source Finder",
+  "input": {
+    "description": "Optional incoming items; they pass through first.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per discovered source.",
+    "type": "object",
+    "required": [
+      "source_url",
+      "source_type",
+      "source_id"
+    ],
+    "properties": {
+      "source_url": {
+        "type": "string",
+        "minLength": 1
+      },
+      "source_type": {
+        "enum": [
+          "directory",
+          "search",
+          "maps",
+          "website"
+        ]
+      },
+      "query": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "source_id": {
+        "type": "string",
+        "pattern": "^src_[0-9a-f]{12}$"
+      },
+      "maps": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "website": {
+            "type": "string"
+          },
+          "maps_url": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

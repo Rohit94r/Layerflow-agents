@@ -47,7 +47,18 @@ from aentazo.core.security import CSRF_COOKIE, hash_password  # noqa: E402
 from aentazo.models import Tenant, User  # noqa: E402
 from aentazo.providers.mock import MockProvider  # noqa: E402
 from aentazo.providers.registry import set_provider  # noqa: E402
+from aentazo.services import emailcheck  # noqa: E402
 from aentazo.services.fetcher import Fetcher  # noqa: E402
+
+# email.verify never uses real DNS in tests: answers come from emailcheck.TEST_MX (see that module's docstring).
+# Domains not listed here (or registered by a test) are "unknown"; an empty list means "no MX".
+emailcheck.TEST_MX.update({
+    "brightpath.example": ["mx.brightpath.example"],
+    "nomail.example": [],
+    "ridgeline-dental.example": ["mx.ridgeline-dental.example"],
+    "harbor-physio.example": ["mx.harbor-physio.example"],
+})
+emailcheck.set_resolver(emailcheck.fake_resolver)
 
 ADMIN_EMAIL = "owner@acme.example"
 ADMIN_PASSWORD = "correct-horse-battery"

@@ -17,6 +17,8 @@ Every document lives in this folder. The root `README.md` and `AGENTS.md` only p
 | [platform/harness.md](platform/harness.md) | Manifests, the team runner, budgets, approvals, checkpoints, contracts, customisation, adding an agent |
 | [platform/agents.md](platform/agents.md) | Every room, primary agent and sub-agent in plain language |
 | [platform/rooms-scraper-images.md](platform/rooms-scraper-images.md) | The Web Scraper Room and the Image Room: agents, settings, datasets, honest limits |
+| [rooms/lead-generation-room.md](rooms/lead-generation-room.md) | The Lead Generation Room: agents, workflows, datasets, approvals, connections, honest limits |
+| [rooms/lead-gen-skill-research.md](rooms/lead-gen-skill-research.md) | What the Lead Generation Room took from the open-source lead-generation skills, and what it deferred |
 | [platform/seo-playbooks.md](platform/seo-playbooks.md) | What the SEO room learned from claude-seo (MIT), how playbooks reach agents |
 | [platform/autopilot.md](platform/autopilot.md) | 24/7 autopilot, the Fleet page, "what changed on your website", agent tuning, the topic backlog |
 | [platform/brain.md](platform/brain.md) | Workspace memory, skills, the chat agent and the learning loop |
@@ -26,7 +28,7 @@ Every document lives in this folder. The root `README.md` and `AGENTS.md` only p
 ## Connecting client websites
 [integrations/README.md](integrations/README.md) · [Next.js](integrations/nextjs.md) · [WordPress](integrations/wordpress.md) ·
 [Embed widget](integrations/embed-widget.md) · [Webhooks](integrations/webhook.md) · [SDKs, external runs & MCP](integrations/sdk.md) ·
-[Channels](integrations/channels.md) · [Search Console](integrations/search-console.md)
+[Channels](integrations/channels.md) · [Lead connections](integrations/lead-connections.md) · [Search Console](integrations/search-console.md)
 
 ## Decisions (ADRs)
 [001 Agent registry + one harness](decisions/ADR-001-config-driven-agent-registry.md) ·

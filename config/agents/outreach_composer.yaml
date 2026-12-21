@@ -1,0 +1,95 @@
+key: outreach_composer
+name: Outreach Composer
+team: leads
+kind: primary
+order: 50
+description: >-
+  Prepares personalised outreach for the leads you chose: a welcome email per lead, an A/B campaign (Instantly),
+  proposals for hot leads (PandaDoc) and one Telegram summary. Facts come only from the lead's own fields and your sender
+  settings; the writing model cannot add a number, link or claim, and a name is used only when it is known. Every draft is
+  saved; an email, campaign, proposal or Telegram message is sent only after your approval (one approval per kind of effect).
+plain_language: Writes the first email, the campaign and the proposal for your best leads and sends them only after you say yes.
+doing: Preparing outreach for the leads
+avatar: {color: "#8b5cf6", accessory: bow}
+base: custom_llm
+runner: aentazo.agents.leads.outreach_composer.run
+contract: packages/contracts/schemas/agents/outreach_composer.json
+model: none
+tools_allowlist: [dataset.query]
+budgets: {max_model_calls: 40, max_tokens: 120000, max_tool_calls: 800, timeout_s: 1800, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {outreach: true, notify: true}
+on_error: stop
+requires_evidence: false
+client_overridable: [prompts, tools_allowlist, budgets, approval, rules, model, substeps, schedule]
+effect: none
+config:
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: campaigns_dataset, label: Outreach campaigns dataset, type: dataset, default: ""}
+  - {key: messages_dataset, label: Outreach messages dataset, type: dataset, default: ""}
+  - {key: proposals_dataset, label: Proposals dataset, type: dataset, default: ""}
+  - key: outreach_mode
+    label: What to prepare
+    type: select
+    default: full
+    options:
+      - {value: full, label: Welcome emails, campaign, proposals and a Telegram summary}
+      - {value: welcome, label: Welcome emails only}
+  - key: outreach_categories
+    label: Contact these leads
+    type: multiselect
+    default: [hot, warm]
+    options:
+      - {value: hot, label: Hot leads}
+      - {value: warm, label: Warm leads}
+      - {value: cold, label: Cold leads}
+    help: "Leads that wrote to you (inbound enquiries) are always welcomed, whatever their category."
+  - {key: max_leads, label: Max leads per run, type: number, default: 50, min: 1, max: 500}
+  - {key: sender_name, label: Sender name, type: text, default: "", placeholder: "Asha Rao"}
+  - {key: sender_email, label: Sender email (reply-to), type: text, default: "", placeholder: "asha@yourcompany.com"}
+  - {key: sender_company, label: Your company, type: text, default: ""}
+  - {key: offer, label: What you offer, type: textarea, default: "", help: "The only offer text the emails may use. Leave empty to send no offer line."}
+  - key: tone
+    label: Tone
+    type: select
+    default: professional
+    options:
+      - {value: friendly, label: Friendly}
+      - {value: professional, label: Professional}
+      - {value: direct, label: Direct}
+  - {key: cta, label: Call to action, type: text, default: "", placeholder: "Reply to this email to book a 15 minute call."}
+  - {key: email_connection, label: Email connection (SMTP), type: connections, default: [], help: "An Email (SMTP) connection; Gmail works with an app password. Empty = drafts only."}
+  - {key: instantly_connection, label: Instantly connection, type: connections, default: [], help: "Empty = the campaign is only saved as a draft."}
+  - {key: ab_variants, label: A/B variants, type: number, default: 2, min: 1, max: 3}
+  - {key: campaign_steps, label: Campaign steps, type: number, default: 1, min: 1, max: 3, help: "1 = the A/B email only. 2 adds a follow-up after 3 days, 3 adds a closing note 4 days later."}
+  - {key: activate_campaign, label: Start the campaign right after creating it, type: boolean, default: false}
+  - {key: proposal_connection, label: Proposal connection (PandaDoc), type: connections, default: [], help: "Empty = proposals are only saved as drafts."}
+  - {key: proposal_template_id, label: Proposal template id, type: text, default: ""}
+  - key: proposal_categories
+    label: Prepare proposals for
+    type: multiselect
+    default: [hot]
+    options:
+      - {value: hot, label: Hot leads}
+      - {value: warm, label: Warm leads}
+      - {value: cold, label: Cold leads}
+  - {key: telegram_connections, label: Telegram summary to, type: connections, default: [], help: "One summary message per run."}
+  - {key: rag_max_chunks, label: Knowledge snippets to search, type: number, default: 5, min: 1, max: 20}
+sample_input:
+  items:
+    - title: Ridgeline Dental Studio
+      data:
+        lead_id: ld_000000000001
+        name: Ridgeline Dental Studio
+        first_name: Meera
+        company: Ridgeline Dental Studio
+        company_short: Ridgeline Dental
+        email: info@ridgeline-dental.example
+        email_status: valid_mx
+        city: Pune
+        category: hot
+        score: 90
+        status: open
+        source_type: directory
+        consent_basis: public_business_contact
+version: 1.0.0

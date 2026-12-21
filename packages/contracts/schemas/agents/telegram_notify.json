@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/telegram_notify.json",
+  "title": "Telegram Summary",
+  "input": {"description": "The items of the outreach run (the summary is built from the run's shared results).", "type": "object"},
+  "output": {"description": "Every input item, unchanged.", "type": "object"}
+}

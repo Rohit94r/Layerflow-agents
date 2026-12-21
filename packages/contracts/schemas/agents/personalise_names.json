@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/personalise_names.json",
+  "title": "Name Personaliser",
+  "input": {
+    "description": "Scored leads (name, email, company).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Every lead item gains first_name and company_short (empty when it cannot be known without guessing).",
+    "type": "object",
+    "required": [
+      "first_name",
+      "company_short"
+    ],
+    "properties": {
+      "first_name": {
+        "type": "string"
+      },
+      "company_short": {
+        "type": "string"
+      }
+    }
+  }
+}

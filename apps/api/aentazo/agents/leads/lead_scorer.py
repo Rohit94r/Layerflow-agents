@@ -17,10 +17,15 @@ from aentazo.leads.scoring import ScoreConfig, score_lead, submission_id
 from aentazo.core.db import utcnow
 from aentazo.platform.flow import FlowItem
 
-FORM_KEYS = ("name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "timeline", "source", "message", "website",
+# Enrichment / evidence fields (from the Lead Finder and Lead Enricher) carried through to the item and the Leads dataset.
+CARRY_KEYS = ("first_name", "company_short", "industry", "company_size", "linkedin_url", "maps_url", "email_status", "phone_normalized",
+              "missing_fields", "enrichment_attempts", "evidence", "source_type", "consent_basis", "email_flags")
+FORM_KEYS = (*CARRY_KEYS, "name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "timeline", "source", "message", "website",
              "source_url", "captured_at", "lead_id")
 DATASET_KEYS = ("lead_id", "name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "source", "source_url",
-                "captured_at", "score", "category", "owner", "score_breakdown", "status")
+                "captured_at", "score", "category", "owner", "score_breakdown", "status",
+                "first_name", "company_short", "website", "industry", "company_size", "linkedin_url", "maps_url", "email_status",
+                "phone_normalized", "missing_fields", "enrichment_attempts", "evidence", "source_type", "consent_basis")
 
 
 def lead_from_item(it: FlowItem) -> dict[str, Any]:
@@ -56,6 +61,12 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             skipped += 1
             await call.log(f"Not a lead (no valid email or phone): '{it.title[:60]}'", "warn")
             continue
+        if not raw.get("source_type"):
+            # an enquiry from the Lead Desk form or webhook (the finder sets source_type; its source is public_page)
+            inbound = lead["source"] not in ("lead_finder", "public_page")
+            lead["source_type"] = "webhook" if inbound else "website"
+        if not raw.get("consent_basis"):
+            lead["consent_basis"] = "inbound_enquiry" if lead["source_type"] in ("webhook", "manual") else "public_business_contact"
         lid = raw.get("lead_id") or lead_id(lead)
         sub = submission_id(lead)
         duplicate = False

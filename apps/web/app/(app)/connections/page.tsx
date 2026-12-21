@@ -6,10 +6,12 @@ import {
   Braces,
   CheckCircle2,
   ChevronDown,
+  FileText,
   Ghost,
   Hash,
   Linkedin,
   Mail,
+  MapPin,
   MessageCircle,
   Newspaper,
   Plug,
@@ -51,6 +53,11 @@ const FRIENDLY_NAME: Record<ConnectionKind, string> = {
   email_smtp: "Email",
   rest_api: "Any API",
   google_search_console: "Google Search Console",
+  instantly: "Instantly (outreach campaigns)",
+  pandadoc: "PandaDoc (proposals)",
+  serpapi: "SerpAPI (Google Maps search)",
+  google_places: "Google Places",
+  apify: "Apify (Google Maps scraper)",
 };
 
 const friendlyName = (kind: ConnectionKind, info?: ConnectionKindInfo | null) => FRIENDLY_NAME[kind] ?? info?.name ?? kind;
@@ -81,6 +88,9 @@ const KIND_ICONS: Record<string, LucideIcon> = {
   Mail,
   Braces,
   Search,
+  Plug,
+  FileText,
+  MapPin,
 };
 const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   nextjs: Triangle,
@@ -95,6 +105,11 @@ const FALLBACK_ICON: Record<ConnectionKind, LucideIcon> = {
   email_smtp: Mail,
   rest_api: Braces,
   google_search_console: Search,
+  instantly: Mail,
+  pandadoc: FileText,
+  serpapi: MapPin,
+  google_places: MapPin,
+  apify: MapPin,
 };
 
 function KindIcon({ kind, icon, size = "md" }: { kind: ConnectionKind; icon?: string; size?: "md" | "lg" }) {

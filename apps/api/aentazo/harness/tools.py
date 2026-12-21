@@ -10,6 +10,16 @@ an audit row for side effects. Test runs (persist=False) never write or call out
     gsc.import        parse a Google Search Console CSV export (performance report) into rows
     image.probe       size, type and HTTP status of an image without downloading it (HEAD / 1-byte ranged GET)
     image.render      render the client's branded image template (brand colours, font, logo) into the media folder
+
+Lead Generation room tools (read-only: email.verify, places.search, brain.search; audited side effects, which the
+sub-agents gate with the "outreach" effect: email.send, campaign.create, proposal.create):
+
+    email.verify      syntax + free-webmail / role / disposable flags + DNS MX (no SMTP probing; see services/emailcheck.py)
+    places.search     Google Maps businesses through a SerpApi, Google Places or Apify connection, one normalised shape
+    email.send        one e-mail through an email_smtp connection (Gmail = smtp.gmail.com + app password)
+    campaign.create   Instantly API v2: campaign (paused unless activate) + leads
+    proposal.create   PandaDoc API v1: document from a template, sent only when send=true and the document is ready
+    brain.search      the calling workspace's brain memories matching a query
 """
 
 from __future__ import annotations
@@ -70,6 +80,26 @@ NEW_TOOLS = (
              "logo, title) as a 1200x630 PNG in the workspace media folder. Used when no real photo fits a slot.", "media",
              ["media:write"], _obj(title=S, eyebrow=S, brand_kit=OBJ, domain=S), _obj(path=S, url=S, bytes=N, sha256=S, font=S),
              timeout_s=60, retries=0, side_effects=True),
+    ToolInfo("email.verify", "Verify an e-mail address", "Syntax, free-webmail / role / disposable flags and a DNS MX lookup. "
+             "Never probes the mailbox over SMTP.", "leads", ["network:public"], _obj(email=S),
+             _obj(email=S, syntax_ok=B, domain=S, has_mx=B, mx=ARR, free_webmail=B, role_account=B, disposable=B, status=S), timeout_s=15),
+    ToolInfo("places.search", "Search Google Maps businesses", "Local businesses from SerpApi (Google Maps engine), Google Places or "
+             "Apify, normalised to name, address, phone, website, maps_url, rating, reviews, category, place_id.", "leads",
+             ["network:allowlisted"], _obj(connection_id=S, query=S, region=S, limit=N), _obj(results=ARR, provider=S),
+             requires_connection=["serpapi", "google_places", "apify"], timeout_s=180, retries=1),
+    ToolInfo("email.send", "Send one e-mail", "One message through an SMTP connection (Gmail works with smtp.gmail.com and an app password).",
+             "leads", ["external:side_effect"], _obj(connection_id=S, to=S, subject=S, text=S, reply_to=S), _obj(ok=B, message_id=S),
+             requires_connection=["email_smtp"], timeout_s=60, side_effects=True),
+    ToolInfo("campaign.create", "Create a cold e-mail campaign", "Instantly API v2: a campaign with the e-mail variants and its leads; "
+             "created paused, activated only when activate is true.", "leads", ["external:side_effect", "network:allowlisted"],
+             _obj(connection_id=S, name=S, variants=ARR, leads=ARR, activate=B), _obj(campaign_id=S, leads_added=N, status=S),
+             requires_connection=["instantly"], timeout_s=180, side_effects=True),
+    ToolInfo("proposal.create", "Create a proposal", "PandaDoc API v1: a document from a template for one recipient; sent only when "
+             "send is true and the document is ready.", "leads", ["external:side_effect", "network:allowlisted"],
+             _obj(connection_id=S, name=S, template_id=S, recipient=OBJ, tokens=OBJ, send=B), _obj(document_id=S, status=S, url=S),
+             requires_connection=["pandadoc"], timeout_s=120, side_effects=True),
+    ToolInfo("brain.search", "Search workspace memory", "Active brain memories of this workspace that match a query (read-only).",
+             "data", ["brain:read"], _obj(query=S, limit=N, scope=S), _obj(results=ARR), timeout_s=30),
     ToolInfo("runs.pending", "List runs waiting for approval", "Runs paused for a human decision, with the paused step, its sub-steps "
              "and the run's draft content (read-only).", "data", ["runs:read"], _obj(limit=N), _obj(items=ARR), timeout_s=30),
 )
@@ -496,3 +526,84 @@ async def workspace_profile(rctx, profile: dict[str, Any] | None = None) -> dict
         t.settings = settings
         await db.commit()
     return {"profile": clean, "saved": True}
+
+
+# ---------------------------------------------------------------- Lead Generation room tools
+async def _lead_conn(rctx, connection_id: str, kinds: tuple[str, ...], label: str):
+    """The connection, only when it belongs to this workspace (load_connections filters by tenant) and has the right kind."""
+    from aentazo.platform.tools.impl import _connections
+
+    conns = await _connections(rctx, [connection_id]) if connection_id else []
+    if not conns:
+        raise ValueError(f"The {label} connection no longer exists in this workspace; pick another one in the agent settings")
+    if conns[0].kind not in kinds:
+        raise ValueError(f"{conns[0].name} is a {conns[0].kind} connection; {label} needs {' or '.join(kinds)}")
+    return conns[0]
+
+
+@tool("email.verify")
+async def email_verify(rctx, email: str) -> dict[str, Any]:
+    from aentazo.services.emailcheck import verify_email
+
+    return await verify_email(email)
+
+
+@tool("places.search")
+async def places_search(rctx, connection_id: str, query: str, region: str = "", limit: int = 20) -> dict[str, Any]:
+    from aentazo.services.leadgen_clients import PLACES_PROVIDERS, places_search as run
+
+    if not (query or "").strip():
+        raise ValueError("places.search needs a query")
+    conn = await _lead_conn(rctx, connection_id, PLACES_PROVIDERS, "Maps search")
+    return await run(conn, query.strip(), (region or "").strip(), limit, rctx.fetcher)
+
+
+@tool("email.send")
+async def email_send(rctx, connection_id: str, to: str, subject: str, text: str, reply_to: str | None = None) -> dict[str, Any]:
+    from aentazo.platform.connections import send_message
+    from aentazo.services.emailcheck import check_syntax
+
+    if not check_syntax(to)[0] or (reply_to and not check_syntax(reply_to)[0]):
+        raise ValueError("email.send needs one valid recipient address (and a valid reply_to when given)")
+    if not rctx.persist:
+        return {"dry_run": True, "ok": False, "message_id": None}
+    conn = await _lead_conn(rctx, connection_id, ("email_smtp",), "e-mail")
+    res = await send_message(conn, text, subject=" ".join((subject or "").split()) or None, fetcher=rctx.fetcher, to=[to.strip()],
+                             reply_to=reply_to)
+    return {"ok": bool(res.get("ok")), "message_id": res.get("message_id")}
+
+
+@tool("campaign.create")
+async def campaign_create(rctx, connection_id: str, name: str, variants: list[dict[str, Any]], leads: list[dict[str, Any]],
+                          activate: bool = False, steps: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    from aentazo.services.leadgen_clients import instantly_create_campaign
+
+    if not rctx.persist:
+        return {"dry_run": True, "campaign_id": None, "leads_added": 0, "status": "dry_run"}
+    conn = await _lead_conn(rctx, connection_id, ("instantly",), "Instantly")
+    return await instantly_create_campaign(conn, name, variants, leads, bool(activate), rctx.fetcher, steps)
+
+
+@tool("proposal.create")
+async def proposal_create(rctx, connection_id: str, name: str, template_id: str, recipient: dict[str, Any], tokens: dict[str, Any] | None = None,
+                          send: bool = False) -> dict[str, Any]:
+    from aentazo.services.leadgen_clients import pandadoc_create
+
+    if not rctx.persist:
+        return {"dry_run": True, "document_id": None, "status": "dry_run", "url": None}
+    conn = await _lead_conn(rctx, connection_id, ("pandadoc",), "PandaDoc")
+    return await pandadoc_create(conn, name, template_id, recipient or {}, tokens or {}, bool(send), rctx.fetcher)
+
+
+@tool("brain.search")
+async def brain_search(rctx, query: str, limit: int = 8, scope: str | None = None) -> dict[str, Any]:
+    """Workspace-scoped by construction: memory.search filters on the calling tenant and on status 'active'."""
+    from aentazo.brain import memory
+    from aentazo.core.db import session_factory
+
+    limit = max(1, min(int(limit or 8), 50))
+    terms = memory._terms(query or "")
+    async with session_factory()() as db:
+        rows = await memory.search(db, rctx.tenant.id, query or "", scope=memory.check_scope(scope) if scope else None, limit=limit)
+    return {"results": [{"id": str(m.id), "kind": m.kind, "title": " ".join(m.text.split())[:80], "text": m.text,
+                         "score": memory._score(m.text, terms) if terms else None} for m in rows]}

@@ -1,0 +1,36 @@
+key: lead_enricher
+name: Lead Enricher
+team: leads
+kind: primary
+order: 15
+description: >-
+  Completes each lead from public facts without guessing. It checks the email domain, reads the company's own website,
+  then a Maps listing when you connected one, and records every attempt. Phones are written in international format.
+  A fact that cannot be found stays empty and is listed as missing. Nothing is sent to anyone.
+plain_language: Fills in what is missing about each company, only from real public sources, and shows what could not be found.
+doing: Enriching and checking the leads
+avatar: {color: "#0d9488", accessory: glasses}
+base: web_scraper
+runner: aentazo.agents.leads.lead_enricher.run
+contract: packages/contracts/schemas/agents/lead_enricher.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 600, timeout_s: 1200, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: enrichment_dataset, label: Enrichment log dataset, type: dataset, default: ""}
+  - {key: default_country, label: Country of numbers without a country code, type: text, default: IN, help: "Two-letter country code, for example IN, US, GB."}
+  - {key: verify_email_dns, label: Check that the email domain has a mail server, type: boolean, default: true}
+  - {key: enrich_from_website, label: Read the company's own website, type: boolean, default: true}
+  - {key: max_pages_per_company, label: Pages read per company website, type: number, default: 3, min: 1, max: 10}
+  - {key: maps_connection, label: Maps connection, type: connections, default: [], help: "A SerpApi, Google Places or Apify connection. Without one the Maps step is skipped."}
+  - {key: region, label: Maps search region, type: text, default: IN}
+version: 1.0.0

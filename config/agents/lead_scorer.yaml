@@ -6,7 +6,8 @@ order: 20
 description: Scores every lead or enquiry with fixed, transparent rules (budget, timeline, city, course, business email,
   high-intent source, duplicate open lead), so the same lead always gets the same score and category; routes it to
   an owner by city; the model only writes the one-sentence reason. Pushes to the CRM and notifies the team after
-  approval, and records every delivery.
+  approval, and records every delivery. After scoring, fixed rules classify the lead (business model, ICP fit,
+  buyer role) and personalise its first name and short company name; classification never changes the score.
 plain_language: Gives every enquiry a fair score with clear rules, picks who should call it, and explains why.
 doing: Scoring and routing the leads
 avatar: {color: "#9333ea", accessory: headset}
@@ -67,6 +68,27 @@ config:
       - {value: hot, label: Hot leads}
       - {value: warm, label: Warm leads}
       - {value: cold, label: Cold leads}
+  - {key: classifications_dataset, label: Lead classifications dataset, type: dataset, default: ""}
+  - {key: icp_industries, label: Industries you sell to, type: string_list, default: [], placeholder: "dental, logistics", help: "Used to judge ICP fit (never changes the score)."}
+  - key: icp_business_models
+    label: Business types you sell to
+    type: multiselect
+    default: []
+    options:
+      - {value: saas, label: Software (SaaS)}
+      - {value: agency, label: Agencies}
+      - {value: ecommerce, label: Online shops}
+      - {value: education, label: Education}
+      - {value: services, label: Service businesses}
+      - {value: manufacturing, label: Manufacturers}
+      - {value: other, label: Other}
+  - key: decision_roles
+    label: Roles that decide
+    type: string_list
+    default: [founder, co-founder, ceo, owner, director, head, vp, principal, dean, partner, managing]
+    help: "A job title with one of these words marks the contact as a decision maker."
+  - {key: max_timeline_days, label: Latest useful timeline (days), type: number, default: 90, min: 1, max: 3650}
+  - {key: use_nicknames, label: Use common short first names (William to Will), type: boolean, default: false, help: "Off by default: the first name is used as given."}
 sample_input:
   items:
     - title: Riya Sharma

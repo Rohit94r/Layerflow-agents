@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/outreach_composer.json",
+  "title": "Outreach Composer",
+  "input": {"description": "Scored leads from the Lead Scorer or the Lead Desk webhook; with no input the Leads dataset is read.", "type": "object"},
+  "output": {
+    "description": "Every input item; lead items carry whether outreach may be prepared for them and why not when it may not.",
+    "type": "object",
+    "properties": {
+      "outreach_eligible": {"type": "boolean"},
+      "outreach_skip": {"enum": ["no_email", "email_unverified", "disposable_email", "already_contacted", "not_open", "category", "over_max_leads"]}
+    }
+  }
+}

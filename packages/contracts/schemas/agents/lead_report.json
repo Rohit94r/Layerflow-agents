@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_report.json",
+  "title": "Lead Generation Reporter",
+  "input": {
+    "description": "Items from lead_report_build.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One report item; the lead-reports row and the markdown report are saved.",
+    "type": "object",
+    "required": [
+      "report_id",
+      "leads_total",
+      "hot",
+      "warm",
+      "cold",
+      "pending_actions"
+    ],
+    "properties": {
+      "report_id": {
+        "type": "string"
+      },
+      "leads_total": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "hot": {
+        "type": "integer"
+      },
+      "warm": {
+        "type": "integer"
+      },
+      "cold": {
+        "type": "integer"
+      },
+      "pending_actions": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+key: telegram_notify
+name: Telegram Summary
+team: leads
+kind: subagent
+group: deliver
+order: 73
+description: Sends one short Telegram message about the outreach run (what was drafted, sent or created, the top hot leads and
+  the campaign status), built by code from the run's results, after your notification approval.
+plain_language: Tells your team on Telegram what the outreach run did, once you approve.
+doing: Sending the Telegram summary
+avatar: {color: "#6d28d9", accessory: headset}
+base: http_action
+runner: aentazo.subagents.deliver.telegram_notify.run
+contract: packages/contracts/schemas/agents/telegram_notify.json
+model: none
+tools_allowlist: [notify.send, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 20, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {notify: true}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: notify
+version: 1.0.0

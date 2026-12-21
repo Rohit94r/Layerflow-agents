@@ -1,0 +1,24 @@
+key: source_discover
+name: Source Finder
+team: leads
+kind: subagent
+group: collect
+order: 12
+description: >-
+  Builds the list of public sources to read from your start pages, the sources the room already learned, web and news searches and Maps searches (when a maps connection is set). De-duplicated, capped and recorded in the lead sources dataset.
+plain_language: Lists the public pages and Maps results worth reading for leads.
+doing: Finding lead sources
+avatar: {color: "#7c3aed", accessory: glasses}
+base: link_collector
+runner: aentazo.subagents.collect.source_discover.run
+contract: packages/contracts/schemas/agents/source_discover.json
+model: none
+tools_allowlist: [web.search, places.search, dataset.query, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 300, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

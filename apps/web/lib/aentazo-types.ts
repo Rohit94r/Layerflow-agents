@@ -5,7 +5,7 @@ import type { ManagedAgent } from "./platform-ops-types";
 
 export type ModelRole = "fast" | "writer" | "embed" | "vision" | "none";
 export type SubGroup = "collect" | "plan" | "create" | "optimise" | "deliver";
-export type Effect = "none" | "publish" | "code_patch" | "crm_push" | "notify";
+export type Effect = "none" | "publish" | "code_patch" | "crm_push" | "notify" | "outreach";
 export type Accessory = "none" | "glasses" | "headset" | "cap" | "bow" | "antenna" | "beanie" | "visor";
 
 export interface Avatar {
@@ -398,6 +398,30 @@ export interface OnboardingAnswers {
   internal_links?: string[];
   connections_skipped?: string[];
   notes?: string;
+  // Lead Generation onboarding (namespaced: only used by the leads room)
+  lead_icp_industries?: string[];
+  lead_business_models?: string[];
+  lead_decision_roles?: string[];
+  lead_start_urls?: string[];
+  lead_search_queries?: string[];
+  lead_maps_queries?: string[];
+  lead_region?: string;
+  lead_budget_threshold?: number;
+  lead_high_intent_sources?: string[];
+  lead_max_timeline_days?: number;
+  lead_owners?: string[];
+  lead_default_owner?: string;
+  lead_crm_min_category?: string;
+  lead_sender_name?: string;
+  lead_sender_email?: string;
+  lead_sender_company?: string;
+  lead_tone?: string;
+  lead_cta?: string;
+  lead_offer?: string;
+  lead_approve_crm_push?: boolean;
+  lead_approve_notify?: boolean;
+  lead_approve_outreach?: boolean;
+  lead_weekly_intel?: boolean;
 }
 
 /** A file uploaded at onboarding (GET/POST /onboarding/assets). */
@@ -428,8 +452,9 @@ export interface OnboardingDraft {
 export interface OnboardingCatalog {
   rooms: { key: string; name: string; tagline: string; color: string; icon: string; activated: boolean; agents: number; recommended: boolean }[];
   coming_soon: { key: string; name: string; tagline: string }[];
-  onboarding: { answers: OnboardingAnswers; rooms: string[]; website: string; completed_at: string } | null;
+  onboarding: { answers: OnboardingAnswers; rooms: string[]; website: string; completed_at: string; completed?: Record<string, string> } | null;
   draft: OnboardingDraft | null;
+  draft_leads: OnboardingDraft | null;
   website: string | null;
   brand_kit: BrandKit | null;
   answers: OnboardingAnswers;
@@ -472,6 +497,7 @@ export interface OnboardingApplyIn {
   seed_templates: string[];
   feeds: string[];
   teams: string[]; // e.g. ["seo", "leads"]
+  room?: "seo" | "leads"; // the wizard that sent this; "leads" alone installs only the Lead Generation room
   profile?: BusinessProfile | null;
   answers?: OnboardingAnswers | null;
 }

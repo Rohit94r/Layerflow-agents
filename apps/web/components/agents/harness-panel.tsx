@@ -17,6 +17,7 @@ const EFFECT_LABEL: Record<string, string> = {
   code_patch: "Opens a code pull request",
   crm_push: "Sends to your CRM",
   notify: "Sends notifications",
+  outreach: "Sends emails, campaigns or proposals to leads",
 };
 const ON_ERROR_LABEL: Record<string, string> = { stop: "Stop the team", skip: "Skip and continue", retry: "Retry, then stop" };
 

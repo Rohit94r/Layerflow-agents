@@ -1,0 +1,23 @@
+key: classify_icp
+name: ICP Classifier
+team: leads
+kind: subagent
+group: plan
+order: 31
+description: "Classifies every scored lead with fixed keyword rules: business model, product or service, fit with your ideal customer profile (strong, partial, none, or unknown when there is no information), buyer role, budget fit and timeline fit. It never changes the score or category and never guesses."
+plain_language: "Sorts each lead by the kind of business it is and whether it matches who you sell to."
+doing: "Classifying the leads"
+avatar: {color: "#8b5cf6", accessory: glasses}
+base: data_transform
+runner: aentazo.subagents.plan.classify_icp.run
+contract: packages/contracts/schemas/agents/classify_icp.json
+model: none
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 220, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

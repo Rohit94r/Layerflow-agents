@@ -1,0 +1,41 @@
+key: lead_source_scout
+name: Lead Source Scout
+team: leads
+kind: primary
+order: 5
+description: >-
+  Keeps the list of public places the room finds leads on up to date. It gathers your start pages, the sources the room
+  already learned, search results and Maps listings, scans the public feeds you chose for buying-intent posts, and gives
+  every source a yield score from the leads it produced and how recently it was checked. Nothing is sent anywhere.
+plain_language: Finds and ranks the public places where your kind of customers publish their business contacts.
+doing: Refreshing the lead sources
+avatar: {color: "#6d28d9", accessory: antenna}
+base: link_collector
+runner: aentazo.agents.leads.lead_source_scout.run
+contract: packages/contracts/schemas/agents/lead_source_scout.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.query, dataset.upsert]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 400, timeout_s: 900, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: start_urls, label: Directories / pages to find leads on, type: string_list, default: [], placeholder: "https://directory.example.com/institutes"}
+  - {key: search_queries, label: Searches that find leads, type: string_list, default: []}
+  - {key: maps_queries, label: "Maps searches (e.g. dental clinics in Pune)", type: string_list, default: [], placeholder: "dental clinics in Pune"}
+  - {key: maps_connection, label: Maps connection, type: connections, default: [], help: "A SerpApi, Google Places or Apify connection. Without one Maps searches are skipped."}
+  - {key: sources_dataset, label: Lead sources dataset, type: dataset, default: ""}
+  - {key: signals_dataset, label: Intent signals dataset, type: dataset, default: ""}
+  - {key: results_per_query, label: Results per query, type: number, default: 5, min: 1, max: 20}
+  - {key: region, label: Search region, type: text, default: IN}
+  - {key: language, label: Search language, type: text, default: en}
+  - {key: max_sources, label: Max sources per run, type: number, default: 50, min: 1, max: 500}
+  - {key: social_feeds, label: Public feeds to watch (RSS or Atom URLs), type: string_list, default: [], placeholder: "https://www.reddit.com/r/startups/.rss"}
+  - {key: signal_keywords, label: Buying-intent keywords, type: string_list, default: [], placeholder: "looking for a CRM"}
+  - {key: signal_min_matches, label: Keyword matches needed, type: number, default: 1, min: 1, max: 10}
+version: 1.0.0

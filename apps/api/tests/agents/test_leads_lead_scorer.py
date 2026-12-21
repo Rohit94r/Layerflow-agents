@@ -81,3 +81,37 @@ async def test_lead_desk_end_to_end_with_approval(authed, worker):
     events = (await authed.get(f"{API}/runs/{run['id']}/events")).json()["items"]
     types = [e["type"] for e in events]
     assert "approval.requested" in types and "substep.finished" in types
+
+
+async def test_lead_scorer_full_team_classifies_personalises_and_keeps_the_score(tenant):
+    """@self → classify_icp → personalise_names → reason_write: enrichment fields are carried, the score never moves."""
+    ds = await make_dataset(tenant, "leads", "lead_id", leads_fields(), [])
+    cdef = next(d for d in get_registry().teams["leads"].datasets if d["slug"] == "lead-classifications")
+    cds = await make_dataset(tenant, "lead-classifications", "lead_id", [dict(f) for f in cdef["fields"]], [])
+    cfg = {**CFG, "leads_dataset": ds, "classifications_dataset": cds, "icp_industries": ["software"], "icp_business_models": ["saas"]}
+    kw = {"email_status": "valid_mx", "industry": "software", "company": "BRIGHTPATH SOFTWARE PVT. LTD."}
+    async with team_context(tenant, "lead_scorer", config=cfg, persist=True) as (rctx, config):
+        out = (await run_team(rctx, config, [enquiry(evidence="Contact us for a demo", **kw)]))[0].data
+        again = (await run_team(rctx, config, [enquiry(**kw)]))[0].data
+    assert out["score"] == again["score"] == 100 and out["category"] == "hot" and out["score_breakdown"] == again["score_breakdown"]
+    assert out["first_name"] == "Riya" and out["company_short"] == "Brightpath Software"
+    assert out["source_type"] == "webhook" and out["consent_basis"] == "inbound_enquiry"
+    assert out["icp_class"].startswith("saas/")
+    assert out["email_status"] == "valid_mx" and out["industry"] == "software" and out["evidence"] == "Contact us for a demo"
+    assert out["reason"]
+    rows = await dataset_rows(ds)
+    assert len(rows) == 1 and rows[0]["first_name"] == "Riya" and rows[0]["consent_basis"] == "inbound_enquiry"
+    assert rows[0]["icp_class"] == out["icp_class"] and rows[0]["score"] == 100 and rows[0]["email_status"] == "valid_mx"
+    classes = await dataset_rows(cds)
+    assert len(classes) == 1 and classes[0]["lead_id"] == out["lead_id"] and classes[0]["rules_matched"]
+
+
+async def test_public_page_leads_keep_their_basis(tenant):
+    ds = await make_dataset(tenant, "leads", "lead_id", leads_fields(), [])
+    found = FlowItem(title="Acme", data={"name": "Acme", "email": "hello@acme-corp.example", "source": "public_page", "source_type": "directory",
+                                         "evidence": "Email us at hello@acme-corp.example", "source_url": "https://dir.example/acme"})
+    async with team_context(tenant, "lead_scorer", config={**CFG, "leads_dataset": ds}, persist=True) as (rctx, config):
+        d = (await run_team(rctx, config, [found]))[0].data
+    assert d["source_type"] == "directory" and d["consent_basis"] == "public_business_contact"
+    rows = await dataset_rows(ds)
+    assert rows[0]["consent_basis"] == "public_business_contact" and rows[0]["evidence"].startswith("Email us")

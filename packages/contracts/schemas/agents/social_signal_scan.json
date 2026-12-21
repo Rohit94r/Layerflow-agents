@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/social_signal_scan.json",
+  "title": "Intent Signal Scanner",
+  "input": {"description": "Any items (they pass through unchanged).", "type": "object"},
+  "output": {
+    "description": "Input items unchanged, then one item per new buying-intent post (url, title, snippet, platform, intent). No author data.",
+    "type": "object",
+    "properties": {
+      "signal_id": {"type": "string", "minLength": 1},
+      "platform": {"type": "string"},
+      "intent": {"enum": ["high", "medium", "low"]},
+      "matched_keywords": {"type": "array", "items": {"type": "string"}}
+    }
+  }
+}

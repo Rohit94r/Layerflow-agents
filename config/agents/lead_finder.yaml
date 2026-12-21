@@ -5,8 +5,9 @@ kind: primary
 order: 10
 description: Finds business contacts that public pages openly publish (directories, institute and company pages you
   list, news results), respecting robots.txt and rate limits. Emails and phones are normalised, duplicates across
-  pages and sources are merged (email → domain + phone → name + city) and every lead keeps its source URL and
-  capture time. No personal data is harvested.
+  pages and sources are merged (email → domain + phone → name + city) and every lead keeps its source URL, capture
+  time, the sentence it was found in and the basis for contacting it. Sources found by searches and Maps queries are
+  read too. No personal data is harvested.
 plain_language: Finds businesses that publish their contact details and lists each one once, with where it was found.
 doing: Finding published business contacts
 avatar: {color: "#7c3aed", accessory: cap}
@@ -51,4 +52,8 @@ config:
   - {key: search_hours, label: Only search results newer than (hours), type: number, default: 720, min: 1, max: 8760}
   - {key: include_start_pages, label: Also read the start pages themselves, type: boolean, default: true}
   - {key: search_from_items, label: Search for each incoming item, type: boolean, default: false}
-version: 1.0.0
+  - {key: maps_queries, label: "Maps searches (e.g. dental clinics in Pune)", type: string_list, default: [], placeholder: "dental clinics in Pune"}
+  - {key: maps_connection, label: Maps connection, type: connections, default: [], help: "A SerpApi, Google Places or Apify connection. Without one Maps searches are skipped."}
+  - {key: sources_dataset, label: Lead sources dataset, type: dataset, default: ""}
+  - {key: max_sources, label: Max sources per run, type: number, default: 50, min: 1, max: 500}
+version: 1.1.0

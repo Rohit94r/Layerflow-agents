@@ -21,9 +21,10 @@ MODEL_ROLES = ("fast", "writer", "embed", "vision", "none")
 ON_ERROR = ("stop", "skip", "retry")
 GROUPS = ("collect", "plan", "create", "optimise", "deliver")
 # External effects a sub-agent may have. Every gated effect needs a human approval unless the client turns it off
-# (code patches can never be applied without approval).
-EFFECTS = ("none", "publish", "code_patch", "crm_push", "notify")
-GATED_EFFECTS = ("publish", "code_patch", "crm_push", "notify")
+# (code patches can never be applied without approval). `outreach` = anything sent to a lead or prospect (an email, an
+# outreach campaign, a proposal): it is gated separately from team notifications and CRM pushes.
+EFFECTS = ("none", "publish", "code_patch", "crm_push", "notify", "outreach")
+GATED_EFFECTS = ("publish", "code_patch", "crm_push", "notify", "outreach")
 ALWAYS_GATED = ("code_patch",)
 RETRYABLE = ("network", "rate_limited", "timeout", "model_unavailable")
 OVERRIDABLE = ("prompts", "tools_allowlist", "budgets", "approval", "rules", "model", "substeps", "schedule")

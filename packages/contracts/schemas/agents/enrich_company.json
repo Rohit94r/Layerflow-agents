@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/enrich_company.json",
+  "title": "Company Enricher",
+  "input": {
+    "description": "Leads, ideally with a website.",
+    "type": "object"
+  },
+  "output": {
+    "description": "The same leads; only empty fields were filled from the company's own website.",
+    "type": "object",
+    "properties": {
+      "industry": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "company_size": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "linkedin_url": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "enrichment_attempts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "field",
+            "step",
+            "provider",
+            "outcome"
+          ],
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "step": {
+              "enum": [
+                "website",
+                "directory",
+                "maps",
+                "provider",
+                "dns"
+              ]
+            },
+            "provider": {
+              "type": "string"
+            },
+            "outcome": {
+              "enum": [
+                "found",
+                "not_found",
+                "skipped",
+                "error"
+              ]
+            },
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "lead_id": {
+        "type": "string"
+      },
+      "email": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "phone": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "city": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  }
+}

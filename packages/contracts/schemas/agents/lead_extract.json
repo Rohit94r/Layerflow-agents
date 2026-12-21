@@ -17,7 +17,11 @@
       "source": {"const": "public_page"},
       "source_url": {"type": "string", "minLength": 1},
       "captured_at": {"type": "string", "minLength": 10},
-      "found_by": {"enum": ["json-ld", "listing", "page"]}
+      "found_by": {"enum": ["json-ld", "listing", "page"]},
+      "evidence": {"type": "string", "maxLength": 300, "description": "The sentence of the page the contact was taken from."},
+      "source_type": {"enum": ["directory", "search", "maps", "website"]},
+      "maps_url": {"type": ["string", "null"]},
+      "industry": {"type": ["string", "null"]}
     }
   }
 }

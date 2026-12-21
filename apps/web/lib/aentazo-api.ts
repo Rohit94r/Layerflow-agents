@@ -117,6 +117,11 @@ export function useOnboardingDraft() {
   });
 }
 
+/** The workspace's connections (status per kind), for the Lead Generation wizard's connections step. */
+export function useWorkspaceConnections() {
+  return useQuery({ queryKey: ["connections"] as const, queryFn: () => get<{ items: { id: string; name: string; kind: string; status: string }[] }>("/connections") });
+}
+
 /** Image and blog templates uploaded at onboarding. */
 export function useOnboardingAssets() {
   return useQuery({ queryKey: ["onboarding", "assets"] as const, queryFn: () => get<{ items: WorkspaceAsset[]; max_per_kind: number }>("/onboarding/assets") });

@@ -14,7 +14,8 @@ from aentazo.harness.manifest import ALWAYS_GATED, BUDGET_CEILING, GATED_EFFECTS
 from aentazo.harness.registry import SELF, Registry, get_registry
 
 EFFECT_LABEL = {"publish": "publishing to the website and channels", "crm_push": "sending leads to the CRM",
-                "notify": "sending notifications", "code_patch": "opening a code pull request"}
+                "notify": "sending notifications", "code_patch": "opening a code pull request",
+                "outreach": "emailing leads, creating outreach campaigns or sending proposals"}
 BUDGET_LABEL = {"max_model_calls": "Max model calls per run", "max_tool_calls": "Max tool calls per run",
                 "max_tokens": "Max model tokens per run", "max_items": "Max items per run"}
 

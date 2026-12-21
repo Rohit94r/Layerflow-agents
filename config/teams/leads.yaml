@@ -1,85 +1,312 @@
-# Lead Room: find public business leads, score every enquiry with fixed rules (same input → same score), let the
-# model write only the reason, route by city, then (after approval) push to the CRM and notify the team.
+# Lead Generation Room: find public business sources, extract leads with the sentence they came from, enrich them
+# with a logged waterfall (own website → public directory/maps → configured provider), verify emails, classify and
+# score with fixed rules (same input → same score; the model only writes the reason), personalise names, prepare
+# outreach (welcome emails, A/B campaigns, proposals) and report. Every send (CRM push, notification, email, campaign,
+# proposal) is a gated effect: it waits for a human approval unless the workspace switched that approval off.
 key: leads
-name: Lead Room
+name: Lead Generation Room
 order: 2
 color: "#7c3aed"
 icon: Users
-tagline: Public-source leads and inbound enquiries, scored by rules, routed to the right person.
+tagline: Public-source leads and inbound enquiries, enriched, scored by rules, personalised and followed up after your approval.
 description: >
-  The lead team collects business contacts from public pages only (robots.txt and rate limits respected, no personal
-  data harvesting), normalises and de-duplicates them, scores every lead with transparent rules, routes it to an
-  owner by city, and records every CRM push and notification.
+  The lead team discovers public business sources (directories, searches and maps listings you choose), collects
+  business contacts only (robots.txt and rate limits respected, no personal data harvesting), keeps the sentence each
+  contact came from, de-duplicates, enriches with a logged waterfall and never invents a missing fact, verifies email
+  domains, classifies and scores every lead with transparent rules, routes it to an owner, drafts personalised
+  outreach and reports. Nothing is sent to a lead, a CRM or a channel without your approval unless you switch it off.
 
 agents:
+  - lead_source_scout
   - lead_finder
+  - lead_enricher
   - lead_scorer
+  - outreach_composer
+  - lead_report
 
 compositions:
+  lead_source_scout:
+    - source_discover
+    - {use: social_signal_scan, enabled: false, on_error: skip}
+    - "@self"
   lead_finder:
+    - {use: source_discover, on_error: skip}
     - url_collect
     - page_fetch
     - lead_extract
     - {use: ai_extract, enabled: false, on_error: skip}
     - "@self"
+  lead_enricher:
+    - {use: enrich_email, on_error: skip}
+    - {use: enrich_company, on_error: skip}
+    - {use: maps_enrich, on_error: skip}
+    - "@self"
   lead_scorer:
     - "@self"
+    - {use: classify_icp, on_error: skip}
+    - {use: personalise_names, on_error: skip}
     - {use: reason_write, on_error: skip}
     - {use: crm_push, on_error: skip}
     - {use: team_notify, on_error: skip}
+  outreach_composer:
+    - "@self"
+    - {use: rag_answer, enabled: false, on_error: skip}
+    - {use: welcome_email_build, on_error: skip}
+    - {use: proposal_build, on_error: skip}
+    - {use: campaign_build, on_error: skip}
+    - {use: telegram_notify, on_error: skip}
+  lead_report:
+    - lead_report_build
+    - {use: report_summarize, on_error: skip}
+    - "@self"
 
+# Created in the workspace when the room is activated. Every table starts empty and fills from real runs only.
 datasets:
   - slug: leads
     name: Leads
     key_field: lead_id
-    description: Every lead with its source, score, category, owner and delivery status. Never pre-filled.
+    description: Every lead with its source and evidence, enrichment, classification, score, owner and delivery status. Never pre-filled.
     fields:
       - {key: lead_id, label: Lead, type: text}
       - {key: name, label: Name, type: text}
+      - {key: first_name, label: First name (for outreach), type: text}
       - {key: company, label: Company, type: text}
+      - {key: company_short, label: Company short name, type: text}
       - {key: email, label: Email, type: text}
+      - {key: email_status, label: Email check, type: text}
       - {key: phone, label: Phone, type: text}
+      - {key: phone_normalized, label: Phone (international), type: text}
+      - {key: website, label: Website, type: url}
       - {key: city, label: City, type: text}
       - {key: course, label: Course / interest, type: text}
+      - {key: industry, label: Industry, type: text}
+      - {key: company_size, label: Company size, type: text}
+      - {key: linkedin_url, label: LinkedIn page, type: url}
+      - {key: maps_url, label: Maps listing, type: url}
       - {key: budget, label: Budget, type: currency, unit: "₹"}
       - {key: timeline_days, label: Timeline (days), type: number}
       - {key: source, label: Source, type: text}
+      - {key: source_type, label: Source type, type: text}
       - {key: source_url, label: Source URL, type: url}
+      - {key: evidence, label: Evidence (where it was found), type: text}
+      - {key: consent_basis, label: Basis for contact, type: text}
       - {key: captured_at, label: Captured at, type: date}
+      - {key: icp_class, label: ICP class, type: text}
+      - {key: buyer_role, label: Buyer role, type: text}
       - {key: score, label: Score, type: number}
       - {key: category, label: Category, type: text}
       - {key: owner, label: Owner, type: text}
       - {key: reason, label: Why this score, type: text}
       - {key: score_breakdown, label: Score breakdown, type: list}
+      - {key: missing_fields, label: Missing facts, type: list}
+      - {key: enrichment_attempts, label: Enrichment attempts, type: list}
       - {key: status, label: Status, type: text}
       - {key: crm_status, label: CRM delivery, type: text}
+      - {key: outreach_status, label: Outreach, type: text}
+  - slug: lead-sources
+    name: Lead sources
+    key_field: source_id
+    description: Every public source the room reads (directories, searches, maps queries, feeds), with how many leads it gave.
+    fields:
+      - {key: source_id, label: Source, type: text}
+      - {key: url, label: URL, type: url}
+      - {key: source_type, label: Type, type: text}
+      - {key: query, label: Search / maps query, type: text}
+      - {key: status, label: Status (active / paused / blocked), type: text}
+      - {key: robots_allowed, label: Allowed by robots.txt, type: boolean}
+      - {key: leads_found, label: Leads found, type: number}
+      - {key: yield_score, label: Yield score, type: number}
+      - {key: last_checked, label: Last checked, type: date}
+      - {key: notes, label: Notes, type: text}
+  - slug: lead-enrichment-log
+    name: Enrichment log
+    key_field: attempt_id
+    description: Every enrichment attempt (website, directory / maps, provider, email check) with its outcome. Nothing is guessed.
+    fields:
+      - {key: attempt_id, label: Attempt, type: text}
+      - {key: lead_id, label: Lead, type: text}
+      - {key: field, label: Field, type: text}
+      - {key: step, label: Waterfall step, type: text}
+      - {key: provider, label: Provider, type: text}
+      - {key: outcome, label: Outcome (found / not_found / skipped / error), type: text}
+      - {key: value, label: Value found, type: text}
+      - {key: source_url, label: Source, type: url}
+      - {key: at, label: At, type: date}
+  - slug: lead-classifications
+    name: Lead classifications
+    key_field: lead_id
+    description: Rule-based classification of every lead (business model, offering, ICP fit, buyer role, budget and timeline fit).
+    fields:
+      - {key: lead_id, label: Lead, type: text}
+      - {key: company, label: Company, type: text}
+      - {key: business_model, label: Business model, type: text}
+      - {key: offering_type, label: Product or service, type: text}
+      - {key: icp_class, label: ICP class, type: text}
+      - {key: icp_fit, label: ICP fit, type: text}
+      - {key: buyer_role, label: Buyer role, type: text}
+      - {key: budget_fit, label: Budget fit, type: text}
+      - {key: timeline_fit, label: Timeline fit, type: text}
+      - {key: rules_matched, label: Rules matched, type: list}
+      - {key: classified_at, label: Classified at, type: date}
+  - slug: lead-outreach-campaigns
+    name: Outreach campaigns
+    key_field: campaign_id
+    description: Every outreach campaign prepared (A/B variants, leads, provider) and whether it was created after approval.
+    fields:
+      - {key: campaign_id, label: Campaign, type: text}
+      - {key: name, label: Name, type: text}
+      - {key: provider, label: Provider, type: text}
+      - {key: status, label: Status, type: text}
+      - {key: leads, label: Leads, type: number}
+      - {key: variants, label: Variants, type: list}
+      - {key: external_id, label: Provider id, type: text}
+      - {key: created_at, label: Created at, type: date}
+  - slug: lead-outreach-messages
+    name: Outreach messages
+    key_field: message_id
+    description: Every welcome email, campaign step and notification drafted or sent, per lead, with its status.
+    fields:
+      - {key: message_id, label: Message, type: text}
+      - {key: lead_id, label: Lead, type: text}
+      - {key: campaign_id, label: Campaign, type: text}
+      - {key: kind, label: Kind, type: text}
+      - {key: channel, label: Channel, type: text}
+      - {key: subject, label: Subject, type: text}
+      - {key: body, label: Body, type: text}
+      - {key: variant, label: Variant, type: text}
+      - {key: status, label: Status (draft / sent / failed / skipped), type: text}
+      - {key: sent_at, label: Sent at, type: date}
+      - {key: error, label: Error, type: text}
+  - slug: lead-proposals
+    name: Proposals
+    key_field: proposal_id
+    description: Proposals prepared for hot leads from your template, and whether they were created / sent after approval.
+    fields:
+      - {key: proposal_id, label: Proposal, type: text}
+      - {key: lead_id, label: Lead, type: text}
+      - {key: company, label: Company, type: text}
+      - {key: title, label: Title, type: text}
+      - {key: status, label: Status, type: text}
+      - {key: document_url, label: Document, type: url}
+      - {key: external_id, label: Provider id, type: text}
+      - {key: created_at, label: Created at, type: date}
+  - slug: lead-social-signals
+    name: Intent signals
+    key_field: signal_id
+    description: Public posts in the feeds you chose that match your buying-intent keywords (no personal profiles are stored).
+    fields:
+      - {key: signal_id, label: Signal, type: text}
+      - {key: platform, label: Platform, type: text}
+      - {key: url, label: Post, type: url}
+      - {key: title, label: Title, type: text}
+      - {key: snippet, label: Snippet, type: text}
+      - {key: matched_keywords, label: Matched keywords, type: list}
+      - {key: intent, label: Intent (high / medium / low), type: text}
+      - {key: found_at, label: Found at, type: date}
+      - {key: status, label: Status, type: text}
+  - slug: lead-reports
+    name: Lead generation reports
+    key_field: report_id
+    description: "One row per report run: counts by source, category and owner, enrichment coverage, approvals and pending actions."
+    fields:
+      - {key: report_id, label: Report, type: text}
+      - {key: generated_at, label: Generated at, type: date}
+      - {key: leads_total, label: Leads, type: number}
+      - {key: hot, label: Hot, type: number}
+      - {key: warm, label: Warm, type: number}
+      - {key: cold, label: Cold, type: number}
+      - {key: by_source, label: By source, type: list}
+      - {key: by_owner, label: By owner, type: list}
+      - {key: enrichment_coverage, label: Enrichment coverage (%), type: number}
+      - {key: emails_verified, label: Emails with a mail server, type: number}
+      - {key: outreach_sent, label: Outreach sent, type: number}
+      - {key: pending_approvals, label: Waiting for approval, type: number}
+      - {key: pending_actions, label: Pending actions, type: list}
+      - {key: summary, label: Summary, type: text}
 
+# Agent settings filled in at activation ("@slug" = the id of the dataset above).
 defaults:
-  lead_finder: {leads_dataset: "@leads"}
-  lead_scorer: {leads_dataset: "@leads"}
+  lead_source_scout: {sources_dataset: "@lead-sources", signals_dataset: "@lead-social-signals"}
+  lead_finder: {leads_dataset: "@leads", sources_dataset: "@lead-sources"}
+  lead_enricher: {leads_dataset: "@leads", enrichment_dataset: "@lead-enrichment-log"}
+  lead_scorer: {leads_dataset: "@leads", classifications_dataset: "@lead-classifications"}
+  outreach_composer: {leads_dataset: "@leads", campaigns_dataset: "@lead-outreach-campaigns", messages_dataset: "@lead-outreach-messages",
+                      proposals_dataset: "@lead-proposals"}
+  lead_report: {leads_dataset: "@leads", sources_dataset: "@lead-sources", enrichment_dataset: "@lead-enrichment-log",
+                classifications_dataset: "@lead-classifications", campaigns_dataset: "@lead-outreach-campaigns",
+                messages_dataset: "@lead-outreach-messages", proposals_dataset: "@lead-proposals",
+                signals_dataset: "@lead-social-signals", reports_dataset: "@lead-reports"}
 
 workflows:
   - key: lead_desk
     name: Lead Desk
-    description: Every enquiry from your website form (webhook) is scored, routed, pushed to the CRM after approval and
-      announced to the owner.
+    description: Every enquiry from your website form (webhook) is enriched, scored, classified and personalised, pushed to the CRM
+      and announced after approval, and gets a welcome email draft that is sent only after you approve it.
     trigger: webhook
     require_approval: true
     steps:
-      - lead_scorer
+      - {agent: lead_enricher, on_error: continue, label: Check the email and the company}
+      - {agent: lead_scorer, label: "Score, classify and personalise (CRM push and alert after approval)"}
+      - {agent: outreach_composer, on_error: continue, overrides: {outreach_mode: welcome}, label: "Welcome email (sent after approval)"}
   - key: lead_finder_run
     name: Lead Finder
-    description: Collect business contacts from the public pages you list, de-duplicate, then score and route them.
+    description: Public sources → extract business contacts with evidence → de-duplicate → enrich → classify and score → report.
+      Nothing is sent anywhere.
     trigger: manual
     require_approval: true
     steps:
-      - lead_finder
-      - lead_scorer
+      - {agent: lead_finder, label: Find published business contacts}
+      - {agent: lead_enricher, on_error: continue, label: Enrich and verify}
+      - {agent: lead_scorer, overrides: {substeps_off: [crm_push, team_notify]}, label: "Classify, score and personalise"}
+      - {agent: lead_report, on_error: continue, label: Report}
+  - key: lead_outreach_run
+    name: Lead Outreach
+    description: Selected leads → A/B campaign, welcome emails and proposals drafted → after your approval the campaign is created,
+      emails and proposals are sent and the team is told on Telegram → report.
+    trigger: manual
+    require_approval: true
+    steps:
+      - {agent: outreach_composer, label: "Draft outreach (sent after approval)"}
+      - {agent: lead_report, on_error: continue, label: Report}
+  - key: lead_intel_run
+    name: Lead Intelligence (weekly)
+    description: "Every week: refresh your public lead sources, scan the feeds you chose for buying-intent posts, then report."
+    trigger: schedule
+    every_minutes: 10080
+    require_approval: true
+    steps:
+      - {agent: lead_source_scout, overrides: {substeps_off: []}, label: Refresh sources and scan intent signals}
+      - {agent: lead_report, on_error: continue, label: Report}
+  # Runs end to end without a pipeline-level approval, but every external effect stays gated by its own agent setting
+  # (approve_crm_push / approve_notify / approve_outreach default to on and no step here overrides them), so nothing
+  # is sent to a lead, a CRM or a channel until a human approves it. tests/agents/test_leads_workflows.py checks this.
+  - key: lead_full_autopilot
+    name: Lead Autopilot
+    description: Sources → leads with evidence → enrich and verify → classify, score and personalise → outreach drafts → report.
+      Runs without stopping; every CRM push, notification, email, campaign and proposal still waits for your approval.
+    trigger: manual
+    require_approval: false
+    steps:
+      - {agent: lead_source_scout, side_step: true, on_error: continue, label: Refresh your lead sources}
+      - {agent: lead_finder, label: Find published business contacts}
+      - {agent: lead_enricher, on_error: continue, label: Enrich and verify}
+      - {agent: lead_scorer, label: "Classify, score and personalise"}
+      - {agent: outreach_composer, on_error: continue, label: "Draft outreach (sent after approval)"}
+      - {agent: lead_report, on_error: continue, label: Report}
 
+# The few plain settings shown at the top of the room. Everything else stays on each agent's Customise page.
 quick_settings:
-  - {key: start_urls, label: Directories / pages to find leads on, targets: [lead_finder.start_urls]}
-  - {key: search_queries, label: Searches that find leads, targets: [lead_finder.search_queries]}
+  - {key: start_urls, label: Directories / pages to find leads on, targets: [lead_finder.start_urls, lead_source_scout.start_urls]}
+  - {key: search_queries, label: Searches that find leads, targets: [lead_finder.search_queries, lead_source_scout.search_queries]}
+  - {key: maps_queries, label: "Maps searches (e.g. dental clinics in Pune)", targets: [lead_finder.maps_queries, lead_source_scout.maps_queries]}
   - {key: max_urls, label: Pages to check per run, targets: [lead_finder.max_urls]}
   - {key: service_cities, label: Cities you serve, targets: [lead_scorer.service_cities]}
+  - {key: icp_industries, label: Industries you sell to, targets: [lead_scorer.icp_industries]}
   - {key: default_owner, label: Who gets leads by default, targets: [lead_scorer.default_owner]}
+  - {key: sender_name, label: Outreach sender name, targets: [outreach_composer.sender_name]}
+  - {key: sender_email, label: Outreach sender email, targets: [outreach_composer.sender_email]}
+  - {key: outreach_tone, label: Outreach tone, targets: [outreach_composer.tone]}
+  - {key: outreach_cta, label: Call to action, targets: [outreach_composer.cta]}
+  - {key: signal_keywords, label: Buying-intent keywords to watch, targets: [lead_source_scout.signal_keywords]}
   - {key: approve_crm_push, label: Ask me before leads go to the CRM, targets: [lead_scorer.approve_crm_push]}
+  - {key: approve_outreach, label: "Ask me before any email, campaign or proposal is sent", targets: [outreach_composer.approve_outreach]}

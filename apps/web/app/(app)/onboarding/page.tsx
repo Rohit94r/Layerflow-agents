@@ -25,7 +25,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { LeadWizard } from "@/components/onboarding/lead-wizard";
 import { AssetUploader } from "@/components/onboarding/assets";
 import { BrandKitPreview, ChipEditor, CopyPromptButton, FixList, MultiChoice, SuggestChips } from "@/components/onboarding/fields";
 import { usePermissions } from "@/components/platform/kit";
@@ -212,7 +214,7 @@ function Reports({ reports, catalog, proposal }: { reports: InstallReport[]; cat
 }
 
 /* ---------------------------------------------------------------- page */
-export default function OnboardingPage() {
+function SeoWizard() {
   const perms = usePermissions();
   const discover = useOnboardingDiscover();
   const apply = useOnboardingApply();
@@ -249,7 +251,7 @@ export default function OnboardingPage() {
       setVisited(new Set(Array.from({ length: at + 1 }, (_, i) => i)));
       setSavedAt(d.saved_at);
     } else if (saved) {
-      setState((s) => ({ url: saved.website || s.url, answers: { ...s.answers, ...saved.answers }, rooms: saved.rooms?.length ? saved.rooms : s.rooms }));
+      setState((s) => ({ url: saved.website || s.url, answers: { ...s.answers, ...saved.answers }, rooms: saved.rooms?.includes("seo") ? saved.rooms : s.rooms }));
     } else if (catalog.data.website) {
       setState((s) => ({ ...s, url: catalog.data!.website || "" }));
     }
@@ -758,5 +760,60 @@ export default function OnboardingPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------- room selector */
+const ONBOARDING_ROOMS = [
+  { key: "seo", label: "SEO", hint: "Blogs, city pages, audits and publishing", icon: Search },
+  { key: "leads", label: "Lead Generation", hint: "Find, enrich, score and follow up leads", icon: Users },
+] as const;
+
+function RoomPicker() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const room = params.get("room") === "leads" ? "leads" : "seo";
+  const pick = (key: string) => router.replace(key === "seo" ? pathname : `${pathname}?room=${key}`);
+  return (
+    <div className="w-full max-w-6xl">
+      <div role="tablist" aria-label="Room to set up" className="mb-5 flex flex-wrap gap-2">
+        {ONBOARDING_ROOMS.map((r) => (
+          <button
+            key={r.key}
+            type="button"
+            role="tab"
+            aria-selected={room === r.key}
+            onClick={() => pick(r.key)}
+            className={cn("flex items-center gap-2.5 rounded-xl border px-4 py-2.5 text-left transition-colors", room === r.key ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-line-strong")}
+          >
+            <r.icon className={cn("size-4", room === r.key ? "text-accent" : "text-muted")} />
+            <span>
+              <span className="block text-[13.5px] font-semibold text-ink">{r.label}</span>
+              <span className="block text-[11.5px] text-ink-2">{r.hint}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+      {room === "leads" ? (
+        <div className="w-full max-w-6xl">
+          <div className="mb-5">
+            <h1 className="text-[26px] font-bold tracking-tight text-ink">Lead Generation Onboarding</h1>
+            <p className="mt-0.5 text-[13.5px] text-ink-2">A short 6-step setup for the Lead Generation room. Your SEO room is not changed.</p>
+          </div>
+          <LeadWizard />
+        </div>
+      ) : (
+        <SeoWizard />
+      )}
+    </div>
+  );
+}
+
+export default function OnboardingPage() {
+  return (
+    <Suspense fallback={<Spinner />}>
+      <RoomPicker />
+    </Suspense>
   );
 }
