@@ -66,5 +66,6 @@ apps/web/playwright-report/
 
 # Local only: landing page source (synced into apps/web/public/landing) and graphify output
 design/landing-source/
+/anetazo/
 graphify-out/
 apps/graphify-out/
