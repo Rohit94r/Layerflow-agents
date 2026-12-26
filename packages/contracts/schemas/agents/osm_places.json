@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/osm_places.json",
+  "title": "Free Maps Finder",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Input items unchanged, then one lead item per place (name, phone, email, website, city, maps_url, evidence, source_type maps).",
+    "type": "object",
+    "properties": {
+      "source_type": {
+        "enum": [
+          "maps",
+          "directory",
+          "search",
+          "website",
+          "intent"
+        ]
+      },
+      "evidence": {
+        "type": "string"
+      }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/welcome_email_build.json",
+  "title": "Welcome Email Writer",
+  "input": {"description": "Leads selected by the Outreach Composer (email, optional first_name, company, rag_answer).", "type": "object"},
+  "output": {
+    "description": "Every input item; an eligible lead carries its email draft record.",
+    "type": "object",
+    "properties": {
+      "welcome_email": {
+        "type": "object",
+        "required": ["message_id", "status"],
+        "properties": {
+          "message_id": {"type": "string", "pattern": "^msg_[0-9a-f]{12}$"},
+          "status": {"enum": ["draft", "sent", "failed"]},
+          "source": {"type": "string"},
+          "subject": {"type": "string", "maxLength": 70}
+        }
+      },
+      "outreach_status": {"enum": ["sent", "failed", "campaign_created", "campaign_active"]}
+    }
+  }
+}

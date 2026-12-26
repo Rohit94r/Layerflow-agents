@@ -5,6 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { del, get, post, put } from "./api";
 import type {
   AutopilotIn,
+  AutorunIn,
+  AutorunState,
   FleetOut,
   QuickSettingsOut,
   RoomReport,
@@ -117,6 +119,11 @@ export function useOnboardingDraft() {
   });
 }
 
+/** The workspace's connections (status per kind), for the Lead Generation wizard's connections step. */
+export function useWorkspaceConnections() {
+  return useQuery({ queryKey: ["connections"] as const, queryFn: () => get<{ items: { id: string; name: string; kind: string; status: string }[] }>("/connections") });
+}
+
 /** Image and blog templates uploaded at onboarding. */
 export function useOnboardingAssets() {
   return useQuery({ queryKey: ["onboarding", "assets"] as const, queryFn: () => get<{ items: WorkspaceAsset[]; max_per_kind: number }>("/onboarding/assets") });
@@ -212,6 +219,27 @@ export function useSaveQuickSettings(key: string) {
       qc.setQueryData(["teams", key, "settings"], r);
       qc.invalidateQueries({ queryKey: ["agents"] });
       qc.invalidateQueries({ queryKey: ["registry", "agents"] });
+    },
+  });
+}
+
+export function useAutorun(key: string, enabled = true) {
+  return useQuery({
+    queryKey: ["teams", key, "autorun"] as const,
+    queryFn: () => get<AutorunState>(`/teams/${key}/autorun`),
+    enabled,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useSetAutorun(key: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: AutorunIn) => put<AutorunState>(`/teams/${key}/autorun`, body),
+    onSuccess: (data) => {
+      qc.setQueryData(["teams", key, "autorun"], data);
+      qc.invalidateQueries({ queryKey: roomKeys.teams });
+      qc.invalidateQueries({ queryKey: ["pipelines"] });
     },
   });
 }

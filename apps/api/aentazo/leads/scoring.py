@@ -8,6 +8,12 @@ a model may only phrase the reason afterwards (reason_write) and can never chang
     course matches an active programme        +15
     business email domain                     +10
     high-intent source (apply form, callback) +15
+    industry matches the industries you sell to +20   (prospecting: set "Industries you sell to")
+    email checked: the domain has a mail server +10
+    phone published                             +5
+    own website                                 +5
+    public buying-intent signal (high / medium) +20 / +10
+    established listing (rating ≥ 4, ≥ 20 reviews) +5
     duplicate open lead                       −30
     → clamped to 0–100;  hot ≥ 70 · warm 40–69 · cold < 40
 """
@@ -22,7 +28,8 @@ from typing import Any
 
 from aentazo.leads.normalize import is_business_email
 
-POINTS = {"budget": 25, "timeline": 20, "city": 15, "course": 15, "business_email": 10, "high_intent": 15, "duplicate": -30}
+POINTS = {"budget": 25, "timeline": 20, "city": 15, "course": 15, "business_email": 10, "high_intent": 15, "duplicate": -30,
+          "icp_industry": 20, "verified_email": 10, "phone": 5, "website": 5, "intent_high": 20, "intent_medium": 10, "established": 5}
 HOT, WARM = 70, 40
 CATEGORY_RANK = {"cold": 1, "warm": 2, "hot": 3}
 
@@ -117,6 +124,7 @@ class ScoreConfig:
     high_intent_sources: list[str] = field(default_factory=lambda: ["apply_form", "callback", "admission_form"])
     owners: dict[str, str] = field(default_factory=dict)
     default_owner: str | None = None
+    icp_industries: list[str] = field(default_factory=list)
 
     @classmethod
     def from_settings(cls, setting) -> ScoreConfig:
@@ -130,7 +138,27 @@ class ScoreConfig:
             high_intent_sources=[_norm(s).replace(" ", "_") for s in setting("high_intent_sources", ["apply_form", "callback", "admission_form"]) or []],
             owners=parse_owners(setting("owners", []) or []),
             default_owner=str(setting("default_owner", "") or "").strip() or None,
+            icp_industries=[str(x) for x in setting("icp_industries", []) or [] if str(x).strip()],
         )
+
+
+def _f(v: Any) -> float | None:
+    try:
+        return float(v) if v not in (None, "", True, False) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _icp_match(lead: dict[str, Any], industries: list[str]) -> str | None:
+    """The first wanted industry that starts a word in the lead's industry, company name or evidence."""
+    if not industries:
+        return None
+    blob = _norm(" ".join(str(lead.get(k) or "") for k in ("industry", "company", "name", "evidence", "course")))
+    for ind in industries:
+        n = _norm(ind)
+        if n and re.search(rf"(?<![a-z0-9]){re.escape(n)}", blob):
+            return ind
+    return None
 
 
 def submission_id(lead: dict[str, Any]) -> str:
@@ -170,6 +198,27 @@ def score_lead(lead: dict[str, Any], cfg: ScoreConfig, *, duplicate_open: bool =
     if source and source in cfg.high_intent_sources:
         score += POINTS["high_intent"]
         breakdown.append(f"high-intent source '{source}' (+{POINTS['high_intent']})")
+    icp = _icp_match(lead, cfg.icp_industries)
+    if icp:
+        score += POINTS["icp_industry"]
+        breakdown.append(f"industry matches '{icp}' (+{POINTS['icp_industry']})")
+    if lead.get("email") and str(lead.get("email_status") or "") == "valid_mx":
+        score += POINTS["verified_email"]
+        breakdown.append(f"email domain has a mail server (+{POINTS['verified_email']})")
+    if lead.get("phone"):
+        score += POINTS["phone"]
+        breakdown.append(f"phone published (+{POINTS['phone']})")
+    if lead.get("website"):
+        score += POINTS["website"]
+        breakdown.append(f"own website (+{POINTS['website']})")
+    intent = str(lead.get("intent") or "").lower()
+    if intent in ("high", "medium"):
+        score += POINTS[f"intent_{intent}"]
+        breakdown.append(f"public buying-intent signal, {intent} (+{POINTS[f'intent_{intent}']})")
+    rating, reviews = _f(lead.get("rating")), _f(lead.get("reviews"))
+    if rating is not None and reviews is not None and rating >= 4.0 and reviews >= 20:
+        score += POINTS["established"]
+        breakdown.append(f"established listing: {rating:g} stars, {reviews:g} reviews (+{POINTS['established']})")
     if duplicate_open:
         score += POINTS["duplicate"]
         breakdown.append(f"duplicate of an open lead ({POINTS['duplicate']})")

@@ -5,6 +5,8 @@ const api = process.env.API_INTERNAL_URL || "http://localhost:8000";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  agentRules: false,
+  experimental: { agentUpgrade: false },
   reactStrictMode: true,
   async rewrites() {
     return [

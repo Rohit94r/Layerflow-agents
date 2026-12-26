@@ -327,6 +327,7 @@ async def test_api_keys_scopes_revocation_and_public_endpoints(authed, worker):
     conn = await webhook_connection(authed)
     agents = [await create_agent(authed, "Scraper", "web_scraper", {**SCRAPER, "max_items": 1}),
               await create_agent(authed, "Rewriter", "persona_rewriter", {"target_words": 100}),
+              await create_agent(authed, "Gate", "quality_gate", {}),  # auto-publish needs a quality score (70+), never publishes unscored work
               await create_agent(authed, "Publisher", "auto_publisher", {"connections": [conn["id"]]})]
     pipe = await create_pipeline(authed, "Desk", agents, approval=False)
     await authed.post(f"{API}/pipelines/{pipe['id']}/run")
@@ -477,7 +478,8 @@ async def test_scheduler_starts_due_pipelines(authed):
 # ---------------------------------------------------------------- connections, manual publish, helpers
 async def test_connection_kinds_secrets_and_manual_publish(authed, worker):
     kinds = {k["kind"]: k for k in (await authed.get(f"{API}/connection-kinds")).json()["items"]}
-    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api", "google_search_console"}
+    assert set(kinds) == {"nextjs", "wordpress", "webhook", "linkedin", "telegram", "x", "ghost", "slack", "discord", "email_smtp", "rest_api", "google_search_console",
+                          "instantly", "pandadoc", "serpapi", "google_places", "apify", "dataforseo"}
     assert kinds["x"]["auto_publish"] is False and any(f.get("secret") for f in kinds["wordpress"]["fields"])
 
     wp = (await authed.post(f"{API}/connections", json={"name": "Blog", "kind": "wordpress", "config": {"site_url": "https://blog.example.com"}})).json()

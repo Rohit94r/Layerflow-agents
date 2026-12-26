@@ -83,7 +83,7 @@ jobs:
         run: |
           SSH="ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes"
           X=(--exclude .git --exclude .github --exclude node_modules --exclude .next --exclude __pycache__ --exclude .venv --exclude data --exclude '*.egg-info' --exclude .env)
-          for d in apps config prompts packages docs scripts infra integrations design; do
+          for d in apps config prompts packages scripts infra integrations design; do
             rsync -az --delete "${X[@]}" -e "$SSH" "$d" "$USER_@$HOST:$DEST/"
           done
           rsync -az -e "$SSH" docker-compose.yml docker-compose.shared-proxy.yml Caddyfile package.json README.md AGENTS.md .env.example "$USER_@$HOST:$DEST/"

@@ -1,0 +1,24 @@
+key: enrich_company
+name: Company Enricher
+team: leads
+kind: subagent
+group: collect
+order: 17
+description: >-
+  Reads the lead's own website, the home page and a few contact or about pages, for published facts such as industry, company size, LinkedIn company page, business email and phone. Only empty fields are filled and every attempt is logged.
+plain_language: Reads the company's own website for facts it publishes about itself.
+doing: Reading company websites
+avatar: {color: "#0d9488", accessory: glasses}
+base: web_scraper
+runner: aentazo.subagents.collect.enrich_company.run
+contract: packages/contracts/schemas/agents/enrich_company.json
+model: none
+tools_allowlist: [web.fetch]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 400, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

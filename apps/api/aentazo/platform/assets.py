@@ -124,11 +124,21 @@ def read_document(filename: str, data: bytes) -> tuple[str, dict[str, Any]]:
     return text[:60_000], meta
 
 
+# Kinds of workspace asset:
+#   image_template / blog_template   uploaded by the client at onboarding
+#   brand_logo / site_image          read from the client's own website at onboarding (the brand kit's files)
+#   generated_image / generated_video made by a run from the brand kit (linked to the run and the article in `meta`)
+UPLOAD_KINDS = ("image_template", "blog_template")
+SERVED_KINDS = frozenset({"image_template", "brand_logo", "site_image", "generated_image", "generated_video"})
+
+
 def asset_out(a: Any, base_url: str) -> dict[str, Any]:
     out = {"id": str(a.id), "kind": a.kind, "filename": a.filename, "content_type": a.content_type, "size": a.size,
            "created_at": a.created_at.isoformat() if a.created_at else None}
-    if a.kind == "image_template":
-        out.update(url=public_url(a.id, base_url), width=a.width, height=a.height)
+    if a.kind in SERVED_KINDS:
+        meta = a.meta or {}
+        out.update(url=public_url(a.id, base_url), width=a.width, height=a.height,
+                   **{k: meta.get(k) for k in ("run_id", "content_id", "title", "source_url", "seconds", "frames") if meta.get(k) is not None})
     else:
         out.update(title=(a.meta or {}).get("title"), words=(a.meta or {}).get("words"), headings=(a.meta or {}).get("headings", [])[:8])
     return out
@@ -158,3 +168,26 @@ def style_samples(docs: list[Any]) -> list[dict[str, Any]]:
         out.append({"title": meta.get("title") or a.filename, "headings": (meta.get("headings") or [])[:10], "words": meta.get("words"),
                     "opening": opening})
     return out
+
+
+async def record_generated(tenant_id: Any, *, kind: str, filename: str, content_type: str, data: bytes, meta: dict[str, Any],
+                           width: int | None = None, height: int | None = None) -> Any:
+    """Save a file a run made (or read from the client's site) as a workspace asset. The same file name in the same
+    workspace is stored once (names carry the content hash), so re-runs do not pile up copies."""
+    from sqlalchemy import select
+
+    from aentazo.core.db import session_factory
+    from aentazo.models import WorkspaceAsset
+
+    async with session_factory()() as db:
+        row = (await db.execute(select(WorkspaceAsset).where(WorkspaceAsset.tenant_id == tenant_id, WorkspaceAsset.kind == kind,
+                                                             WorkspaceAsset.filename == filename).limit(1))).scalar_one_or_none()
+        if row is None:
+            row = WorkspaceAsset(tenant_id=tenant_id, kind=kind, filename=filename, content_type=content_type, size=len(data), width=width,
+                                 height=height, data=data, text="", meta=dict(meta))
+            db.add(row)
+        else:
+            row.meta = {**(row.meta or {}), **{k: v for k, v in meta.items() if v is not None}}
+        await db.commit()
+        await db.refresh(row)
+        return row

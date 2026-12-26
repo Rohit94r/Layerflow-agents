@@ -10,6 +10,7 @@ from typing import Any
 
 from aentazo.harness.context import AgentCall
 from aentazo.seo.audit import ALL_CHECKS
+from aentazo.seo.guide import GUIDE, OUTCOME
 from aentazo.seo.cities import display_name
 from aentazo.platform.flow import FlowItem
 
@@ -19,6 +20,30 @@ SEVERITY_PRIORITY = {"critical": 90, "major": 70, "minor": 40}
 def rec(title: str, why: str, priority: int, impact: str, effort: str, evidence: list[dict[str, Any]], kind: str) -> dict[str, Any]:
     return {"recommendation": title, "why": why, "priority": max(0, min(100, int(priority))), "impact": impact, "effort": effort,
             "evidence": evidence, "kind": kind}
+
+
+STANDARD = {
+    "audit": ("Read from the latest crawl of your pages as delivered (HTML); JavaScript-added content is not seen.", "Run the Full SEO run again: the crawl re-audits these pages and the finding should be gone."),
+    "live": ("The live page was fetched once; a CDN cache can show an older copy.", "The Publisher & Verifier re-fetches the live page on the next run: every check should pass."),
+    "data": ("Only your own dataset rows count; nothing is looked up elsewhere.", "Re-run the keyword map: the held-back pages should move to 'ready'."),
+    "coverage": ("A page counts as covered only when published content or a passing live check exists.", "After publishing, the verifier's live check for the URL passes."),
+    "content": ("Drafts waiting are counted from the content list.", "The draft count in the SEO Room drops to zero."),
+    "measurement": ("Search Console rows are the export you provided, not live data.", "Re-import a fresh Search Console export in 2–4 weeks and compare the same queries."),
+}
+
+
+def standardize(r: dict[str, Any]) -> dict[str, Any]:
+    """The same fields on every recommendation as on every audit finding: evidence, assumption, fix, where, priority, how to verify."""
+    assumption, verify = STANDARD.get(r["kind"], STANDARD["audit"])
+    if r["kind"] == "audit" and r.get("check") in GUIDE:
+        assumption, verify = GUIDE[r["check"]]
+    r.setdefault("assumption", assumption)
+    r.setdefault("fix", r["recommendation"])
+    r.setdefault("where", "Where each page is edited; the audit report names the exact place for your platform.")
+    r.setdefault("how_to_verify", verify)
+    r.setdefault("outcome", OUTCOME)
+    r["priority_label"] = "P1" if r["priority"] >= 80 else "P2" if r["priority"] >= 55 else "P3"
+    return r
 
 
 def ev(record: str, field: str, value: Any) -> dict[str, Any]:
@@ -43,7 +68,7 @@ def audit_recs(audit: list[dict[str, Any]]) -> list[dict[str, Any]]:
         prio = SEVERITY_PRIORITY.get(sev, 40) + min(10, len(rows))
         out.append(rec(f"{fix} ({title.lower()}, {len(rows)} page(s))", f"{why}. Found by the latest site audit.", prio,
                        "high" if sev == "critical" else "medium" if sev == "major" else "low", "low" if len(rows) <= 3 else "medium",
-                       [ev(f"seo-audit:{r.get('url') or r.get('key')}", "issues", check) for r in rows[:10]], "audit"))
+                       [ev(f"seo-audit:{r.get('url') or r.get('key')}", "issues", check) for r in rows[:10]], "audit") | {"check": check})
     return out
 
 
@@ -129,7 +154,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
 
     recs = [*live_recs(checks), *audit_recs(audit), *data_recs(plan), *publish_recs(plan, content or [], checks),
             *content_recs(content or []), *gsc_recs(gsc)]
-    recs = [r for r in recs if r["evidence"]]
+    recs = [standardize(r) for r in recs if r["evidence"]]
     recs.sort(key=lambda r: (-r["priority"], r["recommendation"]))
     recs = recs[: int(call.setting("max_recommendations", 20))]
 
@@ -141,8 +166,10 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     if not recs:
         lines.append("No recommendation: there is not enough data yet. Run the site audit and the keyword map first.")
     for i, r in enumerate(recs, 1):
-        lines += [f"## {i}. {r['recommendation']} (priority {r['priority']})", "", r["why"], "",
-                  "Evidence: " + "; ".join(f"{e['record']} {e['field']}={e['value']}" for e in r["evidence"][:5]), ""]
+        lines += [f"## {i}. {r['recommendation']} ({r['priority_label']}, score {r['priority']})", "", r["why"], "",
+                  "- **Evidence:** " + "; ".join(f"{e['record']} {e['field']}={e['value']}" for e in r["evidence"][:5]),
+                  f"- **Assumption:** {r['assumption']}", f"- **Fix:** {r['fix']}", f"- **Where to apply:** {r['where']}",
+                  f"- **How to verify:** {r['how_to_verify']}", f"- **Outcome:** {r['outcome']}", ""]
     lines.append("This report measures coverage, fixes and freshness from your own records. It does not predict rankings.")
     call.output("report", "\n".join(lines).strip())
     call.shared["advisor"] = {"recommendations": len(recs), "audit_pages": len(audit), "keywords": len(kmap), "planned": len(planned)}

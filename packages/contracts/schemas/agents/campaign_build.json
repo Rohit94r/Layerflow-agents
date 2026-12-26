@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/campaign_build.json",
+  "title": "Campaign Builder",
+  "input": {"description": "Leads selected by the Outreach Composer.", "type": "object"},
+  "output": {
+    "description": "Every input item; leads in the campaign carry its id.",
+    "type": "object",
+    "properties": {
+      "campaign_id": {"type": "string", "pattern": "^cmp_[0-9a-f]{12}$"},
+      "outreach_status": {"enum": ["sent", "failed", "campaign_created", "campaign_active"]}
+    }
+  }
+}

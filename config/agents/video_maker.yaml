@@ -1,0 +1,31 @@
+key: video_maker
+name: Short Video Maker
+team: seo
+kind: primary
+order: 52
+description: >
+  Turns each finished article into a short vertical video (1080x1920, about 15-25 seconds, no audio) on the client's own
+  brand template: the title card, one card per section heading, the article's own pictures and an end card with the
+  brand. Built locally with FFmpeg from the article's words and the brand kit read from the client's website, saved as
+  a workspace asset linked to the article. Nothing is posted anywhere: the video is ready to share or upload by hand.
+plain_language: Makes a short branded video from each new article, ready to post on Reels, Shorts or LinkedIn.
+doing: Making a short video
+avatar: {color: "#7c3aed", accessory: headset}
+base: report_builder
+runner: aentazo.agents.seo.video_maker.run
+contract: packages/contracts/schemas/agents/video_maker.json
+model: none
+tools_allowlist: [video.render, workspace.profile]
+budgets: {max_model_calls: 1, max_tokens: 1, max_tool_calls: 20, timeout_s: 900, max_items: 10}
+retry: {attempts: 1, backoff_s: 2, retryable: []}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: [budgets, schedule]
+effect: none
+config:
+  - {key: max_videos, label: Videos per run, type: number, default: 3, min: 1, max: 10}
+  - {key: seconds_per_frame, label: Seconds per card, type: number, default: 2.5, min: 1.5, max: 6}
+  - {key: max_points, label: Section cards per video, type: number, default: 4, min: 0, max: 4}
+sample_input: {}
+version: 1.0.0

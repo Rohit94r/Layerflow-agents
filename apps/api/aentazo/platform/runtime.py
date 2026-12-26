@@ -426,6 +426,22 @@ async def _defer_for_concurrency(db: AsyncSession, run: PipelineRun, tenant: Ten
 
 
 async def execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
+    """Worker entry point for `pipeline_run` jobs. Whatever the outcome, a room's Autopilot run leaves a plain result
+    summary and a failure count behind (platform/autorun.py)."""
+    try:
+        return await _execute_run(ctx, run_id)
+    finally:
+        try:
+            from aentazo.platform.autorun import record_result
+
+            async with session_factory()() as db:
+                await record_result(db, run_id)
+                await db.commit()
+        except Exception:  # noqa: BLE001 - bookkeeping must never change a run's outcome
+            pass
+
+
+async def _execute_run(ctx: AgentContext, run_id: uuid.UUID) -> dict[str, Any]:
     """Worker entry point for `pipeline_run` jobs (fresh runs, approval resumes, deferred runs)."""
     async with session_factory()() as db:
         run = await db.get(PipelineRun, run_id)

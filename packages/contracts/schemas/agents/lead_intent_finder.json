@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_intent_finder.json",
+  "title": "Intent Lead Finder",
+  "input": {
+    "description": "Lead items or any items.",
+    "type": "object"
+  },
+  "output": {
+    "description": "Input items unchanged; prospects from public posts saved with the post as evidence.",
+    "type": "object",
+    "properties": {
+      "lead_id": {
+        "type": "string"
+      },
+      "intent": {
+        "enum": [
+          "high",
+          "medium",
+          "low",
+          null
+        ]
+      }
+    }
+  }
+}

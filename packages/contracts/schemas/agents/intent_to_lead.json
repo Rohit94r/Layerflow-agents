@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/intent_to_lead.json",
+  "title": "Intent to Prospect",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Input items unchanged, then one candidate lead per post on a company's own site (website, evidence, intent).",
+    "type": "object",
+    "properties": {
+      "intent": {
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "website": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    }
+  }
+}

@@ -109,3 +109,28 @@ class WorkerHeartbeat(Base):
     started_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     last_seen: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)
     info: Mapped[dict[str, Any]] = mapped_column(JSONType, nullable=False, default=dict)
+
+
+class SiteBooking(Base):
+    """A demo or consultation booked from the public Anetazo website (/, /agents/improved). Platform-level: there is no
+    workspace yet when a visitor books, so unlike every other table this row has no tenant_id."""
+
+    __tablename__ = "site_bookings"
+    __table_args__ = (Index("site_bookings_created_idx", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False, default="Demo")  # Demo | Consultation | Custom build
+    slot_start: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    slot_label: Mapped[str] = mapped_column(Text, nullable=False, default="")  # as the visitor saw it, with their zone
+    timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    company: Mapped[str] = mapped_column(String(160), nullable=False, default="")
+    brief: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    guests: Mapped[list[str]] = mapped_column(JSONType, nullable=False, default=list)
+    page: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    ip: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="new")  # new | confirmed | cancelled
+    notified: Mapped[bool] = mapped_column(nullable=False, default=False)  # the team email went out
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False, default=utcnow)

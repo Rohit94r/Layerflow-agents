@@ -23,6 +23,7 @@ config:
   - {key: site_url, label: Website, type: text, default: "", placeholder: "https://www.example.com", help: "Empty = the workspace website."}
   - {key: start_urls, label: Extra pages to audit, type: string_list, default: []}
   - {key: use_sitemap, label: Audit the sitemap pages, type: boolean, default: true}
+  - {key: use_site_fallback, label: "With nothing listed, read my website", type: boolean, default: true, help: "Its sitemap, else the home page and the pages it links to."}
   - {key: source_dataset, label: Pages from dataset, type: dataset, default: ""}
   - {key: include_patterns, label: Only pages matching, type: string_list, default: []}
   - {key: exclude_patterns, label: Skip pages matching, type: string_list, default: []}

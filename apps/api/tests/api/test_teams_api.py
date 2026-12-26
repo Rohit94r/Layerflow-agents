@@ -30,7 +30,7 @@ async def test_activate_seo_room_is_idempotent_and_creates_real_empty_datasets(a
     keys = {a["key"] for a in report["agents"]}
     assert {"site_crawler", "keyword_locale", "blog_writer", "publisher_verifier", "quality_fact_gate"} <= keys
     assert all(a["created"] for a in report["agents"])
-    assert {p["key"] for p in report["pipelines"]} == {"seo_autopilot", "seo_content_team", "seo_site_team"}
+    assert {p["key"] for p in report["pipelines"]} == {"seo_autopilot"}, "one workflow per room"
     assert {d["slug"] for d in report["datasets"]} >= {"seo-keyword-map", "seo-page-plan", "seo-audit", "seo-live-checks"}
     again = await activate(authed, "seo")
     assert not any(a["created"] for a in again["agents"]) and not any(p["created"] for p in again["pipelines"])
@@ -47,8 +47,9 @@ async def test_activate_seo_room_is_idempotent_and_creates_real_empty_datasets(a
     assert team["activated"] is True
     assert all(d["records"] == 0 for d in team["datasets"]), "datasets start empty: nothing is invented"
     assert "keyword_expand" in team["manifests"] and team["compositions"]["keyword_locale"][-1]["use"] == "@self"
-    site_team = next(w for w in team["workflows"] if w["key"] == "seo_site_team")
-    assert site_team["enabled"] is False, "schedules start paused until the client switches them on"
+    auto = next(w for w in team["workflows"] if w["key"] == "seo_autopilot")
+    assert auto["enabled"] is True and auto["trigger"] == "schedule" and auto["is_autopilot"], "the Autopilot runs by itself from the start"
+    assert team["autorun"]["enabled"] is True and team["autorun"]["every_minutes"] == 1440 and team["autorun"]["next_run_at"]
 
     live = (await authed.get(f"{API}/teams/seo/live")).json()
     assert live["run"] is None and live["events"] == []
@@ -80,8 +81,11 @@ async def test_agent_detail_exposes_harness_and_customisation(authed):
 
 async def test_lead_room_and_onboarding_apply(authed):
     report = await activate(authed, "leads")
-    assert {a["key"] for a in report["agents"]} == {"lead_finder", "lead_scorer"}
-    assert {p["key"] for p in report["pipelines"]} == {"lead_desk", "lead_finder_run"}
+    from aentazo.harness.registry import get_registry
+
+    team = get_registry().teams["leads"]  # the room's agents and workflows come from config/teams/leads.yaml, never a hardcoded list
+    assert {a["key"] for a in report["agents"]} == set(team.agents) and {"lead_finder", "lead_scorer"} <= set(team.agents)
+    assert {p["key"] for p in report["pipelines"]} == {w.key for w in team.workflows} and {"lead_desk", "lead_full_autopilot"} == {w.key for w in team.workflows}
     leads = (await authed.get(f"{API}/leads")).json()
     assert leads["items"] == [] and leads["stats"] == {"total": 0, "hot": 0, "warm": 0, "cold": 0}
 
@@ -206,11 +210,6 @@ async def test_room_autopilot_stop_and_website_changes(authed):
     assert all(w["trigger"] == "continuous" and w["every_minutes"] == 20 and w["enabled"] for w in on["workflows"])
     team = (await authed.get(f"{API}/teams/seo")).json()
     assert [w["key"] for w in team["workflows"] if w["autopilot"]] == ["seo_autopilot"]
-    both = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True, "mode": "continuous", "every_minutes": 20,
-                                                                   "workflows": ["seo_content_team", "seo_site_team"]})).json()
-    assert {w["key"] for w in both["workflows"]} == {"seo_content_team", "seo_site_team"}, "an explicit choice is respected"
-    again = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": True, "mode": "continuous", "every_minutes": 20})).json()
-    assert {w["key"]: w["enabled"] for w in again["workflows"]} == {"seo_autopilot": True, "seo_content_team": False, "seo_site_team": False}
     off = (await authed.post(f"{API}/teams/seo/autopilot", json={"enabled": False})).json()
     assert not any(w["enabled"] for w in off["workflows"])
     assert (await authed.post(f"{API}/teams/seo/stop")).json() == {"team": "seo", "stopped": 0}
@@ -286,8 +285,6 @@ async def test_rooms_activated_before_an_update_get_the_new_workflows(authed):
     await activate(authed, "seo")
     async with session_factory()() as db:
         await db.execute(delete(Pipeline).where(Pipeline.name == "SEO Autopilot"))
-        content = (await db.execute(select(Pipeline).where(Pipeline.name == "SEO Content Team"))).scalar_one()
-        content.description = "my own words"
         await db.commit()
     async with session_factory()() as db:
         lines = await sync_installed_rooms(db)
@@ -295,7 +292,7 @@ async def test_rooms_activated_before_an_update_get_the_new_workflows(authed):
     assert any("SEO Autopilot" in line for line in lines), lines
     async with session_factory()() as db:
         names = {p.name: p for p in (await db.execute(select(Pipeline))).scalars()}
-        assert "SEO Autopilot" in names and names["SEO Content Team"].description == "my own words"
+        assert "SEO Autopilot" in names and names["SEO Autopilot"].enabled, "recreated, and running by itself"
         assert await sync_installed_rooms(db) == [], "second sync: nothing to add"
 
 
@@ -345,7 +342,7 @@ async def test_existing_workflows_get_new_side_steps_and_agents_new_tools(authed
     assert any("Understand your business" in line for line in lines), lines
     async with session_factory()() as db:
         pipes = {p.name: p for p in (await db.execute(select(Pipeline))).scalars()}
-        for name in ("SEO Autopilot", "SEO Content Team"):
+        for name in ("SEO Autopilot",):
             assert pipes[name].steps[0]["agent_id"] == str(bp.id) and pipes[name].steps[0]["side_step"], name
             assert pipes[name].version == 2
         kw = (await db.execute(select(Agent).where(Agent.kind == "keyword_locale"))).scalar_one()

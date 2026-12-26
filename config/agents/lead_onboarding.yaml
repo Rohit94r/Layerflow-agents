@@ -1,0 +1,31 @@
+key: lead_onboarding
+name: Onboarding Desk
+team: leads
+kind: primary
+order: 58
+description: >-
+  When you mark a lead as won, prepares its kickoff plan: a fixed checklist for the first two weeks, the client's contact, and
+  a first lead search written from its industry and city. One plan per client, never overwritten once saved. Nothing is sent
+  to the client.
+plain_language: Prepares the first-two-weeks plan as soon as a lead becomes a client.
+doing: Preparing client onboarding plans
+avatar: {color: "#16a34a", accessory: cap}
+base: report_builder
+runner: aentazo.agents.leads.lead_onboarding.run
+contract: packages/contracts/schemas/agents/lead_onboarding.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.query]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 100, timeout_s: 600, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: onboarding_dataset, label: Onboarding plans dataset, type: dataset, default: ""}
+  - {key: onboarding_statuses, label: Lead statuses that start onboarding, type: string_list, default: [won]}
+version: 1.0.0

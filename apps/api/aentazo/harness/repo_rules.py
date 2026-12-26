@@ -1,6 +1,7 @@
 """Hard rules for code patches (`repo.read` / `repo.patch`). Agents may only touch SEO surface files, never
 dependencies, secrets, migrations or binaries; a patch is a reviewed unified diff, dry run by default, applied only
-after a human approves it, through a pull request branch (never a shell command, never a direct push to main)."""
+after a human approves it (or, when the owner switched it on, automatically for a tiny metadata-only change: see
+`Patch.low_risk`), through a pull request branch (never a shell command, never a direct push to main, never merged)."""
 
 from __future__ import annotations
 
@@ -23,6 +24,9 @@ DENY = (
 )
 MAX_FILES = 10
 MAX_DIFF_LINES = 200
+# A workspace owner can let a patch this small and this plain be opened as a pull request without waiting (never merged).
+LOW_RISK_MAX_FILES = 3
+LOW_RISK_MAX_LINES = 40
 
 
 class PatchRejected(ValueError):
@@ -96,6 +100,24 @@ class Patch:
     def diff_lines(self) -> int:
         return sum(1 for ln in self.diff().splitlines() if (ln.startswith("+") or ln.startswith("-"))
                    and not ln.startswith("+++") and not ln.startswith("---"))
+
+    def low_risk(self) -> str | None:
+        """None when the patch is low-risk, else the reason it is not. Low risk = a few `page.tsx` files whose only change is
+        inside their existing `export const metadata` object, within the size limits, and valid under every other rule."""
+        from aentazo.seo.nextjs import metadata_only_change
+
+        if self.validate():
+            return "it breaks a repository rule"
+        if len(self.changes) > LOW_RISK_MAX_FILES:
+            return f"it touches {len(self.changes)} files (low risk is up to {LOW_RISK_MAX_FILES})"
+        if self.diff_lines() > LOW_RISK_MAX_LINES:
+            return f"it changes {self.diff_lines()} lines (low risk is up to {LOW_RISK_MAX_LINES})"
+        for c in self.changes:
+            if not c.path.endswith("/page.tsx") and c.path != "page.tsx":
+                return f"{c.path} is not a page file"
+            if not metadata_only_change(c.before, c.after):
+                return f"{c.path} changes more than its existing metadata block"
+        return None
 
     def hash(self) -> str:
         return hashlib.sha256(self.diff().encode("utf-8")).hexdigest()[:16]

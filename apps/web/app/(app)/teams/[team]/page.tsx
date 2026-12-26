@@ -12,7 +12,8 @@ import { CopyField, StatusPill, formatEvery, iconFor, usePermissions } from "@/c
 import { Character } from "@/components/room/character";
 import { EventTicker } from "@/components/room/event-ticker";
 import s from "@/components/room/room.module.css";
-import { AutopilotPanel } from "@/components/room/autopilot";
+import { AgentGrid, WhatYouGet } from "@/components/room/agent-grid";
+import { AutorunCard, SecondWorkflowCard } from "@/components/room/autorun-card";
 import { QuickSettings } from "@/components/room/quick-settings";
 import { BlogPosts } from "@/components/room/blog-posts";
 import { ResearchIntake } from "@/components/room/research-intake";
@@ -41,68 +42,6 @@ function waitingDetail(live: RoomLive | undefined): string | null {
   }
   const last = [...(run.steps ?? [])].reverse().flatMap((st) => st.logs ?? []).find((l) => /approv/i.test(l.message));
   return last?.message ?? null;
-}
-
-function WorkflowCard({ teamKey, w }: { teamKey: string; w: TeamWorkflowSummary }) {
-  const router = useRouter();
-  const perms = usePermissions();
-  // Set the room up from the connected website first (a no-op once it is configured), then start the run.
-  const run = useAction(async () => {
-    const setup = await post<AutoSetupOut>(`/teams/${teamKey}/auto-setup`, {});
-    if (setup.status === "failed" || setup.status === "partial" || setup.status === "no_website") {
-      throw new Error(setup.message);
-    }
-    return post<PipelineRun>(`/pipelines/${w.pipeline_id}/run`, {});
-  }, {
-    success: `${w.name} started — watch the room`,
-    invalidate: [["teams"]],
-    onSuccess: (r) => router.replace(`/teams/${teamKey}?run=${r.id}`),
-  });
-  const trigger =
-    w.trigger === "continuous"
-      ? `Autopilot: continuous, ${formatEvery(w.every_minutes).toLowerCase()} rest${w.enabled ? "" : " (paused)"}`
-      : w.trigger === "schedule"
-        ? `${formatEvery(w.every_minutes)}${w.enabled ? "" : " (paused)"}`
-        : w.trigger === "webhook"
-          ? "Runs when your website sends an event"
-          : "Run on demand";
-  return (
-    <div className="rounded-xl border border-line p-3.5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13.5px] font-semibold text-ink">{w.name}</p>
-          <p className="mt-0.5 text-[12.5px] text-ink-2">{w.description}</p>
-          <p className="mt-1 text-[12px] text-muted">
-            {trigger}
-            {w.last_run ? ` · last run ${ago(w.last_run.created_at)}` : " · never run"}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {w.last_run ? (
-            <Link href={`/teams/${teamKey}?run=${w.last_run.id}`} title="Show this run in the room">
-              <StatusPill status={w.last_run.status} />
-            </Link>
-          ) : null}
-          <Button
-            size="sm"
-            variant="primary"
-            className={s.press}
-            icon={<Play className="size-3.5" />}
-            loading={run.isPending}
-            disabledReason={!w.pipeline_id ? "Workflow missing — activate the room again" : perms.reason("agents.run")}
-            onClick={() => run.mutate(undefined)}
-          >
-            {run.isPending ? "Reading your website…" : "Run now"}
-          </Button>
-        </div>
-      </div>
-      {w.webhook_url ? (
-        <div className="mt-3">
-          <CopyField value={w.webhook_url} label="Webhook" />
-        </div>
-      ) : null}
-    </div>
-  );
 }
 
 function NotActivated({ team }: { team: TeamDetail }) {
@@ -256,28 +195,17 @@ function TeamRoom() {
               </Link>
             </p>
           ) : null}
+          <AutorunCard team={team} />
           {team.key === "scraper" ? <ResearchIntake teamKey={team.key} /> : null}
           <TeamFloor teamKey={team.key} agents={team.agents} live={live.data} loaded={!live.isPending} />
           <p className="text-[12px] text-muted">
             Click an agent to open its own room and watch its helpers. {run ? null : "The room is quiet: nothing has run yet."}
           </p>
           <StepFeed live={live.data} />
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-            <Card>
-              <CardHeader title="Workflows" subtitle="Start a workflow and watch the agents pass the work along." />
-              <div className="space-y-3 p-4">
-                {team.workflows.length ? (
-                  team.workflows.map((w) => <WorkflowCard key={w.key} teamKey={team.key} w={w} />)
-                ) : (
-                  <p className="text-[12.5px] text-muted">This room&apos;s agents are used inside other rooms&apos; workflows.</p>
-                )}
-              </div>
-            </Card>
-            <div className="space-y-4">
-              <AutopilotPanel team={team} />
-              <QuickSettings teamKey={team.key} firstAgent={team.agents[0]?.key} />
-            </div>
-          </div>
+          <WhatYouGet datasets={team.datasets} />
+          <SecondWorkflowCard team={team} />
+          <AgentGrid teamKey={team.key} agents={team.agents} />
+          <QuickSettings teamKey={team.key} firstAgent={team.agents[0]?.key} />
           {team.key === "seo" || team.key === "content" ? <BlogPosts teamKey={team.key} /> : null}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <RunReport teamKey={team.key} />

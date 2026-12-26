@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/enrich_email.json",
+  "title": "Email Checker",
+  "input": {
+    "description": "Leads with an email.",
+    "type": "object"
+  },
+  "output": {
+    "description": "The same leads with the email check result.",
+    "type": "object",
+    "properties": {
+      "lead_id": {
+        "type": "string"
+      },
+      "email_status": {
+        "enum": [
+          "valid_mx",
+          "no_mx",
+          "invalid_syntax",
+          "unknown"
+        ]
+      },
+      "email_flags": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "free_webmail",
+            "role_account",
+            "disposable"
+          ]
+        }
+      },
+      "enrichment_attempts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "field",
+            "step",
+            "provider",
+            "outcome"
+          ],
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "step": {
+              "enum": [
+                "website",
+                "directory",
+                "maps",
+                "provider",
+                "dns"
+              ]
+            },
+            "provider": {
+              "type": "string"
+            },
+            "outcome": {
+              "enum": [
+                "found",
+                "not_found",
+                "skipped",
+                "error"
+              ]
+            },
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+key: campaign_build
+name: Campaign Builder
+team: leads
+kind: subagent
+group: deliver
+order: 71
+description: Builds an A/B cold-email campaign (subject and body variants with first-name and company placeholders, HTML
+  paragraphs, an unsubscribe line in every body, optional follow-ups) from your sender settings only, saves it as a draft and,
+  with an Instantly connection and after your approval, creates it paused (or running when you chose that).
+plain_language: Prepares an A/B email campaign and creates it in Instantly only after you approve.
+doing: Building the outreach campaign
+avatar: {color: "#8b5cf6", accessory: antenna}
+base: custom_llm
+runner: aentazo.subagents.deliver.campaign_build.run
+contract: packages/contracts/schemas/agents/campaign_build.json
+model: writer
+prompts: {system: prompts/agents/campaign_build.md}
+temperature: 0.4
+max_tokens: 900
+tools_allowlist: [dataset.query, dataset.upsert, campaign.create]
+budgets: {max_model_calls: 10, max_tokens: 40000, max_tool_calls: 60, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 5, retryable: [model_unavailable, timeout]}
+approval: {outreach: true}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: outreach
+version: 1.0.0

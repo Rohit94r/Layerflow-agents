@@ -34,13 +34,10 @@ async def test_content_team_runs_from_website_facts_to_a_published_verified_arti
         "blog_writer": {"min_words": 150, "max_words": 1600},
         "quality_fact_gate": {"min_words": 150},
     })
-    run = (await authed.post(f"{API}/pipelines/{pipeline_id(report, 'seo_content_team')}/run")).json()
+    run = (await authed.post(f"{API}/pipelines/{pipeline_id(report, 'seo_autopilot')}/run")).json()
     await worker.drain()
     run = (await authed.get(f"{API}/runs/{run['id']}")).json()
-    steps = {s["label"] if s.get("label") else s.get("agent_name"): s for s in run["steps"]}
-    failed = [(k, s.get("error")) for k, s in steps.items() if s["status"] == "failed"]
-    assert not failed, failed
-    assert run["status"] == "awaiting_approval", run["status"]
+    assert run["status"] == "succeeded", [(s.get("agent_name"), s["status"], s.get("error")) for s in run["steps"]]
 
     res = (await authed.get(f"{API}/teams/seo/results")).json()
     tables = {t["slug"]: t for t in res["tables"]}
@@ -49,15 +46,8 @@ async def test_content_team_runs_from_website_facts_to_a_published_verified_arti
     assert any(r["city"] == "pune" and not r["needs_data"] for r in plan), plan
     assert res["articles"], "an article was written"
     art = res["articles"][0]
-    assert art["status"] == "draft" and art["words"] >= 150 and art["title_tag"] and art["images"] >= 1
+    assert art["words"] >= 150 and art["title_tag"] and art["images"] >= 1
     assert art["article_type"] and art["editorial"]["title_options"] and art["citability"] is not None
-    assert not HOOK_INBOX, "nothing is published before approval"
-
-    ok = await authed.post(f"{API}/runs/{run['id']}/approve")
-    assert ok.status_code == 200, ok.text
-    await worker.drain()
-    run = (await authed.get(f"{API}/runs/{run['id']}")).json()
-    assert run["status"] == "succeeded", [(s.get("agent_name"), s["status"], s.get("error")) for s in run["steps"]]
     item = (await authed.get(f"{API}/content/{art['id']}")).json()
     assert item["status"] == "published" and item["publications"][0]["status"] == "published"
     assert len(HOOK_INBOX) == 1
@@ -74,7 +64,7 @@ async def test_a_failed_quality_gate_is_explained_not_silent(authed, worker):
                            "seed_templates": ["best {course} colleges in {city}"]},
         "topic_finder": {"feeds": [f"{TOPICS}/feed.xml"], "search_from_items": False, "min_fit": 0.3},
         "publisher_verifier": {"connections": [hook["id"]]}})
-    await authed.post(f"{API}/pipelines/{pipeline_id(report, 'seo_content_team')}/run")
+    await authed.post(f"{API}/pipelines/{pipeline_id(report, 'seo_autopilot')}/run")
     await worker.drain()
     art = (await authed.get(f"{API}/teams/seo/results")).json()["articles"][0]
     assert art["status"] == "draft" and any("words" in p for p in art["quality_problems"]), art["quality_problems"]
@@ -123,7 +113,8 @@ async def test_autopilot_goes_from_website_to_a_published_article_without_any_ap
 
     rep = (await authed.get(f"{API}/teams/seo/report")).json()
     assert rep["run"]["id"] == run["id"] and rep["run"]["name"] == "SEO Autopilot"
-    assert [s["name"] for s in rep["steps"]][-3:] == ["AI editor: publish or hold", "Publish and check the live page", "Report"]
+    names = [s["name"] for s in rep["steps"]]
+    assert names[-1] == "Report" and names.index("AI editor: publish or hold") + 1 == names.index("Publish and check the live page")
     assert all(s["status"] in ("succeeded", "skipped") for s in rep["steps"]), rep["steps"]
     assert any(a["state"] in ("published", "verified", "live_mismatch") for a in rep["articles"])
 

@@ -39,6 +39,8 @@ config:
   - {key: min_width, label: Minimum image width (px), type: number, default: 600, min: 0, max: 4000}
   - {key: require_open_license, label: Only openly licensed images (CC0 / public domain / CC BY / CC BY-SA), type: boolean,
      default: true}
+  - {key: use_stock_photos, label: Also search free stock photos when my site has no fitting picture, type: boolean, default: false,
+     help: "Off: only your own website's pictures and your branded picture template are used (never unrelated stock photos)."}
   - {key: use_own_images, label: Use photos from my own website first, type: boolean, default: true,
      help: "Your own pictures whose description matches the section are the exact match for your brand."}
   - {key: min_relevance, label: How closely a photo must match (0-1), type: number, default: 0.34, min: 0, max: 1,
@@ -46,4 +48,4 @@ config:
   - {key: brand_fallback, label: Create a branded picture when no photo fits, type: boolean, default: true,
      help: "Your colours, font, logo and the section title on the same template every time."}
 effect: none
-version: 1.1.0
+version: 1.2.0

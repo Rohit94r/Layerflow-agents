@@ -1,0 +1,25 @@
+key: social_signal_scan
+name: Intent Signal Scanner
+team: leads
+kind: subagent
+group: collect
+order: 15
+description: Reads the public RSS / Atom feeds you list (communities, forums, subreddits, news) and keeps only posts that
+  match your buying-intent keywords and phrases ("looking for", "recommend", "any suggestions"). Rules decide high, medium
+  or low intent; only the post link, title, snippet and platform are stored, never author names or profiles.
+plain_language: Watches the public feeds you chose and notes posts where someone sounds ready to buy.
+doing: Scanning public feeds for buying-intent posts
+avatar: {color: "#f59e0b", accessory: headset}
+base: news_monitor
+runner: aentazo.subagents.collect.social_signal_scan.run
+contract: packages/contracts/schemas/agents/social_signal_scan.json
+model: none
+tools_allowlist: [rss.read, web.search, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 60, timeout_s: 600, max_items: 1000}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

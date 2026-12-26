@@ -26,6 +26,7 @@ from aentazo.api import (
     public,
     research,
     settings,
+    siteaudit,
     teams,
     workspaces,
 )
@@ -100,7 +101,7 @@ def create_app() -> FastAPI:
     prefix = "/api/v1"
     # Dashboard API (session cookie + CSRF): accounts, workspaces, agents, rooms, workflows, data, integrations, ops.
     for r in (health.router, auth.router, admin.router, settings.router, workspaces.router, agents.router, teams.router, pipelines.router,
-              content.router, datasets.router, connections.router, integrations.router, ops.router, research.router, dashboard.router):
+              content.router, datasets.router, connections.router, integrations.router, ops.router, research.router, dashboard.router, siteaudit.router):
         app.include_router(r, prefix=prefix)
     # Workspace brain (memory, skills, chat agent). An import error inside it must surface, so only its absence is checked.
     import importlib.util

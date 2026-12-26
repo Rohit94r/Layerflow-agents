@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/backlink_monitor.json",
+  "title": "Backlink Monitor",
+  "input": {
+    "description": "Nothing: the domains come from the settings (default: the workspace website).",
+    "type": "object"
+  },
+  "output": {
+    "description": "A summary item first, then one item per risky, lost or new referring domain and per link-building target. Every number comes from DataForSEO.",
+    "type": "object",
+    "required": ["kind"],
+    "properties": {
+      "kind": {"enum": ["summary", "risky", "lost", "new", "opportunity"]},
+      "domain": {"type": "string"},
+      "rank": {"type": "integer", "minimum": 0, "maximum": 100},
+      "spam_score": {"type": "integer", "minimum": 0, "maximum": 100},
+      "backlinks": {"type": "integer", "minimum": 0},
+      "competitors": {"type": "array", "items": {"type": "string"}},
+      "priority": {"type": "integer", "minimum": 0, "maximum": 100},
+      "action": {"type": "string"}
+    }
+  }
+}

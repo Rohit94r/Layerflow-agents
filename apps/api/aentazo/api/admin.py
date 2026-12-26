@@ -18,7 +18,7 @@ from aentazo.core.audit import audit
 from aentazo.core.db import utcnow
 from aentazo.core.deps import Principal, get_db, platform_admin
 from aentazo.core.errors import ApiError, not_found
-from aentazo.models import Agent, Membership, PipelineRun, Session, Tenant, User
+from aentazo.models import Agent, Membership, PipelineRun, Session, SiteBooking, Tenant, User
 from aentazo.platform.plans import OVERRIDABLE, PLANS, UNLIMITED, limits_of
 from aentazo.api.accounts import Body
 
@@ -129,6 +129,18 @@ async def admin_overview(_: Principal = Depends(platform_admin), db: AsyncSessio
         "expiring": expiring,
         "recent_users": [{"id": str(u.id), "email": u.email, "name": u.name, "created_at": _iso(u.created_at)} for u in recent],
     }
+
+
+@router.get("/site-bookings")
+async def site_bookings(limit: int = 100, principal: Principal = Depends(platform_admin), db: AsyncSession = Depends(get_db)):
+    """Demos and consultations booked on the public website, newest slot first."""
+    rows = (await db.execute(select(SiteBooking).order_by(SiteBooking.slot_start.desc()).limit(max(1, min(limit, 500))))).scalars().all()
+    return {"items": [
+        {"id": str(b.id), "kind": b.kind, "slot_start": b.slot_start.isoformat(), "slot_label": b.slot_label, "timezone": b.timezone,
+         "name": b.name, "email": b.email, "phone": b.phone, "company": b.company, "brief": b.brief, "guests": b.guests,
+         "status": b.status, "emailed": b.notified, "created_at": b.created_at.isoformat()}
+        for b in rows
+    ]}
 
 
 @router.get("/users")

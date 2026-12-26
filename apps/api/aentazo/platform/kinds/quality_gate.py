@@ -17,6 +17,7 @@ from aentazo.core.db import session_factory, utcnow
 from aentazo.models import ContentItem
 from aentazo.platform.content import sync_content
 from aentazo.platform.flow import FlowItem
+from aentazo.platform.quality import build_checks, min_score_from_settings
 from aentazo.services import banned as banned_mod
 from aentazo.services.sanitize import wrap_source
 from aentazo.services.text import containment, numbers_in, shingles, word_count
@@ -57,6 +58,7 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
     own_ids = {i.content_id for i in items if i.content_id}
     recent = await _recent_content(ctx, own_ids) if cfg.get("check_duplicates", True) else []
     seen_titles: list[str] = []
+    threshold = min_score_from_settings(getattr(ctx.tenant, "settings", None))
     kept: list[FlowItem] = []
     failed = dropped = 0
 
@@ -64,27 +66,36 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
         await ctx.check_cancel()
         flags: list[str] = []
         notes: list[str] = []
+        by_check: dict[str, str] = {}
+        ran: list[str] = ["too_short", "too_long"]
         generated = "\n".join(item.formats.values())
         body = item.main_body()
         n_words = word_count(body)
         if n_words < int(cfg.get("min_words", 0)):
             flags.append("too_short")
             notes.append(f"{n_words} words (< {cfg['min_words']})")
+            by_check["too_short"] = notes[-1]
         if n_words > int(cfg.get("max_words", 10**6)):
             flags.append("too_long")
             notes.append(f"{n_words} words (> {cfg['max_words']})")
+            by_check["too_long"] = notes[-1]
         if cfg.get("check_banned", True):
+            ran.append("banned_phrases")
             hits = banned_mod.scan(f"{item.title}\n{generated or body}", phrases)
             if hits:
                 flags.append("banned_phrases")
                 notes.append("banned: " + ", ".join(h["phrase"] for h in hits[:5]))
+                by_check["banned_phrases"] = notes[-1]
         if cfg.get("check_numbers", True) and generated:
+            ran.append("ungrounded_numbers")
             source = f"{item.data.get('source_title', '')} {item.text} {item.summary or ''}"
             bad = sorted(numbers_in(f"{item.title}\n{generated}") - numbers_in(source))
             if bad:
                 flags.append("ungrounded_numbers")
                 notes.append("numbers not in source: " + ", ".join(bad[:6]))
+                by_check["ungrounded_numbers"] = notes[-1]
         if cfg.get("check_duplicates", True):
+            ran.append("duplicate")
             nt = _norm_title(item.title)
             mine = shingles(body)
             dup = any(SequenceMatcher(None, nt, _norm_title(t)).ratio() >= 0.9 for t in seen_titles) or any(
@@ -94,9 +105,11 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
             if dup:
                 flags.append("duplicate")
                 notes.append("duplicates recent content")
+                by_check["duplicate"] = notes[-1]
             seen_titles.append(item.title)
         rubric_score: int | None = None
         if cfg.get("use_model_rubric") and body:
+            ran.append("low_rubric_score")
             rubric = await ctx.generate(
                 task="quality_rubric",
                 system="You are a strict editor. Score the draft 1-5 for accuracy against the source, clarity and voice.",
@@ -112,11 +125,13 @@ async def run(ctx, cfg: dict[str, Any], items: list[FlowItem]) -> list[FlowItem]
             if rubric.score < int(cfg.get("min_rubric_score", 3)):
                 flags.append("low_rubric_score")
                 notes.append(f"rubric {rubric.score}/5: " + "; ".join(rubric.issues[:3]))
+                by_check["low_rubric_score"] = notes[-1]
 
         score = max(0, 100 - sum(PENALTY.get(f, 10) for f in flags))
         if rubric_score is not None:
             score = min(score, rubric_score * 20)
-        item.data["quality"] = {"score": score, "flags": flags}
+        item.data["quality"] = {"score": score, "flags": flags, "checks": build_checks(flags, by_check, PENALTY, ran=ran),
+                                "threshold": threshold, "passed": not flags}
         if not flags:
             await sync_content(ctx, item)
             kept.append(item)

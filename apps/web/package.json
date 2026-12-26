@@ -8,8 +8,7 @@
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test",
-    "landing:sync": "node scripts/sync-landing.mjs"
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "5.104.5",

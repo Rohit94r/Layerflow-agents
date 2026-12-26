@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_maps_finder.json",
+  "title": "Maps Lead Finder",
+  "input": {
+    "description": "Lead items or any items.",
+    "type": "object"
+  },
+  "output": {
+    "description": "Input items unchanged; every Maps lead saved with lead_id, source, evidence.",
+    "type": "object",
+    "properties": {
+      "lead_id": {
+        "type": "string"
+      },
+      "source_type": {
+        "enum": [
+          "maps"
+        ]
+      },
+      "evidence": {
+        "type": "string"
+      }
+    }
+  }
+}

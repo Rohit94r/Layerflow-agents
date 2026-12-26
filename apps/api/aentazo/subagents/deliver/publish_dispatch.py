@@ -15,7 +15,9 @@ import uuid
 from typing import Any
 
 from aentazo.harness.context import AgentCall
+from aentazo.core.db import utcnow
 from aentazo.platform.flow import FlowItem
+from aentazo.platform.quality import hold_record, human_reviewed, min_score_from_settings, publish_decision
 from aentazo.queue.jobs import RetryableError
 from aentazo.services.fetcher import FetchError
 
@@ -41,6 +43,42 @@ async def publishing_connections(tenant_id: uuid.UUID, ids: list[str]) -> list[d
     return [{"id": str(c.id), "name": c.name, "kind": c.kind} for c in rows]
 
 
+async def _hold_for_quality(call: AgentCall, it: FlowItem, c: dict[str, Any], threshold: int) -> bool:
+    """The auto-publish rule: nobody reviews this item, so it goes out only with a quality score that meets the threshold.
+    A lower or missing score is held for review with the exact reason (saved on the item, run log and dashboard)."""
+    q = it.data.get("quality") if isinstance(it.data.get("quality"), dict) else (c.get("quality") if isinstance(c.get("quality"), dict) else {})
+    if human_reviewed(q) or human_reviewed(c.get("quality")):
+        return False
+    score = q.get("score")
+    decision = publish_decision(int(score) if isinstance(score, (int, float)) and not isinstance(score, bool) else None, threshold,
+                                failed_checks=q.get("checks"))
+    if decision["allowed"]:
+        return False
+    it.data["quality"] = {**q, "publish_hold": hold_record(decision, utcnow().isoformat())}
+    await call.log(f"Held for review: '{it.title[:60]}'. {decision['reason']} To fix: {' '.join(decision['fixes'][:2])}", "warn")
+    call.flag(it, "held_for_quality")
+    return True
+
+
+async def _record_hold(call: AgentCall, it: FlowItem, c: dict[str, Any], flags: list[str]) -> None:
+    """An item the quality gate failed is held for review with the exact reason saved on it, so the dashboard can say why
+    it was not published and what to fix (never a silent skip)."""
+    q = it.data.get("quality") if isinstance(it.data.get("quality"), dict) else (c.get("quality") if isinstance(c.get("quality"), dict) else {})
+    threshold = min_score_from_settings(getattr(call.tenant, "settings", None))
+    raw = q.get("score")
+    checks = [{**ch, "label": ch.get("label") or str(ch.get("detail") or ch.get("key"))} for ch in q.get("checks") or [] if isinstance(ch, dict)]
+    decision = publish_decision(int(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else None, threshold, failed_checks=checks)
+    if decision["allowed"]:  # flagged by an earlier step (duplicate, failed verification) although the score is high enough
+        decision = {**decision, "allowed": False, "code": "flagged",
+                    "reason": f"Not published automatically: {', '.join(f.replace('_', ' ') for f in flags) or 'flagged by an earlier check'}.",
+                    "fixes": ["Open the article, fix the flagged problem, then approve and publish it."]}
+    hold = hold_record(decision, utcnow().isoformat())
+    it.data["quality"] = {**q, "publish_hold": hold}
+    await call.log(f"Held for review: '{it.title[:60]}'. {decision['reason']}", "warn")
+    if c.get("id") and call.persist:
+        await call.tool("content.hold", summary=lambda r: {"saved": r}, content_id=c["id"], hold=hold)
+
+
 def _clean(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"connection_id": r.get("connection_id"), "connection": r.get("connection_name"), "kind": r.get("kind"),
              "status": r.get("status"), "url": r.get("url"), "error": r.get("error")} for r in results if isinstance(r, dict)]
@@ -61,13 +99,33 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
             continue
         bad = [f for f in SKIP_FLAGS if f in it.flags]
         if bad or (it.data.get("quality") or {}).get("passed") is False:
-            await call.log(f"Not published: '{it.title[:60]}' ({', '.join(bad) or 'quality gate failed'})", "warn")
+            q = it.data.get("quality") if isinstance(it.data.get("quality"), dict) else {}
+            if human_reviewed(q) or human_reviewed(c.get("quality")):
+                candidates.append((it, c))  # a person approved it themselves: their decision wins over the gate
+                continue
+            await _record_hold(call, it, c, bad)
             call.flag(it, "not_published")
             continue
         if c["status"] not in ("draft", "approved"):
             await call.log(f"Not published: '{it.title[:60]}' is {c['status']}", "warn")
             continue
         candidates.append((it, c))
+    # With a human gate the reviewer decides (and sees the scores in the approval text); without one (auto-publish) the score decides.
+    human_gate = call.primary.needs_approval("publish", call.config)
+    if call.persist and not human_gate and candidates:
+        threshold = min_score_from_settings(getattr(call.tenant, "settings", None))
+        kept = []
+        for it, c in candidates:
+            if await _hold_for_quality(call, it, c, threshold):
+                hold = (it.data.get("quality") or {}).get("publish_hold")
+                if hold and c.get("id"):
+                    await call.tool("content.hold", summary=lambda r: {"saved": r}, content_id=c["id"], hold=hold)
+            else:
+                kept.append((it, c))
+        held = len(candidates) - len(kept)
+        if held:
+            call.notes.append(f"{held} item(s) held for review: quality score missing or below {threshold}")
+        candidates = kept
     if not candidates:
         call.notes.append("Nothing to publish in this run")
         await call.log("Nothing to publish")

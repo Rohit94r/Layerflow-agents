@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/content_refresher.json",
+  "title": "Content Refresher",
+  "input": {"description": "Anything (the refresher reads the workspace's published content and datasets, not the run items).", "type": "object"},
+  "output": {
+    "description": "One item per article to refresh, most urgent first; every reason cites a record.",
+    "type": "object",
+    "required": ["content_id", "title", "priority", "reasons", "evidence", "plan", "plan_source"],
+    "properties": {
+      "content_id": {"type": "string", "minLength": 1},
+      "title": {"type": "string", "minLength": 1},
+      "url": {"type": ["string", "null"]},
+      "priority": {"type": "integer", "minimum": 0, "maximum": 100},
+      "age_days": {"type": ["integer", "null"]},
+      "reasons": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+      "evidence": {
+        "type": "array", "minItems": 1,
+        "items": {"type": "object", "required": ["record", "field"], "properties": {"record": {"type": "string", "minLength": 1}, "field": {"type": "string"}}}
+      },
+      "plan": {
+        "type": "object",
+        "required": ["summary", "sections", "title_tag", "meta_description"],
+        "properties": {
+          "summary": {"type": "string", "minLength": 1},
+          "sections": {
+            "type": "array", "minItems": 1,
+            "items": {"type": "object", "required": ["heading", "action"], "properties": {
+              "heading": {"type": "string", "minLength": 1}, "action": {"enum": ["add", "update"]}, "why": {"type": "string"}}}
+          },
+          "title_tag": {"type": "string", "minLength": 1},
+          "meta_description": {"type": "string", "minLength": 1}
+        }
+      },
+      "plan_source": {"enum": ["model", "rules"]}
+    }
+  }
+}

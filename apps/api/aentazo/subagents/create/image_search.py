@@ -4,7 +4,7 @@ Per slot, in this order (seo/imagematch.py decides what "fits"):
 
 1. **The client's own website** (the image library the Business Understanding step read): a real photo of the client's
    product, campus or shop whose alt text / file name / caption matches the slot. The exact brand match.
-2. **Stock search** with up to 3 query variants (most specific first): Openverse and Wikimedia Commons (CC0, public
+2. **Stock search** (only when the client switched `use_stock_photos` on; off by default) with up to 3 query variants (most specific first): Openverse and Wikimedia Commons (CC0, public
    domain, CC BY, CC BY-SA only when `require_open_license`), plus Pexels / Unsplash when their API key is set. Every
    candidate is scored against the slot's terms; below `min_relevance` it is rejected (a wrong picture is worse than
    none). Too narrow, already used or near-duplicate (perceptual hash) pictures are dropped too.
@@ -68,6 +68,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     min_relevance = float(call.setting("min_relevance", 0.34))
     use_own = bool(call.setting("use_own_images", True))
     brand_fallback = bool(call.setting("brand_fallback", True))
+    use_stock = bool(call.setting("use_stock_photos", False))
     profile: dict[str, Any] = {}
     try:
         profile = (await call.tool("workspace.profile", summary=lambda r: {"saved": bool(r.get("profile"))})).get("profile") or {}
@@ -97,7 +98,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                 stats["own"] += 1
             else:
                 found: list[dict[str, Any]] = []
-                for query in imagematch.query_variants(slot, keyword, topics) or [str(slot.get("query") or keyword)[:120]]:
+                for query in (imagematch.query_variants(slot, keyword, topics) or [str(slot.get("query") or keyword)[:120]]) if use_stock else []:
                     for provider in providers:
                         try:
                             found += await call.tool("image.search", summary=lambda r: {"images": len(r)}, provider=provider, query=query, limit=8)

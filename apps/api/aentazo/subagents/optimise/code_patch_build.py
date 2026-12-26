@@ -4,7 +4,9 @@ With a GitHub connection (REST API connection to https://api.github.com), `repo`
 page file is read (`repo.read`), its `export const metadata` is rewritten from the SEO block (aentazo/seo/nextjs.py)
 and all changes form one patch (max 10 files / 200 lines, allowlisted files only). The patch is ALWAYS built as a
 dry run first (diff, hash, rollback diff stored on the items); applying it opens a pull request branch and happens
-only after a human approves this exact diff (code patches can never skip approval). Without a repository
+only after a human approves this exact diff. The one exception is the owner's opt-in `auto_open_low_risk_pr`: a patch
+that only edits the existing metadata block of up to 3 page files (Patch.low_risk) is opened as a pull request straight
+away. Nothing is ever merged by Aentazo. Without a repository
 connection a ready-to-paste metadata snippet is stored instead and nothing is sent anywhere."""
 
 from __future__ import annotations
@@ -106,8 +108,17 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
         return items
     call.shared[PENDING_KEY] = summary["diff_hash"]
     n = len(patch.changes)
-    if not await call.gate("code_patch", pending=n, what=f"open a pull request with {n} file change(s) (diff {summary['diff_hash']})"):
-        return items
+    not_low = patch.low_risk() if call.setting("auto_open_low_risk_pr", False) else "the owner has not switched on low-risk pull requests"
+    if not_low is None:
+        if not call.persist:
+            call.notes.append(f"Test run: would open a low-risk pull request with {n} file change(s) (diff {summary['diff_hash']}); nothing was sent")
+            return items
+        await call.log(f"Low-risk metadata-only patch ({n} file(s), {summary['diff_lines']} lines): opening the pull request without waiting, as set by the owner")
+    else:
+        if call.setting("auto_open_low_risk_pr", False):
+            call.notes.append(f"This patch waits for approval because {not_low}")
+        if not await call.gate("code_patch", pending=n, what=f"open a pull request with {n} file change(s) (diff {summary['diff_hash']})"):
+            return items
     applied = await call.tool("repo.patch", summary=lambda r: {"pr_url": r.get("pr_url")}, patch=patch,
                               connection_id=repo["connection_id"], repo=repo["repo"], branch=repo["branch"], dry_run=False)
     for it in by_path.values():

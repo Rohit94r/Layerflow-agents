@@ -207,6 +207,8 @@ ANSWER_LINES = (
     ("services", "Products / services"), ("product_types", "What they sell"), ("business_type", "Business type"),
     ("ideal_customer", "Ideal customer"), ("industries", "Target industries"), ("job_titles", "Job titles to write for"),
     ("audiences", "Target customers"), ("pain_points", "Customer pain points"), ("goals", "SEO goals"), ("markets", "Markets"),
+    ("countries", "Target countries / regions (rank and write for these)"), ("cities", "Service cities / areas"),
+    ("competitors", "Competitors (learn from their topics, never copy their text)"),
     ("primary_keywords", "Primary keywords"), ("secondary_keywords", "Secondary keywords"), ("categories", "Blog categories"),
     ("tone", "Tone of voice"), ("content_length", "Article length"), ("ctas", "Calls to action to use"),
     ("languages", "Write in"), ("internal_links", "Pages to link to when relevant"),
@@ -240,6 +242,12 @@ def prompt_block(profile: dict[str, Any] | None) -> str:
             lines.append(f"- {label}: {', '.join(map(str, v[:12]))}")
         elif isinstance(v, str) and v.strip():
             lines.append(f"- {label}: {v.strip()[:600]}")
+    kit = profile.get("brand_kit") if isinstance(profile.get("brand_kit"), dict) else {}
+    colors, fonts = (kit.get("colors") or {}), (kit.get("fonts") or {})
+    brand_bits = [f"colours {colors.get('primary')}" + (f"/{colors.get('secondary')}" if colors.get("secondary") else "") if colors.get("primary") else "",
+                  f"fonts {fonts.get('heading') or ''} {fonts.get('body') or ''}".strip() if fonts.get("heading") or fonts.get("body") else ""]
+    if any(brand_bits):
+        lines.append(f"- Brand kit: {'; '.join(b for b in brand_bits if b)}. Images and video must use it, never generic off-brand styling.")
     if profile.get("local"):
         lines.append(f"- Local business: yes ({', '.join(map(str, (profile.get('cities') or [])[:8]))})")
     elif profile.get("site_type"):

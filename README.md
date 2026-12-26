@@ -6,13 +6,10 @@ per-token bill. Neon is the database.
 
 | | |
 | --- | --- |
-| **Run it on your PC** | `powershell -ExecutionPolicy Bypass -File scripts\setup-local.ps1`, then `pnpm dev` · [guide](docs/setup/local-dev.md) |
-| **Database** | [Neon setup](docs/setup/neon.md) |
-| **Deploy (Hostinger KVM 4)** | `sudo bash scripts/vps/install.sh` · [runbook](docs/setup/vps-kvm4.md) |
-| **Auto-deploy** | Push to `main` → tests → live on the VPS in a few minutes. One-time: `bash scripts/vps/setup-auto-deploy.sh user@host /path/on/server` |
-| **What it is** | [Product overview](docs/product/overview.md) · [Agents](docs/platform/agents.md) · [Harness](docs/platform/harness.md) · [Brain](docs/platform/brain.md) |
-| **Connect client sites** | [Integrations](docs/integrations/README.md) · [API](docs/platform/API.md) |
-| **All docs** | [docs/README.md](docs/README.md) |
+| **Run it on your PC** | `scripts/setup-local.sh` (or `scripts\setup-local.ps1` on Windows), then `pnpm dev`: API :8000, worker, dashboard :3000 |
+| **Tests** | `cd apps/api && python -m pytest` · `cd apps/web && pnpm typecheck` · `python -m aentazo.cli doctor` |
+| **Deploy (VPS)** | `sudo bash scripts/vps/install.sh`. Push to `main` → tests → live. One-time: `bash scripts/vps/setup-auto-deploy.sh user@host /path/on/server` |
+| **Website** | The Anetazo website (`public/landing/index.html` at `/`, `ai.html` at `/agents/improved`, `public/assets/`) is static HTML cloned unchanged from `anetazo-website`; `apps/web/proxy.ts` serves it to signed-out visitors |
 | **Code map** | [AGENTS.md](AGENTS.md) |
 
 ## Repository layout
@@ -29,7 +26,6 @@ integrations/       copy-paste kits for client sites (Next.js, WordPress, webhoo
 scripts/            setup-local.ps1 / .sh, dev.mjs (pnpm dev), bench_model.py, vps/ (install, update, models, backup)
 infra/              systemd units, local Postgres init (optional)
 design/brand/       logo source files
-docs/               every document
 ```
 
 Private project. All rights reserved.

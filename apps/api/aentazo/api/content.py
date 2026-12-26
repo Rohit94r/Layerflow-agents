@@ -9,6 +9,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from aentazo.core.audit import audit
+from aentazo.core.db import utcnow
 from aentazo.core.deps import (
     Principal,
     current_principal,
@@ -18,6 +19,7 @@ from aentazo.core.deps import (
 from aentazo.core.errors import ApiError
 from aentazo.models import ContentItem, Pipeline, PipelineRun
 from aentazo.platform.content import make_variant
+from aentazo.platform.quality import mark_reviewed
 from aentazo.platform.publishing import default_connections, load_connections
 from aentazo.platform.runtime import resume_run
 from aentazo.platform.schemas import ContentPatch, PublishIn, RejectIn
@@ -43,11 +45,78 @@ async def _maybe_resume(db: AsyncSession, c: ContentItem) -> None:
             await resume_run(db, run)
 
 
+async def pipeline_rooms(db: AsyncSession, tenant_id: uuid.UUID) -> dict[uuid.UUID, str]:
+    """Which room each workflow belongs to: by its name in a room's workflows, else by the room of its first agent."""
+    from aentazo.harness.registry import get_registry
+    from aentazo.models import Agent
+
+    reg = get_registry()
+    by_name = {w.name: t.key for t in reg.teams.values() for w in t.workflows}
+    kinds = dict((await db.execute(select(Agent.id, Agent.kind).where(Agent.tenant_id == tenant_id))).all())
+    out: dict[uuid.UUID, str] = {}
+    for p in (await db.execute(select(Pipeline).where(Pipeline.tenant_id == tenant_id))).scalars():
+        room = by_name.get(p.name)
+        if room is None:
+            for s in p.steps or []:
+                try:
+                    m = reg.get(kinds.get(uuid.UUID(str(s.get("agent_id")))) or "")
+                except (ValueError, TypeError):
+                    m = None
+                if m is not None and m.team in reg.teams:
+                    room = m.team
+                    break
+        if room:
+            out[p.id] = room
+    return out
+
+
+@router.get("/rooms")
+async def content_rooms(principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """The Content page's left list: every room that has tables or content in this workspace, with item counts."""
+    from aentazo.api.datasets import dataset_rooms
+    from aentazo.harness.registry import get_registry
+    from aentazo.models import Dataset
+    from aentazo.platform.datasets import record_counts
+
+    reg = get_registry()
+    ds = list((await db.execute(select(Dataset).where(Dataset.tenant_id == principal.tenant_id).order_by(Dataset.created_at))).scalars())
+    counts = await record_counts(db, [d.id for d in ds])
+    meta = await dataset_rooms(db, principal.tenant_id, ds)
+    rooms: dict[str, dict] = {}
+
+    def room(key: str | None) -> dict:
+        t = reg.teams.get(key or "")
+        k = t.key if t else "other"
+        if k not in rooms:
+            rooms[k] = {"key": k, "name": t.name if t else "Other", "color": t.color if t else "#64748b", "icon": t.icon if t else "Folder",
+                        "order": t.order if t else 999, "tables": [], "content_count": 0, "record_count": 0}
+        return rooms[k]
+
+    for d in ds:
+        r = room(((meta.get(d.id) or {}).get("room") or {}).get("key"))
+        n = counts.get(d.id, 0)
+        r["tables"].append({"kind": "dataset", "id": str(d.id), "name": d.name, "slug": d.slug, "description": d.description or "",
+                            "fields": d.fields or [], "key_field": d.key_field, "count": n,
+                            "last_record_at": (meta.get(d.id) or {}).get("last_record_at")})
+        r["record_count"] += n
+    pr = await pipeline_rooms(db, principal.tenant_id)
+    for pid, n in (await db.execute(select(ContentItem.pipeline_id, func.count()).where(ContentItem.tenant_id == principal.tenant_id)
+                                    .group_by(ContentItem.pipeline_id))).all():
+        key = pr.get(pid) if pid else None
+        r = room(key if key else ("content" if "content" in reg.teams else None))
+        r["content_count"] += int(n)
+    for r in rooms.values():
+        r["item_count"] = r["record_count"] + r["content_count"]
+    items = sorted(rooms.values(), key=lambda r: (r["order"], r["name"]))
+    return {"items": items}
+
+
 @router.get("")
 async def list_content(
     status: str | None = None,
     q: str | None = None,
     pipeline_id: str | None = None,
+    room: str | None = None,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     principal: Principal = Depends(current_principal),
@@ -61,6 +130,16 @@ async def list_content(
             stmt = stmt.where(ContentItem.pipeline_id == uuid.UUID(pipeline_id))
         except ValueError:
             return {"items": [], "total": 0}
+    if room:
+        from aentazo.harness.registry import get_registry
+
+        pr = await pipeline_rooms(db, principal.tenant_id)
+        ids = [pid for pid, k in pr.items() if k == room]
+        cond = ContentItem.pipeline_id.in_(ids) if ids else ContentItem.id.is_(None)
+        if room == "other" or room == ("content" if "content" in get_registry().teams else "other"):
+            # content that no room's workflow wrote belongs to the Content room (or "Other" without one)
+            cond = or_(cond, ContentItem.pipeline_id.is_(None), ContentItem.pipeline_id.not_in(list(pr)) if pr else ContentItem.id.is_not(None))
+        stmt = stmt.where(cond)
     if q:
         like = f"%{q.strip().lower()}%"
         stmt = stmt.where(or_(func.lower(ContentItem.title).like(like), func.lower(ContentItem.summary).like(like)))
@@ -101,6 +180,7 @@ async def approve(content_id: str, principal: Principal = Depends(require("conte
         raise ApiError(409, "already_published", "This content is already published")
     c.status = "approved"
     c.reject_reason = None
+    c.quality = mark_reviewed(c.quality, principal.user.id, utcnow().isoformat())  # a person reviewed it: the score hold no longer applies
     await _maybe_resume(db, c)
     audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="content.approved", entity="content",
           entity_id=c.id, detail={"message": f"Approved '{c.title[:80]}'"})
@@ -135,6 +215,7 @@ async def publish(content_id: str, body: PublishIn | None = None, principal: Pri
         raise ApiError(422, "no_connections", "No connections to publish to. Add one under Connections.")
     if c.status == "draft":
         c.status = "approved"  # publishing is an explicit human decision
+    c.quality = mark_reviewed(c.quality, principal.user.id, utcnow().isoformat())
     await enqueue(db, tenant_id=principal.tenant_id, type="content_publish", created_by=principal.user.id, max_attempts=4,
                   payload={"content_id": str(c.id), "connection_ids": [str(x.id) for x in conns]}, dedupe_key=f"content_publish:{c.id}")
     audit(db, tenant_id=principal.tenant_id, actor_type="user", actor_id=principal.user.id, action="content.publish_requested", entity="content",

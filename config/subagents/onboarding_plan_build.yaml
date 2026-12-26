@@ -1,0 +1,23 @@
+key: onboarding_plan_build
+name: Onboarding Planner
+team: leads
+kind: subagent
+group: create
+order: 78
+description: "Builds a kickoff checklist for every lead that became a client, filled only with what the lead's record says. One plan per client, never overwritten once saved."
+plain_language: "Prepares the first-two-weeks plan the moment a lead becomes a client."
+doing: "Preparing onboarding plans"
+avatar: {color: "#16a34a", accessory: cap}
+base: report_builder
+runner: aentazo.subagents.create.onboarding_plan_build.run
+contract: packages/contracts/schemas/agents/onboarding_plan_build.json
+model: none
+tools_allowlist: [dataset.query, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 40, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

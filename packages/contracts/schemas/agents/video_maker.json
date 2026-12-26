@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/video_maker.json",
+  "title": "Short Video Maker",
+  "input": {
+    "description": "Articles (item.formats.article) with their images (item.data.images) after the Image Finder & Inserter.",
+    "type": "object",
+    "properties": {"images": {"type": "array"}}
+  },
+  "output": {
+    "description": "The same articles, each with data.video: the stored asset (or why no video was made).",
+    "type": "object",
+    "required": ["video"],
+    "properties": {
+      "video": {
+        "type": "object",
+        "required": ["made"],
+        "properties": {
+          "made": {"type": "boolean"},
+          "asset_id": {"type": ["string", "null"]},
+          "url": {"type": ["string", "null"]},
+          "seconds": {"type": "number"},
+          "frames": {"type": "integer"},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}

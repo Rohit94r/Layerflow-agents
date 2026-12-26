@@ -1,0 +1,29 @@
+key: lead_research_brief
+name: Research Brief
+team: leads
+kind: primary
+order: 18
+description: >-
+  Writes one personal opening line and up to three talking points for each lead using only facts the lead already has
+  (company, city, industry, size, the public post, a Maps rating). With too little to say it writes nothing and says why.
+  Rules, not a model, so the same lead always gets the same line and nothing is invented.
+plain_language: Gives each lead a personal first line built from real facts, and tells you when there is not enough to say.
+doing: Preparing the personal opening lines
+avatar: {color: "#8b5cf6", accessory: bow}
+base: persona_rewriter
+runner: aentazo.agents.leads.lead_research_brief.run
+contract: packages/contracts/schemas/agents/lead_research_brief.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.upsert]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 600, timeout_s: 600, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: false
+client_overridable: [tools_allowlist, budgets, rules, substeps, schedule]
+effect: none
+config:
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+version: 1.0.0

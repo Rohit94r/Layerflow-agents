@@ -1,0 +1,44 @@
+key: lead_follow_up
+name: Follow-up Desk
+team: leads
+kind: primary
+order: 55
+description: >-
+  Sorts replies from leads (unsubscribe, not interested, interested, question) with fixed phrase rules and updates the lead so
+  nobody who said no is contacted again, then plans a short bump after 3 days and a breakup note 4 days later for leads who did
+  not reply, once each. Follow-ups use fixed wording from your sender settings, always end with an opt-out line, and are sent
+  only after your approval.
+plain_language: Handles replies, stops emails to people who said no, and sends polite follow-ups after you approve them.
+doing: Handling replies and follow-ups
+avatar: {color: "#7c3aed", accessory: headset}
+base: custom_llm
+runner: aentazo.agents.leads.lead_follow_up.run
+contract: packages/contracts/schemas/agents/lead_follow_up.json
+model: none
+temperature: 0.0
+max_tokens: 1
+tools_allowlist: [dataset.query]
+budgets: {max_model_calls: 10, max_tokens: 40000, max_tool_calls: 800, timeout_s: 1200, max_items: 300}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {outreach: true}
+on_error: stop
+requires_evidence: false
+client_overridable: [prompts, tools_allowlist, budgets, approval, rules, model, substeps, schedule]
+effect: none
+config:
+  - {key: leads_dataset, label: Leads dataset, type: dataset, default: ""}
+  - {key: messages_dataset, label: Outreach messages dataset, type: dataset, default: ""}
+  - {key: replies_dataset, label: Replies dataset, type: dataset, default: ""}
+  - {key: bump_days, label: Days before the first follow-up, type: number, default: 3, min: 1, max: 30}
+  - {key: breakup_days, label: Days between the follow-up and the closing note, type: number, default: 4, min: 1, max: 30}
+  - {key: max_followups, label: Follow-ups per lead, type: number, default: 2, min: 0, max: 2, help: "0 = replies only, 1 = one bump, 2 = bump and closing note."}
+  - {key: max_followups_per_run, label: Max follow-ups per run, type: number, default: 50, min: 1, max: 500}
+  - {key: sender_name, label: Sender name, type: text, default: "", placeholder: "Asha Rao"}
+  - {key: sender_email, label: Sender email (reply-to), type: text, default: ""}
+  - {key: sender_company, label: Your company, type: text, default: ""}
+  - {key: offer, label: What you offer, type: textarea, default: ""}
+  - {key: cta, label: Call to action, type: text, default: ""}
+  - {key: tone, label: Tone, type: select, default: professional, options: [{value: friendly, label: Friendly}, {value: professional, label: Professional}, {value: direct, label: Direct}]}
+  - {key: email_connection, label: Email connection (SMTP), type: connections, default: [], help: "Empty = follow-ups are only saved as drafts."}
+  - {key: rag_max_chunks, label: Knowledge snippets to search, type: number, default: 5, min: 1, max: 20}
+version: 1.0.0

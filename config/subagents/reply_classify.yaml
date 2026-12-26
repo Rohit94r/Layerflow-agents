@@ -1,0 +1,23 @@
+key: reply_classify
+name: Reply Sorter
+team: leads
+kind: subagent
+group: plan
+order: 75
+description: "Sorts replies from leads with fixed phrase rules into unsubscribe, out of office, not interested, interested, question or unknown, and updates the lead's status so nobody who said no is contacted again."
+plain_language: "Reads replies, stops emails to people who said no and marks people who are interested."
+doing: "Sorting replies"
+avatar: {color: "#ef4444", accessory: headset}
+base: custom_llm
+runner: aentazo.subagents.plan.reply_classify.run
+contract: packages/contracts/schemas/agents/reply_classify.json
+model: none
+tools_allowlist: [dataset.query, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 60, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

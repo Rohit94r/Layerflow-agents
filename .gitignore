@@ -30,6 +30,7 @@ pnpm-debug.log*
 
 # Data & artifacts
 data/
+apps/api/data/
 artifacts/
 cache/
 *.sqlite
@@ -63,6 +64,8 @@ apps/web/playwright-report/
 *.db-wal
 *.db-shm
 
-# Local only: landing page source repo at the repository root (synced into apps/web/public/landing) and graphify output
+# Local only: landing page source (synced into apps/web/public/landing) and graphify output
+design/landing-source/
 /anetazo/
 graphify-out/
+apps/graphify-out/

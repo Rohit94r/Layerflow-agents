@@ -1,0 +1,29 @@
+key: welcome_email_build
+name: Welcome Email Writer
+team: leads
+kind: subagent
+group: create
+order: 70
+description: Writes one short email per lead from the lead's own known fields and your sender settings. The model writes only
+  the body; the greeting (first name only when known), call to action, signature and an unsubscribe line are added by code,
+  and text with an invented number, link or claim is replaced by a fixed template. Drafts are always saved; the email is sent
+  only with an email connection and after your approval.
+plain_language: Writes a personal first email for each lead and sends it only after you approve.
+doing: Writing the welcome emails
+avatar: {color: "#a78bfa", accessory: glasses}
+base: custom_llm
+runner: aentazo.subagents.create.welcome_email_build.run
+contract: packages/contracts/schemas/agents/welcome_email_build.json
+model: writer
+prompts: {system: prompts/agents/welcome_email_build.md}
+temperature: 0.3
+max_tokens: 500
+tools_allowlist: [dataset.query, dataset.upsert, email.send]
+budgets: {max_model_calls: 100, max_tokens: 120000, max_tool_calls: 450, timeout_s: 1800, max_items: 200}
+retry: {attempts: 2, backoff_s: 5, retryable: [model_unavailable, timeout]}
+approval: {outreach: true}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: outreach
+version: 1.0.0

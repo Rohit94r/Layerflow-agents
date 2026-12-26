@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_email_verifier.json",
+  "title": "Email Verifier",
+  "input": {
+    "description": "Lead items or any items.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per lead with email_risk none/low/medium/high.",
+    "type": "object",
+    "properties": {
+      "email_risk": {
+        "enum": [
+          "none",
+          "low",
+          "medium",
+          "high"
+        ]
+      }
+    }
+  }
+}

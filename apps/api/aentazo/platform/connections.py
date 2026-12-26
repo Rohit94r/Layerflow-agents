@@ -31,6 +31,10 @@ SETUP_STEPS: dict[str, list[str]] = {
                               "Allow read-only access to Search Console; nothing is ever changed there.",
                               "Check the property that was filled in (your domain), then press Test.",
                               "The SEO team will then use your real queries to pick what to improve and what to write."],
+    "dataforseo": ["Create a DataForSEO account (pay as you go, a few dollars is enough to start) at dataforseo.com.",
+                   "Open app.dataforseo.com/api-access and copy your API login and API password (not your account password).",
+                   "Paste both here and press Test: we only check the login and your balance.",
+                   "The Backlink Monitor then reads your links, finds new, lost and risky ones, and finds sites that link to your competitors."],
     "nextjs": ["Add the Aentazo receiver route (app/api/aentazo/route.ts) to your Next.js app (see the guide).",
                "Create a long random signing secret and put it in the site's environment as AENTAZO_WEBHOOK_SECRET.",
                "Paste the route's full URL and the same secret here, then press Test: you should see 'answered 200'.",
@@ -67,6 +71,21 @@ SETUP_STEPS: dict[str, list[str]] = {
                  "If the API needs a key, enter the header name (usually Authorization) and its value.",
                  "Add any other hosts the API redirects to under 'Extra allowed hosts'.",
                  "Press Test to check the API answers."],
+    "instantly": ["In Instantly open Settings → Integrations → API Keys and create a key with access to campaigns and leads.",
+                  "Paste the key here (the base URL is already https://api.instantly.ai).",
+                  "Press Test: it only lists campaigns. Campaigns are created paused and sent only after your approval."],
+    "pandadoc": ["In PandaDoc open Settings → Integrations → Developer Dashboard and create a Production API key.",
+                 "Paste the key here (the base URL is already https://api.pandadoc.com).",
+                 "Press Test: it only lists templates. Proposals are created as drafts and sent only after your approval."],
+    "serpapi": ["Create an account at serpapi.com and copy the API key from your dashboard.",
+                "Paste it here: lead search uses the Google Maps engine (one search credit per query).",
+                "Press Test: it reads your account status without using a search."],
+    "google_places": ["In Google Cloud enable 'Places API (New)' and create an API key restricted to that API.",
+                      "Paste the key here; billing must be enabled on the project.",
+                      "Press Test: it runs one tiny ID-only search."],
+    "apify": ["Create an account at apify.com and copy your API token (Settings → Integrations).",
+              "Paste it here. The default actor is the Google Maps scraper compass~crawler-google-places; change it only for another Maps actor.",
+              "Press Test: it only checks the token."],
 }
 FORMAT_OPTIONS = [{"value": k, "label": v} for k, v in CONTENT_FORMATS.items()]
 
@@ -143,6 +162,19 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                 F("refresh_token", "Google access", "text", required=True, secret=True, hidden=True),
             ],
             docs="docs/integrations/search-console.md",
+        ),
+        ConnectionKindInfo(
+            kind="dataforseo",
+            name="DataForSEO (backlinks)",
+            description="Reads backlink data (who links to you and your competitors) so the Backlink Monitor can find new, lost and risky links and link-building targets. Read-only; you pay DataForSEO per request.",
+            icon="Link2",
+            auto_publish=False,
+            fields=[
+                F("login", "API login", "text", required=True, placeholder="you@example.com",
+                  help="From app.dataforseo.com/api-access. This is the API login, not your account password."),
+                F("password", "API password", "text", required=True, secret=True, help="The API password shown on the same page."),
+            ],
+            docs="docs/integrations/backlinks.md",
         ),
         ConnectionKindInfo(
             kind="webhook",
@@ -265,6 +297,60 @@ CONNECTION_KINDS: dict[str, ConnectionKindInfo] = {
                 F("health_path", "Health check path", "text", default="", placeholder="/health"),
             ],
             docs="docs/integrations/channels.md",
+        ),
+        ConnectionKindInfo(
+            kind="instantly",
+            name="Instantly",
+            description="Creates cold e-mail campaigns and adds leads through the Instantly API v2. Campaigns are created paused.",
+            icon="Mail",
+            auto_publish=False,
+            fields=[
+                F("api_key", "API key", "text", required=True, secret=True, help="Instantly → Settings → Integrations → API Keys."),
+                F("base_url", "Base URL", "text", default="https://api.instantly.ai", help="Leave as is; only api.instantly.ai is contacted."),
+            ],
+            docs="docs/integrations/lead-connections.md",
+        ),
+        ConnectionKindInfo(
+            kind="pandadoc",
+            name="PandaDoc",
+            description="Creates proposals from a PandaDoc template (drafts; sending needs your approval).",
+            icon="FileText",
+            auto_publish=False,
+            fields=[
+                F("api_key", "API key", "text", required=True, secret=True, help="PandaDoc → Developer Dashboard → API keys."),
+                F("base_url", "Base URL", "text", default="https://api.pandadoc.com", help="Leave as is; only api.pandadoc.com is contacted."),
+            ],
+            docs="docs/integrations/lead-connections.md",
+        ),
+        ConnectionKindInfo(
+            kind="serpapi",
+            name="SerpApi (Google Maps)",
+            description="Finds local businesses through the Google Maps engine of SerpApi.",
+            icon="MapPin",
+            auto_publish=False,
+            fields=[F("api_key", "API key", "text", required=True, secret=True, help="From your serpapi.com dashboard.")],
+            docs="docs/integrations/lead-connections.md",
+        ),
+        ConnectionKindInfo(
+            kind="google_places",
+            name="Google Places",
+            description="Finds local businesses through the Google Places API (New) Text Search.",
+            icon="MapPin",
+            auto_publish=False,
+            fields=[F("api_key", "API key", "text", required=True, secret=True, help="Google Cloud API key with Places API (New) enabled.")],
+            docs="docs/integrations/lead-connections.md",
+        ),
+        ConnectionKindInfo(
+            kind="apify",
+            name="Apify (Google Maps)",
+            description="Finds local businesses by running an Apify Google Maps actor (run-sync-get-dataset-items).",
+            icon="MapPin",
+            auto_publish=False,
+            fields=[
+                F("api_token", "API token", "text", required=True, secret=True, help="Apify → Settings → Integrations."),
+                F("actor_id", "Actor", "text", default="compass~crawler-google-places", help="Owner~name of the Maps actor."),
+            ],
+            docs="docs/integrations/lead-connections.md",
         ),
     )
 }
@@ -546,6 +632,14 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
             if cfg["property"] not in {x["property"] for x in sites}:
                 return done(False, f"Your Google account has no access to {cfg['property']}. You have: {', '.join(x['property'] for x in sites) or 'no properties'}")
             return done(True, f"Connected to {cfg['property']}")
+        if conn.kind == "dataforseo":
+            from aentazo.platform import dataforseo
+
+            try:
+                money = await dataforseo.balance(fetcher, conn)
+            except dataforseo.DataForSeoError as exc:
+                return done(False, str(exc))
+            return done(True, "Signed in to DataForSEO" + (f"; balance ${money:,.2f}" if money is not None else ""))
         if conn.kind == "wordpress":
             resp = await _send(fetcher, "GET", cfg["site_url"].rstrip("/") + "/wp-json/wp/v2/users/me?context=edit",
                                auth=(cfg["username"], secrets["app_password"]))
@@ -588,6 +682,11 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
             url = rest_url(conn, cfg.get("health_path") or "")
             resp = await _send(fetcher, "GET", url, headers=_rest_headers(conn, secrets))
             return done(resp.status_code < 500, f"{_safe_url(url)} answered {resp.status_code}")
+        if conn.kind in ("instantly", "pandadoc", "serpapi", "google_places", "apify"):
+            from aentazo.services import leadgen_clients as lg
+
+            ping = {"instantly": lg.instantly_ping, "pandadoc": lg.pandadoc_ping}.get(conn.kind, lg.maps_ping)
+            return done(True, await ping(conn, fetcher))
         return done(True, "Manual channel: posts are prepared for copy and paste")
     except DeliveryError as exc:
         return done(False, str(exc))
@@ -595,7 +694,8 @@ async def test_connection(db: AsyncSession, tenant: Tenant, conn: Connection, fe
 
 
 # ---------------------------------------------------------------- messages (notifier) and REST calls (http_action)
-async def send_message(conn: Connection, text: str, *, subject: str | None, fetcher: Fetcher, to: list[str] | None = None) -> dict[str, Any]:
+async def send_message(conn: Connection, text: str, *, subject: str | None, fetcher: Fetcher, to: list[str] | None = None,
+                       reply_to: str | None = None) -> dict[str, Any]:
     """One message to a message-capable connection. Raises DeliveryError on failure."""
     cfg, secrets = conn.config or {}, read_secrets(conn)
     missing = missing_fields(conn)
@@ -619,14 +719,15 @@ async def send_message(conn: Connection, text: str, *, subject: str | None, fetc
             "Content-Type": "application/json", "X-Aentazo-Event": "message", "X-Aentazo-Signature": signature(secrets["secret"], raw)})
         _check(resp, "Webhook")
     elif conn.kind == "email_smtp":
-        await _smtp(conn, secrets, subject or "Aentazo", text, to, fetcher=fetcher)
+        message_id = await _smtp(conn, secrets, subject or "Aentazo", text, to, fetcher=fetcher, reply_to=reply_to)
+        return {"ok": True, "kind": conn.kind, "message_id": message_id}
     else:
         raise DeliveryError(f"{CONNECTION_KINDS[conn.kind].name} connections cannot send messages")
     return {"ok": True, "kind": conn.kind}
 
 
 async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, text: str | None, to: list[str] | None, *,
-                fetcher: Fetcher, check_only: bool = False) -> None:
+                fetcher: Fetcher, check_only: bool = False, reply_to: str | None = None) -> str | None:
     """SMTP in a thread (smtplib is blocking). The host passes the same public-address check as HTTP targets."""
     import asyncio
     import smtplib
@@ -643,7 +744,10 @@ async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, 
     port = int(cfg.get("port") or (465 if cfg.get("security") == "ssl" else 587))
     recipients = to or [r.strip() for r in str(cfg.get("to_emails") or "").split(",") if r.strip()]
 
+    message_id: str | None = None
+
     def run() -> None:
+        nonlocal message_id
         ctx = ssl.create_default_context()
         server = smtplib.SMTP_SSL(host, port, timeout=20, context=ctx) if cfg.get("security") == "ssl" else smtplib.SMTP(host, port, timeout=20)
         try:
@@ -652,7 +756,13 @@ async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, 
             server.login(cfg["username"], secrets["password"])
             if not check_only:
                 msg = EmailMessage()
+                from email.utils import make_msgid
+
                 msg["Subject"], msg["From"], msg["To"] = subject, cfg["from_email"], ", ".join(recipients)
+                if reply_to:
+                    msg["Reply-To"] = reply_to
+                message_id = make_msgid(domain=cfg["from_email"].rsplit("@", 1)[-1])
+                msg["Message-ID"] = message_id
                 msg.set_content(text or "")
                 server.send_message(msg)
         finally:
@@ -663,6 +773,7 @@ async def _smtp(conn: Connection, secrets: dict[str, str], subject: str | None, 
 
     try:
         await asyncio.to_thread(run)
+        return message_id
     except smtplib.SMTPAuthenticationError as exc:
         raise DeliveryError("SMTP login failed: check the username and password (Gmail and Outlook need an app password)") from exc
     except smtplib.SMTPRecipientsRefused as exc:

@@ -4,8 +4,11 @@ Per fetched page (HTML from page_fetch), in order of reliability:
   1. schema.org JSON-LD organisations (Organization, LocalBusiness, EducationalOrganization, CollegeOrUniversity, School…)
   2. schema.org microdata blocks and listing cards that carry a mailto:/tel: link
   3. the page itself: mailto:/tel: links and visible business emails / phone numbers, named after og:site_name / H1
-Each lead: {name, company, email, phone, city, website, source: "public_page", source_url, captured_at}. Normalising and
-cross-page de-duplication happen later (lead_finder). Setting business_only (default false) drops free-webmail
+Each lead: {name, company, email, phone, city, website, source: "public_page", source_url, captured_at, evidence, source_type}.
+`evidence` is the sentence (≤ 300 characters) of the page the contact was taken from; `source_type` is directory | search |
+maps | website (the discovery step's value wins, else listing cards count as a directory and anything else as a website).
+A place from a maps search (item.data.maps) becomes a lead of its own from its published listing (needs a phone).
+Normalising and cross-page de-duplication happen later (lead_finder). Setting business_only (default false) drops free-webmail
 addresses (gmail, yahoo, …): a business contact is a company mailbox, not a person's private one."""
 
 from __future__ import annotations
@@ -86,10 +89,64 @@ def _lead(name: Any, email: Any, phone: Any, city: Any, website: Any, url: str, 
             "source": "public_page", "source_url": url, "captured_at": at, "found_by": how}
 
 
-def extract_leads(html: str, url: str, *, at: str | None = None) -> list[dict[str, Any]]:
-    """Every published business contact on one page (deterministic)."""
+EVIDENCE_MAX = 300
+_PHONE_SPAN_RE = re.compile(r"\+?\d[\d\s().-]{6,}\d")
+
+
+def visible_text(html: str) -> str:
+    tree = parse_html(html)
+    for bad in tree.xpath("//head|//script|//style|//noscript"):
+        bad.drop_tree()
+    return re.sub(r"\s+", " ", " ".join(tree.itertext())).strip()
+
+
+def snippet(text: str, needles: list[str], limit: int = EVIDENCE_MAX) -> str | None:
+    """The sentence of `text` that contains the first needle found (a published email or phone), ≤ limit characters."""
+    pos, size = -1, 0
+    for n in needles:
+        if n and (i := text.lower().find(n.lower())) >= 0:
+            pos, size = i, len(n)
+            break
+    if pos < 0:
+        return None
+    start = max(text.rfind(c, 0, pos) for c in (". ", "! ", "? ", "\n")) + 1
+    start = max(start, pos - limit // 2)
+    ends = [i for i in (text.find(c, pos + size) for c in (". ", "! ", "? ", "\n")) if i >= 0]
+    end = min(ends) + 1 if ends else len(text)
+    end = min(end, pos + size + limit // 2)
+    return text[start:end].strip()[:limit] or None
+
+
+def _phone_needle(text: str, phone: str | None) -> str | None:
+    """The phone exactly as the page writes it (matched on its last 10 digits)."""
+    tail = re.sub(r"\D", "", phone or "")[-10:]
+    if not tail:
+        return None
+    for m in _PHONE_SPAN_RE.finditer(text):
+        if re.sub(r"\D", "", m.group(0)).endswith(tail):
+            return m.group(0)
+    return None
+
+
+def _evidence(lead: dict[str, Any], text: str, block: str | None) -> str:
+    needles = [lead.get("email") or ""]
+    if lead.get("phone"):
+        needles.append(_phone_needle(text, lead["phone"]) or "")
+    hit = snippet(text, needles)
+    if hit:
+        return hit
+    if block:
+        contact = ", ".join(p for p in (lead.get("email"), lead.get("phone")) if p)
+        return f"{block[:EVIDENCE_MAX - len(contact) - 4]} ({contact})"
+    parts = [p for p in (lead.get("name"), lead.get("email"), lead.get("phone")) if p]
+    return f"Published in this page's structured data: {', '.join(parts)}"[:EVIDENCE_MAX]
+
+
+def extract_leads(html: str, url: str, *, at: str | None = None, source_type: str | None = None) -> list[dict[str, Any]]:
+    """Every published business contact on one page (deterministic), each with the sentence it came from."""
     at = at or utcnow().isoformat()
     tree = parse_html(html)
+    page_text = visible_text(html)
     leads: list[dict[str, Any]] = []
 
     for script in tree.xpath("//script[@type='application/ld+json']"):
@@ -120,6 +177,7 @@ def extract_leads(html: str, url: str, *, at: str | None = None) -> list[dict[st
         site = _prop(block, "url") or (links[0] if links else None)
         lead = _lead(name, mail, tel, _prop(block, "addressLocality"), site, url, at, "listing")
         if lead:
+            lead["_block"] = re.sub(r"\s+", " ", " ".join(block.itertext())).strip()
             leads.append(lead)
 
     if not leads:
@@ -150,8 +208,24 @@ def extract_leads(html: str, url: str, *, at: str | None = None) -> list[dict[st
         if key in seen:
             continue
         seen.add(key)
+        lead["evidence"] = _evidence(lead, page_text, lead.pop("_block", None))
+        lead["source_type"] = source_type or ("directory" if lead["found_by"] == "listing" else "website")
         unique.append(lead)
     return unique
+
+
+def maps_lead(place: dict[str, Any], source_url: str | None, at: str | None = None) -> dict[str, Any] | None:
+    """A lead from a maps-search place's own published listing (name, phone, website). A listing without a phone has no
+    contact to keep (its website page is read for one instead)."""
+    phone = normalize_phone(place.get("phone"))
+    if not phone:
+        return None
+    name = clean_text(place.get("name"))
+    where = ", ".join(p for p in (name, clean_text(place.get("address")), clean_text(place.get("category"))) if p)
+    return {"name": name, "company": name, "email": None, "phone": phone, "city": None, "website": clean_text(place.get("website")),
+            "source": "public_page", "source_url": source_url or place.get("maps_url"), "captured_at": at or utcnow().isoformat(),
+            "found_by": "listing", "source_type": "maps", "maps_url": clean_text(place.get("maps_url")),
+            "industry": clean_text(place.get("category")), "evidence": f"Maps listing: {where}"[:EVIDENCE_MAX]}
 
 
 async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
@@ -160,6 +234,13 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     out: list[FlowItem] = []
     pages = with_leads = dropped_personal = 0
     for it in items:
+        place = it.data.get("maps") if isinstance(it.data.get("maps"), dict) else None
+        if place and (ml := maps_lead(place, it.url)):
+            if it.data.get("source_id"):
+                ml["source_id"] = it.data["source_id"]
+            if it.data.get("query"):
+                ml["source_query"] = it.data["query"]
+            out.append(FlowItem(title=ml["name"] or ml["phone"], url=it.url or ml["source_url"], data=ml))
         if not it.url or it.data.get("fetched") is False or it.data.get("passthrough"):
             continue
         html = cache.get(it.url) or cache.get(it.data.get("final_url") or "")
@@ -171,10 +252,24 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
                 continue
             html = res.text
         pages += 1
-        found = extract_leads(html, it.url)
+        stype = it.data.get("source_type") or ("search" if it.data.get("source") == "search" else None)
+        found = extract_leads(html, it.url, source_type="maps" if place else stype)
         for lead in found:
+            if place:
+                lead.setdefault("maps_url", None)
+                lead["maps_url"] = lead["maps_url"] or clean_text(place.get("maps_url"))
+                lead["industry"] = clean_text(place.get("category"))
+                lead["phone"] = lead["phone"] or normalize_phone(place.get("phone"))  # same business: lets de-duplication join them
+                lead["website"] = lead.get("website") or clean_text(place.get("website")) or it.url
+            if it.data.get("found_on") and it.data["found_on"] != it.url:
+                lead["found_on"] = it.data["found_on"]
+            if it.data.get("source_id"):
+                lead["source_id"] = it.data["source_id"]
+            if it.data.get("query"):
+                lead["source_query"] = it.data["query"]
             if business_only and lead["email"] and not is_business_email(lead["email"]):
                 dropped_personal += 1
+                lead["evidence"] = str(lead.get("evidence") or "").replace(lead["email"], "[personal webmail not kept]")
                 lead["email"] = None
                 if not lead["phone"]:
                     continue

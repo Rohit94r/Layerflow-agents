@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_dedupe.json",
+  "title": "Duplicate Guard",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Only leads that are new (or still waiting in the queue), each with a stable lead_id.",
+    "type": "object",
+    "properties": {
+      "lead_id": {
+        "type": "string"
+      }
+    }
+  }
+}

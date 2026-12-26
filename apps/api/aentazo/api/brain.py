@@ -189,6 +189,75 @@ async def create_skill(body: SkillIn, principal: Principal = Depends(require("ag
     return sk.skill_out(row)
 
 
+class LibraryInstall(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    names: list[str] = Field(default_factory=list, max_length=100)
+    room: str | None = Field(default=None, max_length=40)  # every playbook of this room ("Upskill this room")
+
+
+class SkillImport(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    url: str = Field(min_length=10, max_length=500)
+    agents: list[str] = Field(default_factory=list, max_length=30)
+    replace: bool = False
+
+
+@router.get("/brain/skills/library")
+async def skill_library(room: str | None = None, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """The built-in playbooks (config/skills/<room>/*.md) with whether this workspace has each one installed."""
+    from aentazo.brain.importer import library_state
+
+    items = await library_state(db, principal.tenant_id, room)
+    return {"items": items, "installed": sum(1 for i in items if i["installed"]), "total": len(items)}
+
+
+@router.post("/brain/skills/library/install")
+async def install_library_skills(body: LibraryInstall, principal: Principal = Depends(require("agents.manage")), db: AsyncSession = Depends(get_db)):
+    """Install playbooks by name, or every playbook of a room (`room`), as active workspace skills. Already installed ones are
+    left exactly as the workspace has them."""
+    from aentazo.brain.importer import install_library, library
+
+    names = list(body.names)
+    if body.room:
+        names += [pb["name"] for pb in library() if pb["room"] == body.room]
+    if not names:
+        raise ApiError(422, "nothing_to_install", "Name the skills to install, or a room")
+    try:
+        out = await install_library(db, principal.tenant_id, names, principal.user.id)
+    except BrainError as exc:
+        raise _err(exc) from exc
+    if out["installed"]:
+        _audit(db, principal, "brain.skill_created", None, f"Installed {len(out['installed'])} skill(s) from the library: {', '.join(out['installed'][:8])}")
+    await db.commit()
+    return out
+
+
+@router.post("/brain/skills/import")
+async def import_skills_route(body: SkillImport, principal: Principal = Depends(require("agents.manage")), db: AsyncSession = Depends(get_db)):
+    """Import SKILL.md skills from a public GitHub repository, folder or file (or any https .md link). Markdown is only read,
+    never run; every body passes the usual safety checks. `agents` attaches them (empty = the agents the file names, else all)."""
+    from aentazo.brain.importer import import_skills
+    from aentazo.platform.net import new_fetcher
+
+    try:
+        sk._check_agents(body.agents)
+    except BrainError as exc:
+        raise _err(exc) from exc
+    fetcher = new_fetcher()
+    try:
+        out = await import_skills(db, principal.tenant_id, body.url, agents=body.agents, replace=body.replace, user_id=principal.user.id,
+                                  fetcher=fetcher)
+    except BrainError as exc:
+        raise _err(exc) from exc
+    finally:
+        await fetcher.close()
+    if out["imported"] or out["updated"]:
+        _audit(db, principal, "brain.skill_created", None,
+               f"Imported {len(out['imported'])} skill(s), updated {len(out['updated'])} from {body.url[:200]}")
+    await db.commit()
+    return out
+
+
 @router.get("/brain/skills/{skill_id}")
 async def get_skill(skill_id: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
     try:

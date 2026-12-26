@@ -1,0 +1,32 @@
+key: cannibalization_checker
+name: Keyword Cannibalization Checker
+team: seo
+kind: primary
+order: 107
+description: >-
+  Finds pages and articles that compete for the same search: the same primary keyword, near-identical titles, or an
+  article aimed at a keyword your keyword map already gives to another page. Every conflict lists the records it is based on
+  and one fix: merge (with a 301 redirect), point a canonical at the stronger page, or re-target the weaker one. Rules only,
+  no model, nothing changed on your site.
+plain_language: Spots your pages that fight each other for the same keyword and says which one to keep.
+doing: Checking which pages compete for the same keyword
+avatar: {color: "#dc2626", accessory: visor}
+base: report_builder
+runner: aentazo.agents.seo.cannibalization_checker.run
+contract: packages/contracts/schemas/agents/cannibalization_checker.json
+model: none
+tools_allowlist: [content.list, dataset.query]
+budgets: {max_model_calls: 1, max_tokens: 1000, max_tool_calls: 20, timeout_s: 600, max_items: 200}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: stop
+requires_evidence: true
+client_overridable: [tools_allowlist, budgets, rules, schedule]
+effect: none
+config:
+  - {key: similarity, label: Same-keyword threshold (0.5–0.95), type: number, default: 0.6, min: 0.5, max: 0.95, help: "Share of keyword words two pages must have in common."}
+  - {key: keyword_map_dataset, label: Keyword map dataset, type: dataset, default: ""}
+  - {key: audit_dataset, label: Site audit dataset, type: dataset, default: "", help: "The pages of your site, so articles are compared with them too."}
+  - {key: include_drafts, label: Also check drafts, type: boolean, default: true}
+sample_input: {}
+version: 1.0.0

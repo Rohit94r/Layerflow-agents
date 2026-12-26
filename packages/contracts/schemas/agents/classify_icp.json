@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/classify_icp.json",
+  "title": "ICP Classifier",
+  "input": {
+    "description": "Scored leads (lead_id, score, category from the Lead Scorer).",
+    "type": "object"
+  },
+  "output": {
+    "description": "Every lead item gains fixed-rule classification fields; score, category and score_breakdown are never changed.",
+    "type": "object",
+    "required": [
+      "business_model",
+      "offering_type",
+      "icp_fit",
+      "icp_class",
+      "buyer_role",
+      "budget_fit",
+      "timeline_fit",
+      "classification_rules"
+    ],
+    "properties": {
+      "business_model": {
+        "enum": [
+          "saas",
+          "agency",
+          "ecommerce",
+          "education",
+          "services",
+          "manufacturing",
+          "other",
+          "unknown"
+        ]
+      },
+      "offering_type": {
+        "enum": [
+          "product",
+          "service",
+          "both",
+          "unknown"
+        ]
+      },
+      "icp_fit": {
+        "enum": [
+          "strong",
+          "partial",
+          "none",
+          "unknown"
+        ]
+      },
+      "icp_class": {
+        "type": "string"
+      },
+      "buyer_role": {
+        "enum": [
+          "decision_maker",
+          "influencer",
+          "user",
+          "unknown"
+        ]
+      },
+      "budget_fit": {
+        "enum": [
+          "fit",
+          "below",
+          "unknown"
+        ]
+      },
+      "timeline_fit": {
+        "enum": [
+          "fit",
+          "late",
+          "unknown"
+        ]
+      },
+      "classification_rules": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

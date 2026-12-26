@@ -1,0 +1,23 @@
+key: intent_to_lead
+name: Intent to Prospect
+team: leads
+kind: subagent
+group: collect
+order: 17
+description: "Turns public buying-intent posts into prospects: a post on a company's own site makes that site a candidate to enrich; any post that names an existing lead raises that lead's intent. Posts on community platforms stay in the signals table and never become leads; no names or profiles are read."
+plain_language: "Connects buying-intent posts to companies, without storing anyone's profile."
+doing: "Linking intent posts to companies"
+avatar: {color: "#f59e0b", accessory: visor}
+base: news_monitor
+runner: aentazo.subagents.collect.intent_to_lead.run
+contract: packages/contracts/schemas/agents/intent_to_lead.json
+model: none
+tools_allowlist: [dataset.query, dataset.upsert]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 40, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

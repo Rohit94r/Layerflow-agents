@@ -15,7 +15,7 @@ SLOTS = [{"slot": "hero", "after_heading": "", "query": "college campus pune", "
 
 async def test_open_licences_only_relevant_only_no_reuse_and_branded_fallback(tenant):
     item = FlowItem(title="Best BTech Colleges in Pune", data={"keyword": "best btech colleges in pune", "image_slots": [dict(s) for s in SLOTS]})
-    config = {"image_providers": ["openverse", "wikimedia"], "min_width": 600, "require_open_license": True}
+    config = {"image_providers": ["openverse", "wikimedia"], "min_width": 600, "require_open_license": True, "use_stock_photos": True}
     async with agent_call(tenant, "image_search", config=config) as call:
         out = await run_agent(call, [item])
     cands = out[0].data["image_candidates"]
@@ -38,7 +38,7 @@ async def test_every_slot_gets_a_picture_even_with_the_branded_fallback_switched
     """An article never goes out with a missing image: with `brand_fallback` off, a slot that nothing fits still gets the
     branded picture, and no real off-topic photo is used."""
     item = FlowItem(title="Best BTech Colleges in Pune", data={"keyword": "best btech colleges in pune", "image_slots": [dict(s) for s in SLOTS]})
-    config = {"image_providers": ["openverse", "wikimedia"], "require_open_license": True, "brand_fallback": False}
+    config = {"image_providers": ["openverse", "wikimedia"], "require_open_license": True, "brand_fallback": False, "use_stock_photos": True}
     async with agent_call(tenant, "image_search", config=config) as call:
         out = await run_agent(call, [item])
     cands = out[0].data["image_candidates"]

@@ -55,5 +55,14 @@ async def test_perceptual_dedupe_and_downloads_follow_the_licence_rules(tenant):
 
 
 async def test_nothing_to_read_is_not_a_crash(tenant):
-    out, rctx = await _run(tenant, {})
+    out, rctx = await _run(tenant, {"use_site_fallback": False})
     assert out == []
+
+
+async def test_with_no_pages_listed_it_reads_the_connected_website(tenant):
+    """Connect a website and press Run: with no pages, sitemap or dataset set up, the Image Room reads the site's home page and the
+    pages it links to instead of finishing with nothing."""
+    out, rctx = await _run(tenant, {"site_url": IMG})
+    by = {o.url: o.data for o in out}
+    assert f"{IMG}/img/IMG_1234.jpg" in by and by[f"{IMG}/img/IMG_1234.jpg"]["page_url"] == f"{IMG}/"
+    assert by[f"{IMG}/img/IMG_1234.jpg"]["own_site"] is True

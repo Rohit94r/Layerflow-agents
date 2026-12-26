@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/onboarding_plan_build.json",
+  "title": "Onboarding Planner",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per new onboarding plan (lead data and onboarding {plan_id, checklist, first_search}).",
+    "type": "object",
+    "properties": {
+      "onboarding": {
+        "type": "object",
+        "properties": {
+          "plan_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

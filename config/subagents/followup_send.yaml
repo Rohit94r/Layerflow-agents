@@ -1,0 +1,23 @@
+key: followup_send
+name: Follow-up Sender
+team: leads
+kind: subagent
+group: deliver
+order: 77
+description: "Writes the planned follow-ups from fixed wording and sends them one by one after your approval. Every message ends with an opt-out line. Without an email connection the follow-ups stay as drafts."
+plain_language: "Sends the follow-up emails after you approve them."
+doing: "Sending follow-ups"
+avatar: {color: "#a78bfa", accessory: glasses}
+base: custom_llm
+runner: aentazo.subagents.deliver.followup_send.run
+contract: packages/contracts/schemas/agents/followup_send.json
+model: none
+tools_allowlist: [dataset.upsert, email.send]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 450, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {outreach: true}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: outreach
+version: 1.0.0

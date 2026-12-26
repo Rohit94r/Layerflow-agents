@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/rag_answer.json",
+  "title": "Grounded Answerer",
+  "input": {"description": "Lead items whose message asks a question.", "type": "object"},
+  "output": {
+    "description": "Every input item; question items get data.rag_answer = {answer, sources} or {answer: null, reason}.",
+    "type": "object",
+    "properties": {
+      "rag_answer": {
+        "type": "object",
+        "properties": {
+          "answer": {"type": ["string", "null"]},
+          "sources": {"type": "array", "items": {"type": "string"}},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}

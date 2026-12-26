@@ -114,9 +114,11 @@ async def upsert_record(
     source_url: str | None = None,
     update_existing: bool = True,
     replace: bool = False,
+    clear: tuple[str, ...] | list[str] = (),
 ) -> tuple[str, DatasetRecord | None]:
     """Insert or update by key field. Returns (created|updated|skipped, record). An update merges: values the
-    new data leaves empty never erase what an earlier scrape found (unless `replace`)."""
+    new data leaves empty never erase what an earlier scrape found (unless `replace`). `clear` names fields whose empty
+    value in `data` is deliberate (e.g. a lead's missing_fields once everything was found) and is written anyway."""
     data = coerce_record(ds, data)
     key = record_key(ds, data)
     if key is None:
@@ -133,7 +135,7 @@ async def upsert_record(
         return "created", row
     if not update_existing:
         return "skipped", row
-    merged = data if replace else {**(row.data or {}), **{k: v for k, v in data.items() if v not in (None, "", [])}}
+    merged = data if replace else {**(row.data or {}), **{k: v for k, v in data.items() if v not in (None, "", []) or k in clear}}
     row.data = merged
     row.search_text = search_text(key, merged)
     if source_url:

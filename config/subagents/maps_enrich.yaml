@@ -1,0 +1,24 @@
+key: maps_enrich
+name: Maps Enricher
+team: leads
+kind: subagent
+group: collect
+order: 18
+description: >-
+  Looks the company up in Maps listings through your SerpApi, Google Places or Apify connection and fills the phone, website, listing link and category only when the listing name matches. Without a connection it only notes that and passes the leads on.
+plain_language: Checks the company's Maps listing for contact details, when you connected one.
+doing: Looking up Maps listings
+avatar: {color: "#0d9488", accessory: cap}
+base: web_scraper
+runner: aentazo.subagents.collect.maps_enrich.run
+contract: packages/contracts/schemas/agents/maps_enrich.json
+model: none
+tools_allowlist: [places.search]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 400, timeout_s: 900, max_items: 500}
+retry: {attempts: 2, backoff_s: 2, retryable: [network, rate_limited, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

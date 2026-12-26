@@ -29,6 +29,8 @@ config:
     default: ""
     placeholder: "https://www.example.com"
     help: "Start of the crawl. Empty = the workspace domain."
+  - {key: sitemap_url, label: Sitemap URL, type: text, default: "", placeholder: "https://www.example.com/sitemap.xml",
+     help: "Read first when set (from onboarding). Empty = found from robots.txt or /sitemap.xml."}
   - {key: max_pages, label: Max pages per crawl, type: number, default: 50, min: 1, max: 500}
   - {key: geo_dataset, label: AI-search readiness dataset, type: dataset, default: "", help: "Crawler access and page readiness (seo-geo-audit)."}
   - {key: audit_dataset, label: Audit dataset, type: dataset, default: "", help: "One record per page (seo-audit)."}

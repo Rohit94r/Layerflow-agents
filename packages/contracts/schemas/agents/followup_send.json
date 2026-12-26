@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/followup_send.json",
+  "title": "Follow-up Sender",
+  "input": {
+    "description": "Lead items or any items (they pass through).",
+    "type": "object"
+  },
+  "output": {
+    "description": "The input items, with followup_due kept.",
+    "type": "object",
+    "properties": {
+      "followup_due": {
+        "type": "object"
+      }
+    }
+  }
+}

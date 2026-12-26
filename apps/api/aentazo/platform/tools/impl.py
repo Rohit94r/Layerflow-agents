@@ -184,7 +184,8 @@ async def dataset_read(rctx, dataset_id: str, keys: list[str] | None = None, lim
 
 
 @tool("dataset.upsert")
-async def dataset_upsert(rctx, dataset_id: str, records: list[tuple[dict[str, Any], str | None]], update_existing: bool = True) -> dict[str, int]:
+async def dataset_upsert(rctx, dataset_id: str, records: list[tuple[dict[str, Any], str | None]], update_existing: bool = True,
+                         clear: list[str] | None = None) -> dict[str, int]:
     from aentazo.platform.datasets import upsert_record
     from aentazo.platform.plans import QuotaExceeded, check_records
 
@@ -206,7 +207,7 @@ async def dataset_upsert(rctx, dataset_id: str, records: list[tuple[dict[str, An
                     existing = (await db.execute(select(DatasetRecord.id).where(DatasetRecord.dataset_id == dsr.id, DatasetRecord.key == key))).scalar_one_or_none()
                 if existing is None:
                     await check_records(db, tenant)
-                outcome, _ = await upsert_record(db, dsr, data, source_url=url, update_existing=update_existing)
+                outcome, _ = await upsert_record(db, dsr, data, source_url=url, update_existing=update_existing, clear=tuple(clear or ()))
             except QuotaExceeded as exc:
                 counts["skipped"] += 1
                 await rctx.log(f"Record skipped: {exc.message}", "warn")

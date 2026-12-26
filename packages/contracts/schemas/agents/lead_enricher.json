@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_enricher.json",
+  "title": "Lead Enricher",
+  "input": {
+    "description": "Leads from the Lead Finder or the Lead Desk webhook.",
+    "type": "object"
+  },
+  "output": {
+    "description": "One item per lead with the enrichment result.",
+    "type": "object",
+    "required": [
+      "lead_id",
+      "missing_fields"
+    ],
+    "properties": {
+      "lead_id": {
+        "type": "string"
+      },
+      "phone_normalized": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "pattern": "^\\+[1-9][0-9]{7,14}$"
+      },
+      "email_status": {
+        "enum": [
+          "valid_mx",
+          "no_mx",
+          "invalid_syntax",
+          "unknown",
+          null
+        ]
+      },
+      "missing_fields": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "email",
+            "phone",
+            "website",
+            "industry",
+            "company_size",
+            "linkedin_url",
+            "maps_url",
+            "city"
+          ]
+        }
+      },
+      "enrichment_attempts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "field",
+            "step",
+            "provider",
+            "outcome"
+          ],
+          "properties": {
+            "field": {
+              "type": "string"
+            },
+            "step": {
+              "enum": [
+                "website",
+                "directory",
+                "maps",
+                "provider",
+                "dns"
+              ]
+            },
+            "provider": {
+              "type": "string"
+            },
+            "outcome": {
+              "enum": [
+                "found",
+                "not_found",
+                "skipped",
+                "error"
+              ]
+            },
+            "value": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

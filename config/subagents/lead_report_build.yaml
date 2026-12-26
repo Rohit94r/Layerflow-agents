@@ -1,0 +1,23 @@
+key: lead_report_build
+name: Lead Report Builder
+team: leads
+kind: subagent
+group: plan
+order: 90
+description: "Counts the room's real records (leads by category, source, owner and ICP class, enrichment coverage, verified emails, outreach, campaigns, proposals, intent signals, approvals) and lists what still needs doing. Pure counting: no estimate and no invented number."
+plain_language: "Counts what the lead room really did and what is waiting for you."
+doing: "Counting the lead room's results"
+avatar: {color: "#6d28d9", accessory: visor}
+base: report_builder
+runner: aentazo.subagents.plan.lead_report_build.run
+contract: packages/contracts/schemas/agents/lead_report_build.json
+model: none
+tools_allowlist: [dataset.query, runs.pending]
+budgets: {max_model_calls: 0, max_tokens: 1, max_tool_calls: 30, timeout_s: 300, max_items: 500}
+retry: {attempts: 1, backoff_s: 0, retryable: [network]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

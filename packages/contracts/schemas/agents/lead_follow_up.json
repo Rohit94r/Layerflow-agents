@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_follow_up.json",
+  "title": "Follow-up Desk",
+  "input": {
+    "description": "Lead items or any items.",
+    "type": "object"
+  },
+  "output": {
+    "description": "Items unchanged, then due follow-ups; replies are sorted into reply_intent.",
+    "type": "object",
+    "properties": {
+      "reply_intent": {
+        "enum": [
+          "unsubscribe",
+          "out_of_office",
+          "not_interested",
+          "interested",
+          "question",
+          "unknown"
+        ]
+      }
+    }
+  }
+}

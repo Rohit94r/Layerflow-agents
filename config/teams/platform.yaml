@@ -26,6 +26,16 @@ compositions:
     - {use: report_summarize, on_error: skip}
 
 workflows:
+  - key: platform_autopilot
+    name: Platform Autopilot
+    description: Runs by itself every morning. One summary of everything waiting for a human decision.
+    trigger: schedule
+    every_minutes: 1440
+    require_approval: false
+    autopilot: true
+    replaces: [Review digest]
+    steps:
+      - review_assistant
   - key: client_onboarding
     name: Client onboarding
     description: Read the website and propose a configuration for the SEO and Lead rooms.
@@ -33,14 +43,6 @@ workflows:
     require_approval: false
     steps:
       - onboarding
-  - key: review_digest
-    name: Review digest
-    description: Every morning, one summary of everything waiting for a human decision.
-    trigger: schedule
-    every_minutes: 1440
-    require_approval: false
-    steps:
-      - review_assistant
 
 quick_settings:
   - {key: website, label: Website to onboard, targets: [onboarding.site_url]}

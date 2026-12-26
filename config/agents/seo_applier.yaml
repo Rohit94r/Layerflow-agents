@@ -32,5 +32,7 @@ config:
   - {key: repo_branch, label: Base branch, type: text, default: main}
   - {key: page_path_pattern, label: Page file pattern, type: text, default: "app/blog/{slug}/page.tsx",
      help: "Path of each page's file in the repository. {slug} = the page slug, {path} = the URL path."}
+  - {key: auto_open_low_risk_pr, label: Open low-risk metadata pull requests without asking, type: boolean, default: false,
+     help: "Off = every pull request waits for your approval. On = a change that only edits the existing title and description block of up to 3 page files (40 changed lines) is opened as a pull request straight away. It is never merged by Aentazo; you still review and merge it on GitHub. Anything bigger still asks."}
 effect: none
 version: 1.0.0

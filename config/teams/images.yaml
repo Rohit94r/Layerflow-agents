@@ -79,21 +79,20 @@ defaults:
   image_seo_auditor: {audit_dataset: "@images-audit"}
 
 workflows:
-  - key: collect_images
-    name: Collect images
-    description: Read the pages you list (or the sitemap) and save every image with its licence hint to the library.
-    trigger: manual
-    require_approval: false
-    steps:
-      - image_collector
-  - key: image_seo_audit
-    name: Image SEO audit
-    description: Weekly audit of your website's images with a fix for every problem.
+  - key: images_autopilot
+    name: Images Autopilot
+    description: Runs by itself every week. Reads the pages you list (or the sitemap), saves every image with its licence hint to the library,
+      then audits your own site's images with a fix for every problem.
     trigger: schedule
     every_minutes: 10080
     require_approval: false
-    steps:
-      - image_seo_auditor
+    autopilot: true
+    replaces: [Collect images, Image SEO audit]
+    steps: from_agents
+    order: [image_collector, image_seo_auditor]
+    step_options:
+      image_collector: {side_step: true, on_error: continue, label: Collect images}
+      image_seo_auditor: {on_error: continue, label: Audit your images}
 
 quick_settings:
   - {key: website, label: Your website (for the image audit), targets: [image_seo_auditor.site_url]}

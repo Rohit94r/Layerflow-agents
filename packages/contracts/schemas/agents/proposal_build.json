@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/proposal_build.json",
+  "title": "Proposal Builder",
+  "input": {"description": "Scored leads with a company name.", "type": "object"},
+  "output": {
+    "description": "Every input item; a lead with a proposal carries its record.",
+    "type": "object",
+    "properties": {
+      "proposal": {
+        "type": "object",
+        "required": ["proposal_id", "status"],
+        "properties": {
+          "proposal_id": {"type": "string", "pattern": "^prp_[0-9a-f]{12}$"},
+          "status": {"enum": ["draft", "created", "failed"]},
+          "document_url": {"type": ["string", "null"]}
+        }
+      }
+    }
+  }
+}

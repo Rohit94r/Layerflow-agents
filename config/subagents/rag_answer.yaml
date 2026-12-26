@@ -1,0 +1,28 @@
+key: rag_answer
+name: Grounded Answerer
+team: leads
+kind: subagent
+group: create
+order: 45
+description: When a lead asks a question, searches the workspace memory and lets the fast model answer using ONLY the
+  snippets found. The answer must cite a returned snippet and may not add numbers or links that are not in it; otherwise
+  no answer is given ("no grounded answer") and nothing is made up.
+plain_language: Answers a lead's question from what your business has told us, or says it does not know.
+doing: Answering lead questions from your saved business knowledge
+avatar: {color: "#0ea5e9", accessory: glasses}
+base: custom_llm
+runner: aentazo.subagents.create.rag_answer.run
+contract: packages/contracts/schemas/agents/rag_answer.json
+model: fast
+prompts: {system: prompts/agents/rag_answer.md}
+temperature: 0.1
+max_tokens: 300
+tools_allowlist: [brain.search]
+budgets: {max_model_calls: 50, max_tokens: 60000, max_tool_calls: 60, timeout_s: 600, max_items: 200}
+retry: {attempts: 2, backoff_s: 5, retryable: [model_unavailable, timeout]}
+approval: {}
+on_error: skip
+requires_evidence: false
+client_overridable: []
+effect: none
+version: 1.0.0

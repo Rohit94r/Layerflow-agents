@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aentazo.dev/contracts/agents/lead_source_scout.json",
+  "title": "Lead Source Scout",
+  "input": {
+    "description": "Sources from source_discover.",
+    "type": "object"
+  },
+  "output": {
+    "description": "The sources, passed through; the report ranks them by yield score.",
+    "type": "object"
+  }
+}

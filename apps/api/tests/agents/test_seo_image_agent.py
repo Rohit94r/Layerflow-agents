@@ -9,7 +9,7 @@ from aentazo.platform.flow import FlowItem
 from aentazo.platform.media import is_open
 from tests.agents.seo_create_helpers import ARTICLE, run_team, team
 
-CONFIG = {"image_providers": ["openverse", "wikimedia"], "min_width": 600, "require_open_license": True}
+CONFIG = {"image_providers": ["openverse", "wikimedia"], "min_width": 600, "require_open_license": True, "use_stock_photos": True}
 SLOTS = [{"slot": "hero", "after_heading": "", "query": "college campus pune", "purpose": "Lead image"},
          {"slot": "s2", "after_heading": "Key facts at a glance", "query": "students in a lab", "purpose": "Supporting image"},
          {"slot": "s3", "after_heading": "How to compare the options", "query": "engineering students", "purpose": "Closing image"}]
@@ -46,3 +46,14 @@ async def test_every_slot_filled_or_explained_with_licence_and_alt(tenant):
     assert data["image_check"]["ok"] is True and data["image_check"]["images"] == len(placed)
     assert [r["key"] for r in step["substeps"]] == ["image_search", "alt_text_write", "image_insert", "image_agent"]
     assert check_output(get_registry().get("image_agent"), out) == []
+
+
+async def test_default_never_uses_stock_photos_only_site_and_brand(tenant):
+    """Default setup: no stock search at all. A slot without a fitting site photo gets the branded picture."""
+    step: dict = {}
+    cfg = {k: v for k, v in CONFIG.items() if k != "use_stock_photos"}
+    async with team(tenant, "image_agent", config=cfg, step=step) as (rctx, c):
+        out = await run_team(rctx, c, [draft()])
+    placed = {i["slot"]: i for i in out[0].data["images"]}
+    assert placed and all(img["match"] == "branded picture" for img in placed.values()), placed
+    assert not any(t.startswith("image.search") for t in rctx.tools_used or {}), "no stock provider was even asked"

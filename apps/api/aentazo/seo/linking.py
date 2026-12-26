@@ -126,3 +126,46 @@ def anchor_plan(item_data: dict[str, Any], title: str, plan_rows: list[dict[str,
             break
         add(c["seo"]["canonical_url"], str(c.get("title") or "")[:90], f"related published article ({int(score * 100)}% topic overlap)")
     return out
+
+
+def orphan_confidence(url: str, *, crawled: int, listed: int | None) -> str:
+    """How sure we are that a page with no inbound link really is an orphan.
+
+    'verified orphan' only when the crawl covered every page the sitemap lists; otherwise the link may sit on a page that
+    was not crawled ('not found in sample')."""
+    if listed is not None and listed > 0 and crawled >= listed:
+        return "verified orphan: every sitemap page was crawled and none links here"
+    return f"not found in sample: {crawled} of {listed if listed else 'an unknown number of'} page(s) crawled, so a link may exist on a page not read"
+
+
+def action_plan(sources: dict[str, set[str]], *, targets: list[dict[str, Any]], inbound_counts: dict[str, int], crawled: int, listed: int | None,
+                 limit_per_target: int = 3) -> list[dict[str, str]]:
+    """Link actions for pages that need more internal links.
+
+    targets: [{url, title, keywords?}] pages to strengthen (orphans first). For each, source pages that share its topic and do
+    not already link to it. Every row: source_url, target_url, anchor, placement, reason, risk, orphan_confidence."""
+    rows: list[dict[str, str]] = []
+    titles = {canon(t["url"]): t for t in targets}
+    for tgt in targets:
+        target = canon(tgt["url"])
+        topic = " ".join(str(x) for x in (tgt.get("title"), tgt.get("keywords")) if x)
+        anchor = str(tgt.get("anchor") or tgt.get("title") or "").split("|")[0].split(" - ")[0].strip()[:70]
+        if not good_anchor(anchor):
+            continue
+        cands = []
+        for src, dsts in sources.items():
+            if src == target or target in dsts:
+                continue
+            src_title = (titles.get(src) or {}).get("title") or urlsplit(src).path.replace("-", " ").replace("/", " ")
+            score = _overlap(topic, str(src_title))
+            if score > 0 or is_home(src):
+                cands.append((score + (0.05 if inbound_counts.get(src, 0) > 2 else 0), src))
+        cands.sort(key=lambda t: (-t[0], t[1]))
+        conf = orphan_confidence(target, crawled=crawled, listed=listed) if inbound_counts.get(target, 0) == 0 else ""
+        for score, src in cands[:limit_per_target]:
+            rows.append({"source_url": src, "target_url": tgt["url"], "anchor": anchor,
+                         "placement": "inside the body text where the topic is first mentioned (not the footer or a link dump)" if not is_home(src) else "in the main navigation or a featured-pages block",
+                         "reason": ("orphan: no internal link points to it" if conf else f"related topic ({int(score * 100)}% overlap), currently {inbound_counts.get(target, 0)} inbound link(s)"),
+                         "risk": "low" if score >= 0.4 else "medium: topics only partly overlap, keep the sentence natural and relevant",
+                         "orphan_confidence": conf, "verify": f"Re-crawl: {src} now contains a link to {tgt['url']} and {tgt['url']} has at least one inbound link"})
+    return rows

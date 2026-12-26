@@ -60,6 +60,9 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     except (FetchError, RetryableError) as exc:
         await call.log(f"No robots.txt ({exc})")
     candidates += [urljoin(site, "/sitemap.xml"), urljoin(site, "/sitemap_index.xml")]
+    given = str(call.setting("sitemap_url", "") or "").strip()
+    if given and _host(given) == host:
+        candidates.insert(0, given)  # the sitemap the client named at onboarding is read first
 
     for sm in list(dict.fromkeys(candidates)):
         if len(found) > limit:
@@ -100,6 +103,7 @@ async def run(call: AgentCall, items: list[FlowItem]) -> list[FlowItem]:
     if total_unique > len(out):
         await call.log(f"{total_unique} page(s) found, the first {len(out)} kept (max_pages = {limit})", "warn")
     call.shared["sitemaps"] = sitemaps_used
+    call.shared["sitemap_total"] = total_unique if sitemaps_used else None
     call.shared["site_url"] = site
     await call.log(f"{len(out)} page(s) on {host} via " + (", ".join(sitemaps_used) if sitemaps_used else "home page links"))
     for it in items:

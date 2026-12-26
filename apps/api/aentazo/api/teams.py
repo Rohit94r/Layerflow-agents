@@ -59,6 +59,7 @@ class ApplyBody(BaseModel):
     seed_templates: list[str] = Field(default_factory=list, max_length=100)
     feeds: list[str] = Field(default_factory=list, max_length=50)
     teams: list[str] = Field(default_factory=lambda: ["seo"], max_length=10)
+    room: str | None = Field(default=None, max_length=20)  # the wizard that sent this ("seo" | "leads"); "leads" alone selects the leads room only
     profile: dict[str, Any] | None = None  # the business profile from discovery (what the business is, which features fit)
     answers: dict[str, Any] | None = None  # the onboarding questionnaire (product types, customers, goals, cities, tone, …)
 
@@ -80,7 +81,17 @@ ANSWER_KEYS: dict[str, tuple[type, int]] = {
     "publish_frequency": (str, 40), "posts_per_period": (int, 0), "posts_per_week": (int, 0), "approve_publish": (bool, 0),
     "platform": (str, 40), "languages": (list, 0), "internal_links": (list, 0), "connections_skipped": (list, 0),
     "notes": (str, 1000),
+    # Lead Generation onboarding (namespaced; only mapped onto agents when the leads room is selected)
+    "lead_icp_industries": (list, 0), "lead_business_models": (list, 0), "lead_decision_roles": (list, 0),
+    "lead_start_urls": (list, 0), "lead_search_queries": (list, 0), "lead_maps_queries": (list, 0), "lead_region": (str, 40),
+    "lead_budget_threshold": (float, 0), "lead_high_intent_sources": (list, 0), "lead_max_timeline_days": (float, 0),
+    "lead_owners": (list, 0), "lead_default_owner": (str, 160), "lead_crm_min_category": (str, 20),
+    "lead_sender_name": (str, 120), "lead_sender_email": (str, 160), "lead_sender_company": (str, 120),
+    "lead_tone": (str, 40), "lead_cta": (str, 160), "lead_offer": (str, 1000),
+    "lead_approve_crm_push": (bool, 0), "lead_approve_notify": (bool, 0), "lead_approve_outreach": (bool, 0),
+    "lead_weekly_intel": (bool, 0),
 }
+LEAD_ANSWER_KEYS = frozenset(k for k in ANSWER_KEYS if k.startswith("lead_"))
 FREQUENCY_PER_WEEK = {"daily": 7.0, "3x a week": 3.0, "twice a week": 2.0, "weekly": 1.0, "every two weeks": 0.5, "monthly": 0.25}
 
 
@@ -106,7 +117,17 @@ def clean_answers(raw: dict[str, Any] | None) -> dict[str, Any]:
             except (TypeError, ValueError):
                 continue
         elif kind is bool:
-            out[key] = bool(v)
+            if key.startswith("lead_") and not isinstance(v, bool):
+                out[key] = str(v).strip().lower() in ("1", "true", "yes", "on")
+            else:
+                out[key] = bool(v)
+        elif kind is float:
+            try:
+                num = float(v)
+            except (TypeError, ValueError):
+                continue
+            if num == num and 0 <= num <= 1_000_000_000:  # not NaN
+                out[key] = int(num) if num == int(num) else round(num, 2)
     # "2 per week" / "1 per day": one number for the schedule (blogs per week)
     freq = str(out.get("publish_frequency") or "").lower()
     if freq in FREQUENCY_PER_WEEK and out.get("posts_per_period"):
@@ -221,18 +242,24 @@ async def _team_summary(db: AsyncSession, reg: Registry, team: Team, tenant: Ten
         workflows.append({"key": w.key, "name": w.name, "description": w.description, "trigger": p.trigger_type if p else w.trigger,
                           "every_minutes": p.every_minutes if p else w.every_minutes, "next_run_at": iso(p.next_run_at) if p else None,
                           "autopilot": bool(p and p.enabled and p.trigger_type in ("schedule", "continuous")),
-                          "pipeline_id": str(p.id) if p else None, "enabled": p.enabled if p else None,
+                          "is_autopilot": w.autopilot, "pipeline_id": str(p.id) if p else None, "enabled": p.enabled if p else None,
                           "webhook_url": webhook_url(p) if p is not None else None, "last_run": _run_lite(last)})
     week = utcnow() - timedelta(days=7)
     return {
         "key": team.key, "name": team.name, "order": team.order, "tagline": team.tagline, "description": team.description,
         "color": team.color, "icon": team.icon, "activated": team.key in activated_teams(tenant) or all(k in agents for k in team.agents),
-        "agents": agent_rows, "workflows": workflows,
+        "agents": agent_rows, "workflows": workflows, "autorun": await _autorun_block(db, tenant, team),
         "live": {"running": sum(1 for r in team_runs if r.status in ("queued", "running")),
                  "awaiting_approval": sum(1 for r in team_runs if r.status == "awaiting_approval"),
                  "runs_7d": sum(1 for r in team_runs if r.created_at and r.created_at >= week),
                  "last_run": _run_lite(team_runs[0], names) if team_runs else None},
     }
+
+
+async def _autorun_block(db: AsyncSession, tenant: Tenant, team: Team) -> dict[str, Any]:
+    from aentazo.platform.autorun import room_out
+
+    return await room_out(db, tenant, team)
 
 
 async def _context(db: AsyncSession, tenant_id: uuid.UUID):
@@ -426,7 +453,7 @@ async def leads(limit: int = Query(1000, ge=1, le=10000), principal: Principal =
                 db: AsyncSession = Depends(get_db)):
     ds = await _dataset_for(db, principal.tenant_id, "lead_scorer", "leads_dataset", "leads")
     fields = ("lead_id", "name", "company", "email", "phone", "city", "course", "budget", "timeline_days", "source", "source_url",
-              "captured_at", "score", "category", "owner", "reason", "status", "crm_status")
+              "captured_at", "score", "category", "owner", "reason", "status", "crm_status", "email_status", "evidence")
     items = []
     for r in await _records(db, ds, limit):
         row = {k: r.get(k) for k in fields}
@@ -565,6 +592,59 @@ def _answer_overrides(answers: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return out
 
 
+# Lead Generation answer -> (agent kind, setting). Applied only when the leads room is selected; a setting an agent
+# does not (yet) declare is skipped, a value outside a select/multiselect's options is dropped.
+LEAD_ANSWER_TARGETS: dict[str, tuple[tuple[str, str], ...]] = {
+    "lead_start_urls": (("lead_finder", "start_urls"), ("lead_source_scout", "start_urls")),
+    "lead_search_queries": (("lead_finder", "search_queries"), ("lead_source_scout", "search_queries")),
+    "lead_maps_queries": (("lead_maps_finder", "maps_queries"), ("lead_source_scout", "maps_queries")),
+    "lead_region": (("lead_finder", "region"), ("lead_source_scout", "region"), ("lead_enricher", "region"),
+                    ("lead_enricher", "default_country")),
+    "lead_icp_industries": (("lead_scorer", "icp_industries"),),
+    "lead_business_models": (("lead_scorer", "icp_business_models"),),
+    "lead_decision_roles": (("lead_scorer", "decision_roles"),),
+    "lead_budget_threshold": (("lead_scorer", "budget_threshold"),),
+    "lead_high_intent_sources": (("lead_scorer", "high_intent_sources"),),
+    "lead_max_timeline_days": (("lead_scorer", "max_timeline_days"),),
+    "lead_owners": (("lead_scorer", "owners"),),
+    "lead_default_owner": (("lead_scorer", "default_owner"),),
+    "lead_crm_min_category": (("lead_scorer", "crm_min_category"),),
+    "lead_sender_name": (("outreach_composer", "sender_name"), ("lead_follow_up", "sender_name")),
+    "lead_sender_email": (("outreach_composer", "sender_email"), ("lead_follow_up", "sender_email")),
+    "lead_sender_company": (("outreach_composer", "sender_company"), ("lead_follow_up", "sender_company")),
+    "lead_tone": (("outreach_composer", "tone"), ("lead_follow_up", "tone")),
+    "lead_cta": (("outreach_composer", "cta"), ("lead_follow_up", "cta")),
+    "lead_offer": (("outreach_composer", "offer"), ("lead_follow_up", "offer")),
+    "lead_approve_crm_push": (("lead_scorer", "approve_crm_push"),),
+    "lead_approve_notify": (("lead_scorer", "approve_notify"), ("outreach_composer", "approve_notify")),
+    "lead_approve_outreach": (("outreach_composer", "approve_outreach"), ("lead_follow_up", "approve_outreach")),
+}
+
+
+def _lead_overrides(answers: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for key, targets in LEAD_ANSWER_TARGETS.items():
+        if key not in answers:
+            continue
+        for kind, setting in targets:
+            info = AGENT_KINDS.get(kind)
+            field = next((f for f in info.config_schema if f["key"] == setting), None) if info else None
+            if field is None:
+                continue  # that agent (or setting) is not registered: skipped gracefully
+            value = answers[key]
+            options = [o["value"] if isinstance(o, dict) else o for o in field.get("options") or []]
+            if field.get("type") == "select" and options and value not in options:
+                continue
+            if field.get("type") == "multiselect" and options:
+                value = [v for v in value if v in options] if isinstance(value, list) else []
+            if field.get("type") == "string_list" and not isinstance(value, list):
+                value = [value]
+            if value in (None, "", []):
+                continue
+            out.setdefault(kind, {})[setting] = value
+    return out
+
+
 def _onboarding_overrides(body: ApplyBody, website: str) -> dict[str, dict[str, Any]]:
     values = {"cities": body.cities, "courses": body.courses, "seed_templates": body.seed_templates, "site_url": website,
               "feeds": body.feeds, "service_cities": body.cities, "active_courses": body.courses}
@@ -579,6 +659,12 @@ def _onboarding_overrides(body: ApplyBody, website: str) -> dict[str, dict[str, 
         cfg = {k: values[k] for k in keys if k in schema and values.get(k) not in (None, "", [])}
         if cfg:
             out[kind] = {**out.get(kind, {}), **cfg}
+    if "leads" in body.teams:
+        lead_answers = clean_answers(body.answers)
+        for kind, cfg in _lead_overrides(lead_answers).items():
+            out[kind] = {**out.get(kind, {}), **cfg}
+        if not body.cities and lead_answers.get("cities") and _has("lead_scorer", "service_cities"):  # cities served
+            out["lead_scorer"] = {**out.get("lead_scorer", {}), "service_cities": lead_answers["cities"]}
     return out
 
 
@@ -587,24 +673,37 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
     """Save the reviewed proposal: the workspace website, then activate the chosen rooms with those settings. Agents
     that already exist get the settings as a new config version (reversible from the agent's history)."""
     reg = get_registry()
+    if body.room == "leads" and "teams" not in body.model_fields_set:
+        body.teams = ["leads"]  # the Lead Generation wizard selects its own room only
     website = _clean_url(body.website)
     tenant = await db.get(Tenant, principal.tenant_id)
     tenant.website = tenant.website or website
     tenant.domain = tenant.domain or urlsplit(website).hostname
     overrides = _onboarding_overrides(body, website)
     answers = clean_answers(body.answers)
+    saved_answers = dict(((tenant.settings or {}).get("onboarding") or {}).get("answers") or {})
+    leads_only = set(body.teams) == {"leads"}
+    carried = {k: v for k, v in saved_answers.items()
+               if (k in LEAD_ANSWER_KEYS and "leads" not in body.teams) or (k not in LEAD_ANSWER_KEYS and leads_only)}
+    answers_to_save = {**carried, **answers}  # another room's saved answers are kept, never overwritten
     if isinstance(body.profile, dict) and body.profile.get("site_type"):
-        save_profile(tenant, {**body.profile, **({"answers": answers} if answers else {})})
+        save_profile(tenant, {**body.profile, **({"answers": answers_to_save} if answers_to_save else {})})
     elif answers:
         current = dict((tenant.settings or {}).get("business_profile") or {})
-        save_profile(tenant, {**current, "answers": answers, "website": current.get("website") or website})
+        save_profile(tenant, {**current, "answers": answers_to_save, "website": current.get("website") or website})
     if answers or body.answers is not None:
         from datetime import UTC, datetime
 
         settings = dict(tenant.settings or {})
-        settings["onboarding"] = {"answers": answers, "rooms": list(dict.fromkeys(body.teams)), "website": website,
-                                  "completed_at": datetime.now(UTC).isoformat()}
-        settings.pop("onboarding_draft", None)
+        before = dict(settings.get("onboarding") or {})
+        rooms = list(dict.fromkeys([*(before.get("rooms") or []), *body.teams])) if leads_only else list(dict.fromkeys(body.teams))
+        settings["onboarding"] = {"answers": answers_to_save, "rooms": rooms, "website": before.get("website") if leads_only and before.get("website") else website,
+                                  "completed_at": datetime.now(UTC).isoformat(),
+                                  "completed": {**(before.get("completed") or {}), **{t: datetime.now(UTC).isoformat() for t in body.teams}}}
+        if "seo" in body.teams or "leads" not in body.teams:
+            settings.pop("onboarding_draft", None)
+        if "leads" in body.teams:
+            settings.pop("onboarding_draft_leads", None)
         tenant.settings = settings
     await sync_assets(db, tenant)
     reports = []
@@ -639,6 +738,17 @@ async def onboarding_apply(body: ApplyBody, principal: Principal = Depends(requi
                 db.add(AgentVersion(tenant_id=agent.tenant_id, agent_id=agent.id, version=agent.version, config=new_cfg, model=agent.model,
                                     note="Updated from the onboarding proposal", created_by=principal.user.id))
         reports.append(report)
+    if "leads" in body.teams and "lead_weekly_intel" in answers:
+        # the answer switches the Lead Autopilot's schedule on or off (never touches other workflows)
+        from aentazo.platform.autorun import autopilot_pipeline, switch_on
+
+        lead_team = get_registry().teams.get("leads")
+        pipe = await autopilot_pipeline(db, tenant.id, lead_team) if lead_team is not None else None
+        if pipe is not None and pipe.trigger_type in ("schedule", "continuous"):
+            if answers["lead_weekly_intel"]:
+                switch_on(pipe)
+            else:
+                pipe.enabled = False
     audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="onboarding.applied", entity="workspace",
           entity_id=tenant.id, detail={"message": f"Onboarding applied for {website}: rooms {', '.join(body.teams)}"})
     await db.commit()
@@ -663,7 +773,8 @@ async def onboarding_draft(body: DraftBody, principal: Principal = Depends(requi
     settings = dict(tenant.settings or {})
     draft = {"answers": clean_answers(body.answers), "website": body.website.strip()[:500], "rooms": list(dict.fromkeys(body.rooms)),
              "step": body.step, "saved_at": datetime.now(UTC).isoformat()}
-    settings["onboarding_draft"] = draft
+    # one draft per wizard: the Lead Generation wizard keeps its own, so it never overwrites the SEO draft
+    settings["onboarding_draft_leads" if draft["rooms"] == ["leads"] else "onboarding_draft"] = draft
     tenant.settings = settings
     await db.commit()
     return {"draft": draft}
@@ -787,7 +898,7 @@ async def onboarding_catalog(principal: Principal = Depends(current_principal), 
     settings = tenant.settings or {}
     prof = settings.get("business_profile") or {}
     return {"rooms": rooms, "coming_soon": list(COMING_SOON), "onboarding": settings.get("onboarding"),
-            "draft": settings.get("onboarding_draft"), "website": tenant.website, "brand_kit": prof.get("brand_kit"), "answers": prof.get("answers") or {}}
+            "draft": settings.get("onboarding_draft"), "draft_leads": settings.get("onboarding_draft_leads"), "website": tenant.website, "brand_kit": prof.get("brand_kit"), "answers": prof.get("answers") or {}}
 
 
 @router.get("/teams/{key}/fix-prompt")
@@ -1111,6 +1222,67 @@ async def autopilot(key: str, body: AutopilotBody, principal: Principal = Depend
                                  "workflows": [c["key"] for c in changed]})
     await db.commit()
     return {"team": key, "enabled": body.enabled, "workflows": changed}
+
+
+class AutorunBody(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    enabled: bool | None = None
+    every_minutes: int | None = Field(default=None, ge=15, le=60 * 24 * 31)
+    auto_send: bool | None = None  # workspace-wide: CRM push, alerts, emails, campaigns and proposals go out without asking
+
+
+@router.get("/teams/{key}/autorun")
+async def get_autorun(key: str, principal: Principal = Depends(current_principal), db: AsyncSession = Depends(get_db)):
+    """The room's autorun: its ONE Autopilot workflow runs by itself on a schedule (on by default once the room is set up)."""
+    from aentazo.platform.autorun import room_out
+
+    team = _team_or_404(get_registry(), key)
+    tenant = await db.get(Tenant, principal.tenant_id)
+    return await room_out(db, tenant, team)
+
+
+@router.put("/teams/{key}/autorun")
+async def put_autorun(key: str, body: AutorunBody, principal: Principal = Depends(require("agents.manage")),
+                      db: AsyncSession = Depends(get_db)):
+    """Switch autorun on/off, change how often it runs, and/or flip the workspace's auto-send switch. Only the fields sent change."""
+    from aentazo.models import PipelineVersion
+    from aentazo.platform.autorun import autopilot_pipeline, clamp_interval, room_out, save_auto_send, save_room_state, switch_on
+
+    team = _team_or_404(get_registry(), key)
+    tenant = await db.get(Tenant, principal.tenant_id)
+    pipe = await autopilot_pipeline(db, tenant.id, team)
+    if pipe is None and (body.enabled is not None or body.every_minutes is not None):
+        raise ApiError(409, "room_not_activated", "Activate this room first; autorun is set up with it.")
+    changes = []
+    if pipe is not None:
+        if body.every_minutes is not None and body.every_minutes != pipe.every_minutes:
+            pipe.every_minutes = clamp_interval(body.every_minutes)
+            if pipe.trigger_type not in ("schedule", "continuous"):
+                pipe.trigger_type = "schedule"
+            pipe.version = (pipe.version or 1) + 1
+            db.add(PipelineVersion(tenant_id=pipe.tenant_id, pipeline_id=pipe.id, version=pipe.version, steps=pipe.steps or [],
+                                   trigger={"type": pipe.trigger_type, "every_minutes": pipe.every_minutes}, created_by=principal.user.id))
+            if pipe.enabled:
+                pipe.next_run_at = utcnow() + timedelta(minutes=pipe.every_minutes)
+            changes.append(f"every {pipe.every_minutes} min")
+        if body.enabled is not None:
+            if body.enabled:
+                if pipe.trigger_type not in ("schedule", "continuous"):
+                    pipe.trigger_type = "schedule"
+                pipe.every_minutes = pipe.every_minutes or 1440
+                switch_on(pipe)
+                save_room_state(tenant, team.key, failures=0, paused_reason=None)
+            else:
+                pipe.enabled = False
+            changes.append("on" if body.enabled else "off")
+    if body.auto_send is not None:
+        save_auto_send(tenant, body.auto_send)
+        changes.append(f"auto-send {'on' if body.auto_send else 'off'}")
+    if changes:
+        audit(db, tenant_id=tenant.id, actor_type="user", actor_id=principal.user.id, action="team.autorun", entity="team", entity_id=key,
+              detail={"message": f"Autorun for {team.name}: {', '.join(changes)}"})
+    await db.commit()
+    return await room_out(db, tenant, team)
 
 
 @router.post("/teams/{key}/stop")

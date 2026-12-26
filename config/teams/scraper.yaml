@@ -139,6 +139,23 @@ defaults:
   competitor_watch: {posts_dataset: "@scraper-competitor-posts", topics_dataset: "@scraper-competitor-topics"}
 
 workflows:
+  - key: scraper_autopilot
+    name: Scraper Autopilot
+    description: Runs by itself every 12 hours. Crawls your start URLs, fills your table with the fields you chose, re-reads watched pages
+      and records what changed, and reads competitor feeds (new posts become topics for the SEO room).
+    trigger: schedule
+    every_minutes: 720
+    require_approval: false
+    autopilot: true
+    replaces: [Crawl and extract, Change watch, Competitor watch]
+    steps: from_agents
+    order: [web_researcher, deep_crawler, field_extractor, change_watcher, competitor_watch]
+    step_options:
+      web_researcher: {side_step: true, on_error: continue, label: Search the web for sources}
+      deep_crawler: {on_error: continue, label: Crawl your start URLs}
+      field_extractor: {on_error: continue, label: Fill your table}
+      change_watcher: {side_step: true, on_error: continue, label: Watch pages for changes}
+      competitor_watch: {side_step: true, on_error: continue, label: Read competitor feeds}
   # Started from the room's research form: it asks what you want, which details, where and how many, then fills the
   # searches and the fields of these two steps for that one run (and a new table for the answers).
   - key: research_collect
@@ -150,30 +167,6 @@ workflows:
     steps:
       - {agent: web_researcher, label: Search the web for sources}
       - {agent: field_extractor, label: Read the pages and fill your table}
-  - key: crawl_and_extract
-    name: Crawl and extract
-    description: Crawl the start URLs (or sitemap), then turn the pages into rows with your selector rules and the pages' own data.
-    trigger: manual
-    require_approval: false
-    steps:
-      - deep_crawler
-      - field_extractor
-  - key: change_watch
-    name: Change watch
-    description: Every 6 hours re-read the watched pages, record what changed and notify (after approval).
-    trigger: schedule
-    every_minutes: 360
-    require_approval: false
-    steps:
-      - change_watcher
-  - key: competitor_watch
-    name: Competitor watch
-    description: Daily read of competitor feeds and sitemaps; new posts become topics for the SEO room.
-    trigger: schedule
-    every_minutes: 1440
-    require_approval: false
-    steps:
-      - competitor_watch
 
 quick_settings:
   - {key: start_urls, label: Sites to crawl, help: "Start pages. The crawler follows links on the same site.", targets: [deep_crawler.start_urls]}
