@@ -1,0 +1,759 @@
+/* ==========================================================================
+   Anetazo brand layer for the Ripple UI
+   Loaded after the Ripple template CSS. The whole home page stays dark to
+   continue the hero; emerald and the type scale match the Anetazo AI page.
+   ========================================================================== */
+
+:root {
+  /* Template tokens: dark surfaces */
+  --background-default: #111827;
+  --background-secondary-dark: #1f2937;
+  --background-hover-black: #263142;
+  --hover-button: #263142;
+  --hover-button-light: #e5ece7;
+  --brand-primary: #047857;
+  --background-hover-brand: #065f46;
+  --background-opacity-80: #111827cc;
+  --background-opacity-80-brand: #047857cc;
+  --additional-dark-blue: #111827;
+  --additional-green-dark: #064e3b;
+  --additional-lightblue: #a7f3d0;
+  --additional-greenlight: #6ee7b7;
+
+  /* Anetazo tokens (same values as the Anetazo AI page) */
+  --az-paper: #fafaf6;
+  --az-ink: #1f2937;
+  --az-ink-deep: #111827;
+  --az-muted: #4b5563;
+  --az-line: #d1d5db;
+  --az-emerald: #047857;
+  --az-emerald-hover: #065f46;
+  --az-accent: #10b981;
+  --az-accent-soft: #6ee7b7;
+  --az-on-accent: #022c22;
+  --az-line-dark: rgba(255, 255, 255, 0.16);
+  --az-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* ---------- Base ---------- */
+body {
+  font-family: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, h4, h5, h6 { font-family: 'Manrope', system-ui, sans-serif; font-weight: 600; }
+h1 { letter-spacing: -0.045em; }
+h2 { letter-spacing: -0.035em; }
+h3 { letter-spacing: -0.025em; }
+.paragraph,
+.paragraph-secondary { font-weight: 400; }
+
+::selection { background: #a7f3d0; color: var(--az-on-accent); }
+:focus-visible { outline: 2px solid var(--az-accent); outline-offset: 3px; border-radius: 4px; }
+
+.az-skip {
+  position: absolute;
+  left: 1rem;
+  top: -4rem;
+  z-index: 1000;
+  padding: 0.75rem 1.25rem;
+  border-radius: 999px;
+  background: var(--az-accent);
+  color: var(--az-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+  transition: top 0.2s;
+}
+.az-skip:focus { top: 1rem; }
+
+/* ---------- Buttons ---------- */
+.button,
+.nav-button {
+  background-color: var(--az-emerald);
+  color: #fff;
+  font-weight: 600;
+  transition: background-color 0.25s;
+}
+.button:hover,
+.nav-button:hover { background-color: var(--az-emerald-hover); color: #fff; }
+.button-nav,
+.transparent-button { font-weight: 500; transition: background-color 0.25s, border-color 0.25s; }
+
+/* ---------- Navbar ---------- */
+.brand img,
+.az-logo {
+  display: block;
+  height: 30px;
+  width: auto;
+  max-width: none;
+  align-self: flex-start;
+}
+.dropdown-link { font-weight: 500; }
+.menu-item,
+.dropdown-toggle .action { font-weight: 500; white-space: nowrap; }
+.navbar-button-component .button-nav,
+.navbar-button-component .nav-button { white-space: nowrap; }
+@media screen and (min-width: 992px) {
+  .navbar-grid-wrapper { grid-template-columns: auto 1fr auto; }
+  .nav-menu { justify-self: center; }
+}
+/* The fixed bar needs its own backdrop once it leaves the hero */
+.fixed-wrapper {
+  background-color: rgba(17, 24, 39, 0.9);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+/* Webflow scroll-spy marks in-view anchors as current: keep it on-brand */
+.w-nav-link.w--current,
+.menu-item.w--current,
+.dropdown-link.w--current { color: var(--az-accent-soft); }
+.az-ext::after {
+  content: '\2197';
+  display: inline-block;
+  margin-left: 0.35rem;
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+/* Anchor offset under the fixed navbar (Webflow smooth scroll + native hash jumps) */
+.az-scroll-offset {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 5.25rem;
+  visibility: hidden;
+  pointer-events: none;
+}
+.page-wrapper [id] { scroll-margin-top: 5.25rem; }
+/* Dark sections: the target sits 18px in (5.25rem offset minus the 66px bar),
+   so the section lands flush under the bar with no light strip between */
+.az-anchor { position: absolute; top: 1.125rem; left: 0; width: 1px; height: 0; }
+
+/* ---------- Hero ---------- */
+.section.full-screen.az-hero { height: 100vh; height: 100svh; }
+.banner-background {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.55) 0%, rgba(17, 24, 39, 0.1) 30%, rgba(17, 24, 39, 0.25) 58%, rgba(17, 24, 39, 0.88) 100%);
+}
+.az-hero-inner {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: 90rem;
+  margin: 0 auto;
+  padding: 0 3rem 3.5rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 27rem);
+  gap: 3rem 4rem;
+  align-items: end;
+  color: #fff;
+}
+.az-hero-kicker {
+  margin: 0 0 1.25rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.8);
+}
+.az-hero-copy h1 {
+  margin: 0;
+  max-width: 12ch;
+  color: #fff;
+  font-size: clamp(3rem, 6.4vw, 6rem);
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+}
+.az-hero-lede {
+  margin: 1.5rem 0 0;
+  max-width: 34rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.85);
+}
+.az-hero-actions { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+
+/* Journey preview, bottom right of the hero; links to the full journey */
+.az-hj { display: block; color: #fff; text-decoration: none; }
+.az-hj-label { display: block; font-size: 0.875rem; font-weight: 600; color: rgba(255, 255, 255, 0.8); }
+.az-hj-steps {
+  position: relative;
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+.az-hj-steps::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 4px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.4);
+}
+.az-hj-steps li { position: relative; padding-top: 1.25rem; }
+.az-hj-steps li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #fff;
+}
+.az-hj-steps li.is-now::before { background: var(--az-accent); }
+.az-hj-steps b { display: block; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.01em; }
+.az-hj-steps span { display: block; margin-top: 0.25rem; font-size: 0.8125rem; line-height: 1.35; color: rgba(255, 255, 255, 0.75); }
+.az-hj-more {
+  margin-top: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: border-color 0.25s;
+}
+.az-hj-more svg { transition: transform 0.3s var(--az-ease); }
+.az-hj:hover .az-hj-more { border-color: #fff; }
+.az-hj:hover .az-hj-more svg { transform: translateY(3px); }
+
+@keyframes az-rise {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; transform: none; }
+}
+.az-hero-copy > *,
+.az-hj { animation: az-rise 1s var(--az-ease) both; }
+.az-hero-copy > :nth-child(2) { animation-delay: 0.08s; }
+.az-hero-copy > :nth-child(3) { animation-delay: 0.16s; }
+.az-hero-copy > :nth-child(4) { animation-delay: 0.24s; }
+.az-hj { animation-delay: 0.4s; }
+
+/* ---------- Content sections: dark, continuing the hero ---------- */
+.az-sec {
+  --contrast-primary: #fff;
+  background-color: var(--az-ink-deep);
+  color: #fff;
+  padding: 4.5rem 0;
+}
+.az-sec.az-about { padding-top: 7.5rem; }
+#insights { padding-bottom: 7.5rem; }
+.az-sec.az-contact { padding: 7.5rem 0 6rem; }
+
+/* Section rule: a hairline with a short emerald lead, then label and heading */
+.az-head,
+.az-about-grid,
+.az-contact-grid {
+  position: relative;
+  padding-top: 1.75rem;
+  border-top: 1px solid var(--az-line-dark);
+}
+.az-head::before,
+.az-about-grid::before,
+.az-contact-grid::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 0;
+  width: 3rem;
+  height: 2px;
+  background: var(--az-accent);
+}
+.az-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1.5rem 4rem;
+  align-items: end;
+  margin-bottom: 3.5rem;
+}
+.az-label {
+  margin: 0 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.62);
+}
+.az-hero-copy h1,
+.az-sec h2,
+.az-journey h2,
+.az-tile-title,
+.az-case h3 { text-wrap: balance; }
+.az-sec h2,
+.az-journey h2 {
+  margin: 0;
+  max-width: 18ch;
+  color: #fff;
+  font-size: clamp(2.25rem, 4.2vw, 3.75rem);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+}
+.az-head-link {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(110, 231, 183, 0.45);
+  color: var(--az-accent-soft);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 0.25s;
+}
+.az-head-link:hover { color: var(--az-accent-soft); border-color: currentColor; }
+.az-head-link:hover::after { transform: translateX(3px); }
+.az-head-note {
+  margin: 0;
+  max-width: 32rem;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+/* About */
+.az-about-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  gap: 1rem 4rem;
+}
+.az-statement {
+  margin: 0;
+  font-size: clamp(1.625rem, 2.9vw, 2.625rem);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+.az-statement span { color: rgba(255, 255, 255, 0.5); }
+.az-figures {
+  margin: 4.5rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2.5rem 0;
+}
+.az-figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  padding: 0.25rem 1.5rem;
+  border-left: 1px solid var(--az-line-dark);
+}
+.az-figures dd {
+  margin: 0;
+  font-size: clamp(2.75rem, 4.6vw, 4.25rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  color: #fff;
+}
+.az-figures dt { font-size: 0.9375rem; font-weight: 500; color: rgba(255, 255, 255, 0.62); }
+
+/* Businesses: photo tiles with the copy set over the image */
+.az-bento {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.az-tile {
+  grid-column: span 5;
+  position: relative;
+  min-height: clamp(26rem, 37vw, 34rem);
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background: #1f2937;
+  isolation: isolate;
+}
+.az-tile--wide { grid-column: span 7; }
+.az-tile-link {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  color: #fff;
+  text-decoration: none;
+}
+.az-tile-link:hover { color: #fff; }
+/* The tile clips overflow, so draw the focus ring inside it */
+.az-tile-link:focus-visible { outline-offset: -4px; border-radius: 1.25rem; }
+.az-tile-img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 1.4s var(--az-ease);
+}
+.az-tile-link::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(11, 15, 23, 0.12) 0%, rgba(11, 15, 23, 0.2) 34%, rgba(11, 15, 23, 0.72) 60%, rgba(11, 15, 23, 0.94) 100%);
+}
+.az-tile-body { display: block; max-width: 36rem; padding: 2rem 2.25rem 2.25rem; }
+.az-tile-meta {
+  display: flex;
+  gap: 0.6rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+}
+.az-tile-meta b { font-weight: 600; color: var(--az-accent-soft); }
+.az-tile-title {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: clamp(1.75rem, 2.6vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.az-tile-text {
+  display: block;
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.82);
+}
+.az-tile-cta {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 1.25rem;
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.45);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  transition: border-color 0.25s;
+}
+.az-arrow::after {
+  content: '\2192';
+  display: inline-block;
+  margin-left: 0.45rem;
+  transition: transform 0.3s var(--az-ease);
+}
+.az-tile-link:hover .az-tile-img { transform: scale(1.05); }
+.az-tile-link:hover .az-tile-cta { border-color: #fff; }
+.az-tile-link:hover .az-arrow::after { transform: translateX(3px); }
+
+/* Selected work */
+.az-cases {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2.5rem 1.25rem;
+}
+.az-case-media {
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  border-radius: 1rem;
+  background: #1f2937;
+}
+.az-case-media img,
+.az-news-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.az-case-body { padding-top: 1.25rem; }
+.az-case-tag { margin: 0; font-size: 0.8125rem; font-weight: 600; color: var(--az-accent-soft); }
+.az-case h3 {
+  margin: 0.5rem 0 0;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: #fff;
+}
+.az-case-text { margin: 0.5rem 0 0; font-size: 0.9375rem; line-height: 1.6; color: rgba(255, 255, 255, 0.66); }
+
+/* Insights: one featured read, two in a list */
+.az-news {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 2.5rem 3rem;
+  align-items: start;
+}
+.az-news-feature,
+.az-news-item { color: #fff; text-decoration: none; }
+.az-news-feature { display: block; }
+.az-news-media {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border-radius: 1rem;
+  background: #1f2937;
+}
+.az-news-media img { transition: transform 1.2s var(--az-ease); }
+.az-news-meta { display: block; font-size: 0.875rem; color: rgba(255, 255, 255, 0.6); }
+.az-news-feature .az-news-meta { margin-top: 1.5rem; }
+.az-news-title {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: clamp(1.125rem, 1.5vw, 1.375rem);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  transition: color 0.2s;
+}
+.az-news-feature .az-news-title { font-size: clamp(1.5rem, 2.3vw, 2.125rem); line-height: 1.2; letter-spacing: -0.03em; }
+.az-news-go { display: inline-block; margin-top: 0.875rem; font-size: 0.9375rem; font-weight: 600; color: var(--az-accent-soft); }
+.az-news-list { list-style: none; margin: 0; padding: 0; }
+.az-news-list li + li { margin-top: 2rem; padding-top: 2rem; border-top: 1px solid var(--az-line-dark); }
+.az-news-item {
+  display: grid;
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+.az-news-item .az-news-media { aspect-ratio: 4 / 3; border-radius: 0.75rem; }
+.az-news-feature:hover .az-news-media img,
+.az-news-item:hover .az-news-media img { transform: scale(1.04); }
+.az-news-feature:hover .az-news-title,
+.az-news-item:hover .az-news-title { color: var(--az-accent-soft); }
+
+/* Journey: one compact band over Mumbai, linked from the hero preview */
+.az-journey {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 7rem 0 5.5rem;
+  background-color: #0b0f17;
+  color: #fff;
+}
+.az-journey-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.az-journey::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, #111827 0%, rgba(17, 24, 39, 0.62) 32%, rgba(17, 24, 39, 0.5) 52%, rgba(11, 15, 23, 0.9) 76%, rgba(11, 15, 23, 0.97) 100%);
+}
+.az-journey-head { max-width: 44rem; margin-bottom: clamp(7rem, 15vw, 13rem); }
+.az-journey-head .az-label { color: rgba(255, 255, 255, 0.75); }
+.az-timeline {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2rem;
+}
+.az-timeline::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.az-timeline li { position: relative; padding-top: 1.75rem; }
+.az-timeline li::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #fff;
+}
+.az-timeline li.is-now::before { background: var(--az-accent); }
+.az-timeline li.is-next::before { background: #0b0f17; box-shadow: inset 0 0 0 1.5px #fff; }
+.az-tl-year {
+  display: block;
+  font-size: clamp(1.75rem, 2.4vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+.az-timeline li.is-now .az-tl-year { color: var(--az-accent); }
+.az-timeline h3 {
+  margin: 0.875rem 0 0;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  color: #fff;
+}
+.az-timeline p { margin: 0.5rem 0 0; font-size: 0.9375rem; line-height: 1.55; color: rgba(255, 255, 255, 0.74); }
+
+/* Contact */
+.az-contact-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3rem 4rem;
+}
+.az-contact .az-head-note { margin-top: 1.25rem; }
+.az-contact-links { list-style: none; margin: 0; padding: 0; align-self: end; }
+.az-contact-links li { border-top: 1px solid var(--az-line-dark); }
+.az-contact-links li:last-child { border-bottom: 1px solid var(--az-line-dark); }
+.az-contact-links a,
+.az-contact-links .az-book-call {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 1.25rem 0;
+  color: #fff;
+  text-decoration: none;
+  font-size: clamp(1.25rem, 2vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  transition: color 0.2s;
+}
+.az-contact-links a > span:first-child,
+.az-contact-links .az-book-call > span:first-child {
+  font-size: 0.875rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.6);
+}
+.az-contact-links a:hover,
+.az-contact-links .az-book-call:hover { color: var(--az-accent-soft); }
+/* "Book a 30-min call" opens the booking dialog (anetazo-booking.css / .js) */
+.az-contact-links .az-book-call { width: 100%; margin: 0; border: 0; background: none; font-family: inherit; line-height: inherit; text-align: left; cursor: pointer; }
+.az-offices { margin-top: 5rem; }
+.az-offices h3.az-label { margin: 0 0 1.25rem; font-size: 0.875rem; line-height: 1.4; letter-spacing: 0.01em; }
+.az-offices ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2rem;
+}
+.az-offices li {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--az-line-dark);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.62);
+}
+.az-offices b { display: block; margin-bottom: 0.25rem; font-size: 1.125rem; font-weight: 600; color: #fff; }
+
+/* ---------- Footer ---------- */
+.az-footer { background-color: #0b0f17; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.footer-item-wrapper h6 { color: var(--contrast-primary); }
+.footer-link .paragraph-tertiary:hover,
+a.paragraph-tertiary:hover { color: var(--az-accent-soft); }
+.az-footer-brand .paragraph-tertiary { margin-top: 1.25rem; line-height: 1.6; max-width: 26rem; }
+.az-footer-address { margin-top: 1rem; font-style: normal; }
+.social-icon { width: 24px; height: 24px; }
+.az-footer-contact a { color: var(--contrast-secondary); text-decoration: none; }
+.az-footer-contact a:hover { color: var(--az-accent-soft); }
+
+/* ---------- Reveal (content stays visible without JS) ---------- */
+.az-js .az-reveal {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition: opacity 0.9s var(--az-ease), transform 0.9s var(--az-ease);
+  transition-delay: var(--az-delay, 0s);
+}
+.az-js .az-reveal.is-in { opacity: 1; transform: none; }
+/* Anchor targets only fade, so in-page jumps land where Webflow measured them */
+.az-js .az-reveal[id] { transform: none; }
+
+/* ---------- Responsive ---------- */
+@media screen and (max-width: 991px) {
+  .az-sec { padding: 3.5rem 0; }
+  .az-sec.az-about { padding-top: 5.5rem; }
+  #insights { padding-bottom: 5.5rem; }
+  .az-sec.az-contact { padding: 5.5rem 0 4.5rem; }
+  .az-hero-inner { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; padding: 0 3rem 3rem; }
+  .az-hj { max-width: 32rem; }
+  .az-head { grid-template-columns: minmax(0, 1fr); align-items: start; margin-bottom: 2.75rem; }
+  .az-head-link { justify-self: start; }
+  .az-about-grid { grid-template-columns: minmax(0, 1fr); }
+  .az-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 3.5rem; }
+  .az-tile,
+  .az-tile--wide { grid-column: span 6; min-height: 30rem; }
+  .az-cases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .az-news { grid-template-columns: minmax(0, 1fr); }
+  .az-journey { padding: 5.5rem 0 4.5rem; }
+  .az-journey-head { margin-bottom: 4.5rem; }
+  .az-journey::before { background: linear-gradient(180deg, #111827 0%, rgba(17, 24, 39, 0.7) 30%, rgba(11, 15, 23, 0.86) 60%, rgba(11, 15, 23, 0.95) 100%); }
+  .az-timeline { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding-left: 2rem; max-width: 36rem; }
+  .az-timeline::before { left: 5px; right: auto; top: 8px; bottom: 8px; width: 1px; height: auto; }
+  .az-timeline li { padding-top: 0; }
+  .az-timeline li::before { left: -2rem; top: 0.3rem; }
+  .az-tl-year { font-size: 1.5rem; }
+  .az-timeline h3 { margin-top: 0.5rem; }
+  .az-contact-grid { grid-template-columns: minmax(0, 1fr); }
+  .az-offices ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media screen and (max-width: 767px) {
+  .brand img,
+  .az-logo { height: 26px; }
+  .az-sec { padding: 3rem 0; }
+  .az-sec.az-about { padding-top: 4.5rem; }
+  #insights { padding-bottom: 4.5rem; }
+  .az-sec.az-contact { padding: 4.5rem 0 3.5rem; }
+  .az-hero-inner { padding: 0 1.25rem 1.75rem; gap: 2rem; }
+  .az-hero-kicker { margin-bottom: 1rem; font-size: 0.875rem; }
+  .az-hero-copy h1 { font-size: clamp(2.6rem, 11vw, 3.5rem); }
+  .az-hero-lede { margin-top: 1rem; font-size: 1rem; }
+  .az-hero-actions { margin-top: 1.5rem; }
+  .az-figures > div { padding: 0.25rem 1rem; }
+  .az-bento { gap: 1rem; }
+  .az-tile,
+  .az-tile--wide { grid-column: span 12; min-height: 26rem; }
+  .az-tile-body { padding: 1.5rem; }
+  .az-cases { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
+  .az-case { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+  .az-case-media { aspect-ratio: 1 / 1; border-radius: 0.75rem; }
+  .az-case-body { padding-top: 0; }
+  .az-case h3 { margin-top: 0.35rem; font-size: 1.125rem; }
+  .az-case-text { font-size: 0.875rem; line-height: 1.55; }
+  .az-news-item { grid-template-columns: 6.5rem minmax(0, 1fr); gap: 1.25rem; }
+  .az-news-item .az-news-meta { font-size: 0.8125rem; }
+  .az-news-item .az-news-title { margin-top: 0.35rem; font-size: 1.0625rem; }
+  .az-news-item .az-news-go { margin-top: 0.5rem; }
+  .az-news-list li + li { margin-top: 1.5rem; padding-top: 1.5rem; }
+  .az-journey { padding: 4.5rem 0 3.5rem; }
+  .az-journey-head { margin-bottom: 3.5rem; }
+  .az-timeline { gap: 1.5rem; padding-left: 1.75rem; }
+  .az-timeline li::before { left: -1.75rem; top: 0.2rem; }
+  .az-tl-year { font-size: 1.375rem; }
+  .az-timeline h3 { margin-top: 0.35rem; font-size: 1rem; }
+  .az-timeline p { margin-top: 0.3rem; font-size: 0.875rem; line-height: 1.5; }
+  .az-offices { margin-top: 3.5rem; }
+}
+
+@media screen and (max-width: 479px) {
+  .az-hj-steps { gap: 0.5rem; margin-top: 1rem; }
+  .az-hj-steps span { display: none; }
+  .az-hj-steps b { font-size: 1rem; }
+  .az-hj-more { margin-top: 1.1rem; }
+  .az-figures { gap: 2rem 0; }
+  .az-tile,
+  .az-tile--wide { min-height: 25rem; }
+  .az-tile-text { font-size: 0.9375rem; }
+  .az-offices ul { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .az-js .az-reveal { opacity: 1; transform: none; transition: none; }
+  .az-hero-copy > *,
+  .az-hj { animation: none; }
+  .az-tile-img,
+  .az-news-media img,
+  .az-arrow::after,
+  .az-hj-more svg { transition: none; }
+}

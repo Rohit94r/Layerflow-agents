@@ -1,0 +1,8 @@
+/* Local enhancements for cloned Ripple website */
+a.w-webflow-badge,
+.w-webflow-badge {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
